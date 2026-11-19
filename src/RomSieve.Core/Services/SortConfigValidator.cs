@@ -84,14 +84,112 @@ public static class SortConfigValidator
     /// applied, <see cref="SortConfig.ApplyPatches"/>): a purge of a destination that holds it would put the patches in
     /// quarantine. Last, the main pattern (<see cref="GetPatternErrorKey"/>), then the pattern of the patched versions (<see cref="GetPatchedPatternErrorKey(SortConfig)"/>).
     /// </summary>
-    public static string? GetErrorKey(SortConfig config, bool isMameRun)
+    public static string? GetErrorKey(SortConfig config, bool isMameRun) => GetError(config, isMameRun)?.Key;
+
+    /// <summary>
+    /// Error of the folders of a sort, as <see cref="GetErrorKey(SortConfig, bool)"/>, with the source it is about: each
+    /// source against the destination, in their order (<see cref="GetSourceDestinationError"/>), then the sources against
+    /// each other (<see cref="GetSourcesError"/>), then the CHD folder, the patch folder and the patterns. <c>null</c> when
+    /// the sort may run.
+    /// </summary>
+    public static LocalizedMessage? GetError(SortConfig config, bool isMameRun)
     {
         ArgumentNullException.ThrowIfNull(config);
-        return GetErrorKey(GetPathOverlap(config.SourceDir, config.DestinationDir, config.Recursive))
-               ?? (isMameRun ? GetChdDirErrorKey(config.ChdDir, config.DestinationDir) : null)
-               ?? GetPatchDirErrorKey(config.PatchDir, config.DestinationDir)
-               ?? GetPatternErrorKey(config.Pattern)
-               ?? GetPatchedPatternErrorKey(config);
+        return GetSourceDestinationError(config.SourceDirs, config.DestinationDir, config.Recursive)
+               ?? GetSourcesError(config.SourceDirs, config.Recursive)
+               ?? Message(isMameRun ? GetChdDirErrorKey(config.ChdDir, config.DestinationDir) : null)
+               ?? Message(GetPatchDirErrorKey(config.PatchDir, config.DestinationDir))
+               ?? Message(GetPatternErrorKey(config.Pattern))
+               ?? Message(GetPatchedPatternErrorKey(config));
+    }
+
+    private static LocalizedMessage? Message(string? key) => key is null ? null : LocalizedMessage.Create(key);
+
+    /// <summary>
+    /// How the destination overlaps the first of <paramref name="sources"/> that it overlaps (<see cref="GetPathOverlap(string, string, bool)"/>),
+    /// or <c>null</c>. The message of a sort of one source is that of before; with several, it names the source.
+    /// </summary>
+    public static LocalizedMessage? GetSourceDestinationError(IReadOnlyList<string> sources, string destinationDir, bool recursive)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        foreach (var source in sources)
+        {
+            if (GetErrorKey(GetPathOverlap(source, destinationDir, recursive)) is { } key)
+            {
+                return sources.Count == 1
+                    ? LocalizedMessage.Create(key)
+                    : LocalizedMessage.Create(key + "_path", ("path", source));
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// How two of <paramref name="sources"/> overlap, or <c>null</c>: the same folder twice (also through a link or a
+    /// junction), or, with a recursive scan, a source inside another one, whose files would be listed twice. Without a
+    /// recursive scan, a source inside another is not entered by the scan of the other one.
+    /// </summary>
+    public static LocalizedMessage? GetSourcesError(IReadOnlyList<string> sources, bool recursive)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        for (var later = 1; later < sources.Count; later++)
+        {
+            for (var earlier = 0; earlier < later; earlier++)
+            {
+                switch (GetPathOverlap(sources[earlier], sources[later], recursive: true))
+                {
+                    case PathOverlap.Identical:
+                        return LocalizedMessage.Create("dialog.error_same_sources", ("path", sources[later]));
+                    case PathOverlap.DestinationContainsSource when recursive:
+                        return LocalizedMessage.Create("dialog.error_source_inside_source", ("path", sources[earlier]), ("container", sources[later]));
+                    case PathOverlap.DestinationInsideSource when recursive:
+                        return LocalizedMessage.Create("dialog.error_source_inside_source", ("path", sources[later]), ("container", sources[earlier]));
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Source of <paramref name="sourceDirs"/> that holds <paramref name="path"/>: the deepest one, since a source may be
+    /// inside another when they are not read recursively; the first source for a path out of all of them.
+    /// </summary>
+    public static string SourceOf(IReadOnlyList<string> sourceDirs, string path)
+    {
+        ArgumentNullException.ThrowIfNull(sourceDirs);
+        return sourceDirs
+                   .Where(source => PathOrganizerService.IsInsideDirectory(path, source))
+                   .MaxBy(source => Path.GetFullPath(source).Length)
+               ?? sourceDirs[0];
+    }
+
+    /// <summary>
+    /// Whether two lists of sources name the same folders, whatever their order and their spelling (also through a link):
+    /// the order only decides the rare ties the 1G1R leaves, so that a simulation of the same sources in another order is
+    /// still compared with the previous one, and a profile with them is no change of source.
+    /// </summary>
+    public static bool AreSameSources(IReadOnlyList<string> sources, IReadOnlyList<string> others)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(others);
+        var mine = sources.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        var theirs = others.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        return mine.Count == theirs.Count
+               && mine.All(s => theirs.Any(o => GetPathOverlap(s, o, recursive: false) == PathOverlap.Identical))
+               && theirs.All(o => mine.Any(s => GetPathOverlap(s, o, recursive: false) == PathOverlap.Identical));
+    }
+
+    /// <summary>
+    /// First source of <paramref name="config"/> that is empty or does not exist (a disk unplugged, a share out of reach),
+    /// or <c>null</c>: a sort never runs without one of its sources, since 1G1R would choose among an incomplete
+    /// collection without saying so.
+    /// </summary>
+    public static string? FindMissingSource(SortConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return config.SourceDirs.FirstOrDefault(source => string.IsNullOrWhiteSpace(source) || !Directory.Exists(source));
     }
 
     /// <summary>

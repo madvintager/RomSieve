@@ -346,11 +346,10 @@ public sealed partial class FileTransferExecutor
 
         if (_config.PurgeDestination && !_config.AppendToDestination && Directory.Exists(destDir))
         {
-            // Defense in depth: never purge a destination that is or contains the source directory.
-            var overlap = SortConfigValidator.GetPathOverlap(_config.SourceDir, destDir, recursive: false);
-            if (overlap != PathOverlap.None)
+            // Defense in depth: never purge a destination that is or contains one of the sources
+            if (SortConfigValidator.GetSourceDestinationError(_config.SourceDirs, destDir, recursive: false) is { } sourceOverlap)
             {
-                return (false, _i18n.Tr(SortConfigValidator.GetErrorKey(overlap) ?? "dialog.error_same_source_dest"));
+                return (false, _i18n.Format(sourceOverlap));
             }
 
             // Nor the CHD folder of a MAME collection

@@ -33,6 +33,13 @@ public static class SortSettingsSerializer
     public static List<string> NormalizeDatNames(IEnumerable<string> names) =>
         names.Select(name => name.Trim()).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+    /// <summary>
+    /// Folders of sources, trimmed, without empty ones, in the order given (<c>extra_source_dirs</c>). Two identical
+    /// sources stay: the validation of a sort refuses them, rather than one of them silently going.
+    /// </summary>
+    public static List<string> NormalizeSourceDirs(IEnumerable<string> folders) =>
+        folders.Select(folder => folder.Trim()).Where(folder => folder.Length > 0).ToList();
+
     /// <summary>Writes the options under their <c>config.json</c> keys.</summary>
     public static void Write(SortSettings s, IDictionary<string, object?> data)
     {
@@ -40,6 +47,7 @@ public static class SortSettingsSerializer
 
         // Directories
         data["source_dir"] = s.SourceDir.Trim();
+        data["extra_source_dirs"] = NormalizeSourceDirs(s.ExtraSourceDirs);
         data["destination_dir"] = s.DestinationDir.Trim();
         data["dat_file"] = s.DatFile.Trim();
         data["dat_recursive"] = s.DatRecursive;
@@ -159,9 +167,12 @@ public static class SortSettingsSerializer
     /// </summary>
     public static SortConfig ToSortConfig(SortSettings s, IReadOnlyDictionary<string, string>? manual1G1RWinners = null)
     {
+        // Never an empty list of sources: without any, the current directory, as with one source
+        var sources = NormalizeSourceDirs([s.SourceDir, .. s.ExtraSourceDirs]);
         var config = new SortConfig
         {
-            SourceDir = string.IsNullOrWhiteSpace(s.SourceDir) ? "." : s.SourceDir.Trim(),
+            SourceDir = sources.Count > 0 ? sources[0] : ".",
+            ExtraSourceDirs = sources.Skip(1).ToList(),
             DestinationDir = string.IsNullOrWhiteSpace(s.DestinationDir) ? "." : s.DestinationDir.Trim(),
             Recursive = s.Recursive,
             TransferMode = s.TransferMode,
@@ -281,6 +292,7 @@ public static class SortSettingsSerializer
     private static void ReadDirectories(IReadOnlyDictionary<string, object?> data, SortSettings s)
     {
         if (TryGetString(data, "source_dir", out var src)) s.SourceDir = src;
+        if (TryGetStringList(data, "extra_source_dirs", out var extraSources)) s.ExtraSourceDirs = NormalizeSourceDirs(extraSources);
         if (TryGetString(data, "destination_dir", out var dst)) s.DestinationDir = dst;
         if (TryGetString(data, "dat_file", out var dat)) s.DatFile = dat;
         if (TryGetBool(data, "dat_recursive", out var datRecursive)) s.DatRecursive = datRecursive;

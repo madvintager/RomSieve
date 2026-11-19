@@ -107,8 +107,8 @@ public sealed partial class PatchesViewModel : ViewModelBase
     private List<PatchOriginOptionViewModel> _searchable = [];
     private string _patchDir = string.Empty;
 
-    /// <summary>The source of the last run: the folders of the ROMs are shown in it.</summary>
-    internal string SourceDir { get; private set; } = string.Empty;
+    /// <summary>The sources of the last run: the folder of a ROM is shown in the source that holds it.</summary>
+    internal IReadOnlyList<string> Sources { get; private set; } = [];
     private bool _detectCopierHeaders = true;
 
     public PatchesViewModel(
@@ -305,7 +305,7 @@ public sealed partial class PatchesViewModel : ViewModelBase
     {
         var config = _lastConfig();
         _patchDir = config?.PatchDir ?? string.Empty;
-        SourceDir = config?.SourceDir ?? string.Empty;
+        Sources = config?.SourceDirs ?? [];
         _detectCopierHeaders = config?.Filters.DetectCopierHeaders ?? true;
         var items = _lastItems();
         var stats = _lastStats();
@@ -1035,7 +1035,9 @@ public sealed partial class PatchesViewModel : ViewModelBase
     {
         var label = Tr(PreviewItemViewModel.GetStatusLabelKey(origin.Status));
         var reason = origin.StatusReason is { } statusReason ? Format(statusReason) : string.Empty;
-        return new PatchOriginOptionViewModel(origin, SourceDir, (label, reason), why);
+        var location = !string.IsNullOrEmpty(origin.ArchivePath) ? origin.ArchivePath : origin.SourcePath;
+        var source = Sources.Count > 0 ? SortConfigValidator.SourceOf(Sources, location) : string.Empty;
+        return new PatchOriginOptionViewModel(origin, source, (label, reason), why);
     }
 
     internal Task<IReadOnlyList<PatchOriginSuggestion>> ReadFormsAsync(ProcessItem origin) =>

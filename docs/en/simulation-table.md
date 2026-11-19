@@ -198,7 +198,8 @@ When you simulate the **same source** again (after changing a filter, for instan
 instead of reloading the table: your selection, sort order and scroll position are kept. New rows, and rows whose
 status, target or reason changed, are marked, and the **Changed** chip shows only them. Hover a marked row to see its
 previous status and target, or its previous reason when only the reason changed (another release won, another rule
-applies).
+applies). With [several sources](quick-start.md#several-sources), these are the same sources, in any order: changing
+their order makes the simulation out of date, but the next one is still compared with it.
 
 A real sort, another source, or an interrupted simulation start again from an empty table. The sort of the simulation
 shown (with no setting changed since) keeps it on screen until it ends, its boxes locked, then its results replace it.

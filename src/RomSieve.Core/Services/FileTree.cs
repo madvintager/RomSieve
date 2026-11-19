@@ -51,10 +51,19 @@ public static class FileTree
     /// Files under <paramref name="directory"/>, with its subfolders when <paramref name="recursive"/>; what was skipped
     /// is added to <paramref name="skips"/> as the enumeration goes.
     /// </summary>
-    public static IEnumerable<string> EnumerateFiles(string directory, bool recursive, FileTreeSkips skips)
+    public static IEnumerable<string> EnumerateFiles(string directory, bool recursive, FileTreeSkips skips) =>
+        EnumerateFiles([directory], recursive, skips);
+
+    /// <summary>
+    /// Files under several folders, as one walk that starts from all of them, in their order: the files of each of
+    /// <paramref name="directories"/>, then those of their subfolders, level after level. The order is that of a folder
+    /// whose subfolders would be <paramref name="directories"/>, named so that they sort in this order: the sources of a
+    /// sort give the files that a single source holding them would give.
+    /// </summary>
+    public static IEnumerable<string> EnumerateFiles(IReadOnlyList<string> directories, bool recursive, FileTreeSkips skips)
     {
-        var pending = new Queue<string>();
-        pending.Enqueue(directory);
+        ArgumentNullException.ThrowIfNull(directories);
+        var pending = new Queue<string>(directories);
         while (pending.TryDequeue(out var current))
         {
             IEnumerator<Entry> entries;

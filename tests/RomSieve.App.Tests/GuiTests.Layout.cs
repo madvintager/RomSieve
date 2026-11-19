@@ -709,12 +709,13 @@ public sealed partial class GuiTests
                 window.FindControl<ComboBox>("ComboConflicts")!.FindAncestorOfType<WrapPanel>()!.Children
                     .Select(c => c.Name).Should().Equal("ComboConflicts");
 
-                // The advanced options sit on the line of the scan option of the collection, which takes no extra height
+                // The advanced options and the button that adds a source sit on the line of the scan option of the
+                // collection, which takes no extra height
                 vm.Navigation.CurrentStep = WorkflowStep.Collection;
                 Settle(window);
                 AssertCenteredOnTheirLines(window, "ChkRecursive");
                 window.FindControl<CheckBox>("ChkRecursive")!.FindAncestorOfType<WrapPanel>()!.Children
-                    .Select(c => c.Name).Should().Equal("ChkRecursive", "BtnAdvancedDirectories");
+                    .Select(c => c.Name).Should().Equal("ChkRecursive", "BtnAdvancedDirectories", "BtnAddSource");
             }
             finally
             {

@@ -144,6 +144,10 @@ With this convention, the unit is the **set**: an archive (ZIP or 7z) bearing th
   game is complete when that set is in the source, and reported when it is missing. The same goes for the *devices*
   with ROMs a game uses (`qsound` for the CPS2 games): unless its set holds their ROMs (a *fully non-merged* set), the
   game needs their sets, and is incomplete without them.
+* A set present in several copies (in several folders of the source, or in several sources) is sorted once: RomSieve keeps the complete
+  copy, otherwise the one that lacks the fewest ROMs and disks, then the first one found; the others are duplicates
+  (*Another copy of the set…*), with or without 1G1R. A CHD goes with the copy whose archive is in the folder that
+  holds its own folder or, when the CHDs are stored apart, with the copy that holds the most ROMs of its machine.
 * The sets a kept set needs to run (its BIOS, its *devices*, the parent of a *split* clone) are **sorted with it**,
   even when a filter or 1G1R excludes them; the table shows the **Required** badge and gives the reason (*the set … needs it to run*). A
   [partial sort](simulation-table.md#sorting-part-of-the-simulation) adds them to the chosen games in the same way.
@@ -223,7 +227,8 @@ list (`Software List ROMs`), and **Scan subdirectories recursively** must be che
 
 * Each archive belongs to the list of its folder (`megadriv/sonic.zip`) and is only looked for in the DAT of that list:
   `sonic` of `megadriv` and `sonic` of another list are two software, two games, each sorted into its folder. The source
-  may also be the folder of a single list.
+  may also be the folder of a single list. With [several sources](quick-start.md#several-sources), each one holds
+  folders of lists or is the folder of a list, and two folders of the same list in two sources make one list.
 * A file outside the folder of a list (at the root of the source), or in a folder that no DAT names, is
   **non-conforming**; the log counts them and names a few.
 * The completion and the Miss List only count the lists present in the source: a DAT of the folder whose list the
@@ -268,7 +273,8 @@ lists, most of them in `nes` (416) and `msx2_flop` (114); use the hash file for 
 
 A No-Intro, Redump or TOSEC pack holds hundreds, even thousands of DATs, one per system. Rather than sorting the source
 once per DAT, choose the **folder** that holds them: **Browse...** next to the DAT field, then **Folder of DATs…**
-(`--dat <folder>` on the command line). This folder is a
+(`--dat <folder>` on the command line), or drop it on the **DAT catalogue** frame from your file manager (a DAT file or
+an archive too). This folder is a
 **lot**: the source is analysed once, each file is sorted with the DAT that knows it, and each DAT keeps its
 convention, its filters and its 1G1R.
 
@@ -291,11 +297,12 @@ or `--dat pack.zip` on the command line. RomSieve reads it without extracting an
 ### Choosing the DATs of the lot
 
 Under the field, the information line sums the lot up: *Lot of 3111 DATs (2900 TOSEC, 150 No-Intro, 61 Redump), 3111
-checked*. Only the headers of the DATs are read to show it, usually in a fraction of a second. While they are read,
+checked*. When three DATs at most are checked, it names them: *Lot of 3111 DATs (…), 2 checked: Commodore C64 - Games -
+[D64], Commodore C64 - Demos - [D64]*. Only the headers of the DATs are read to show it, usually in a fraction of a second. While they are read,
 a progress bar counts the DATs read (*1200 / 3111 DATs read*), and **Simulate (Dry-Run)** and **Start Sorting** are
 greyed out: the sort waits until the DATs of the lot are known. The other settings can still be changed, and choosing
-another DAT or clearing the field drops the read. On its right, the **Choose
-DATs…** button (greyed out for a DAT file) opens the **DATs of the lot** window; it opens by itself when you choose a
+another DAT or clearing the field drops the read. The **Choose DATs…** button, next to **Also read the subfolders of the
+folder of DATs** (greyed out for a DAT file), opens the **DATs of the lot** window; it opens by itself when you choose a
 new folder with **Browse...**, once its DATs are read, and also at startup or when a profile is loaded if no DAT of the
 lot is checked. It always opens on every DAT. For a new folder, no DAT is checked: check those to sort with. Opened
 again with **Choose DATs…**, it keeps your boxes.

@@ -110,6 +110,68 @@ public sealed class DatLotViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task ADroppedDat_ShouldBeTakenAsIfBrowsedTo_AndAnythingElseLeftOut()
+    {
+        var dialogs = new HeadlessDialogService();
+        var vm = TestMainViewModel.Create(dialogs, _tmp.WriteText("config.json", "{}"));
+        var checkedAtOpening = -1;
+        dialogs.OnShowDatLot = lot =>
+        {
+            checkedAtOpening = lot.IncludedCount;
+            return Task.FromResult(true);
+        };
+
+        await vm.Directories.DropDatAsync(_dats);
+
+        vm.Directories.DatFilePath.Should().Be(_dats);
+        dialogs.ShownDatLots.Should().ContainSingle("a new lot opens its DATs to check, as when browsed to");
+        checkedAtOpening.Should().Be(0);
+
+        var notADat = _tmp.WriteText("notes.txt", "not a DAT");
+        DirectoriesViewModel.CanBeDat(notADat).Should().BeFalse();
+        await vm.Directories.DropDatAsync(notADat);
+        await vm.Directories.DropDatAsync(_tmp.GetFilePath("missing.dat"));
+        vm.Directories.DatFilePath.Should().Be(_dats, "a file that cannot be a DAT is left out");
+
+        var dat = Path.Combine(_dats, "Nintendo - Game Boy (20230414).dat");
+        DirectoriesViewModel.CanBeDat(_tmp.WriteText("Upper.DAT", "")).Should().BeTrue("the extension is read whatever its case");
+        await vm.Directories.DropDatAsync(dat);
+        await vm.Directories.DatLoadTask;
+        vm.Directories.DatFilePath.Should().Be(dat);
+        vm.Directories.DatLot.IsLot.Should().BeFalse();
+        dialogs.ShownDatLots.Should().ContainSingle("a single DAT has no DATs to check");
+    }
+
+    [Fact]
+    public async Task TheSummaryOfALot_ShouldNameItsCheckedDats_OnlyWhenAFewOfThemAre()
+    {
+        WriteDat(Path.Combine("More", "Sega - Mega Drive (20230601).dat"), "Sega - Mega Drive", "No-Intro", ("Sonic (World)", "Sonic (World).md", TetrisGb));
+        WriteDat(Path.Combine("More", "Sega - Master System (20230601).dat"), "Sega - Master System", "No-Intro", ("Alex Kidd (World)", "Alex Kidd (World).sms", TetrisGbc));
+        var vm = await CreateWithLotAsync(recursive: true);
+        var entries = vm.Directories.DatLot.Entries;
+        entries.Should().HaveCount(5);
+
+        vm.Directories.DatInfoText.Should().EndWith("5 cochés", "every DAT is checked: the count says it all");
+
+        entries[0].IsIncluded = false;
+        vm.Directories.DatInfoText.Should().EndWith("4 cochés", $"beyond {DatLotViewModel.MaxNamedDats} DATs, the names would not fit");
+
+        entries[1].IsIncluded = false;
+        vm.Directories.DatInfoText.Should().EndWith($"3 cochés : {string.Join(", ", entries.Skip(2).Select(e => e.Name))}");
+
+        foreach (var entry in entries)
+        {
+            entry.IsIncluded = false;
+        }
+
+        vm.Directories.DatInfoText.Should().EndWith("0 cochés");
+
+        entries[3].IsIncluded = true;
+        vm.UiLocale = "en";
+        vm.Directories.DatInfoText.Should().EndWith($"1 checked: {entries[3].Name}");
+    }
+
+    [Fact]
     public async Task BrowsedFolder_Cancelled_ShouldLeaveItsDatsUnchecked_AndTheChooserKeepTheBoxes()
     {
         var dialogs = new HeadlessDialogService { NextPickedFolder = _dats };
@@ -210,7 +272,7 @@ public sealed class DatLotViewModelTests : IDisposable
         await vm.Directories.ChooseLotDatsAsync();
 
         vm.Directories.ExcludedDats.Should().Equal(GameBoy);
-        vm.Directories.DatInfoText.Should().Be("Lot de 2 DAT (2 No-Intro), 1 cochés");
+        vm.Directories.DatInfoText.Should().Be($"Lot de 2 DAT (2 No-Intro), 1 cochés : {GameBoyColor}", "a few checked DATs are named");
     }
 
     [Fact]
@@ -281,7 +343,7 @@ public sealed class DatLotViewModelTests : IDisposable
 
         vm.Directories.ExcludedDats.Should().Equal(GameBoyColor);
         vm.BuildConfigUnchecked().ExcludedDats.Should().Equal(GameBoyColor);
-        vm.Directories.DatInfoText.Should().EndWith("2 cochés");
+        vm.Directories.DatInfoText.Should().EndWith($"2 cochés : {GameBoy}, {Amiga}", "a few checked DATs are named, in the order of the lot");
         await vm.SaveConfigurationAsync();
 
         var reloaded = TestMainViewModel.Create(new HeadlessDialogService(), _tmp.GetFilePath("config.json"));

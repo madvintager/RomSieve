@@ -29,7 +29,11 @@ internal sealed class JournalRecord
     public DateTime TimestampUtc { get; set; }
 
     // Header
+    /// <summary>First source of the sort, the one a version without several sources reads and shows.</summary>
     public string? SourceDir { get; set; }
+
+    /// <summary>Every source of a sort of several sources, in their order; absent for a sort of one source.</summary>
+    public List<string>? SourceDirs { get; set; }
     public string? DestinationDir { get; set; }
     public TransferMode? TransferMode { get; set; }
 
@@ -126,6 +130,7 @@ public sealed class OperationJournalWriter : IAsyncDisposable
             Type = JournalRecord.HeaderType,
             TimestampUtc = DateTime.UtcNow,
             SourceDir = Path.GetFullPath(config.SourceDir),
+            SourceDirs = config.SourceDirs.Count > 1 ? config.SourceDirs.Select(Path.GetFullPath).ToList() : null,
             DestinationDir = Path.GetFullPath(config.DestinationDir),
             TransferMode = config.TransferMode,
             SelectedCount = selectedCount
@@ -748,7 +753,8 @@ public sealed class OperationJournalService : IOperationJournalService
             completed,
             undone && toRetry is null,
             header.SelectedCount,
-            toRetry?.Count ?? 0);
+            toRetry?.Count ?? 0,
+            header.SourceDirs is { Count: > 0 } sources ? sources : null);
         return new ParsedJournal(summary, operations, toRetry);
     }
 }

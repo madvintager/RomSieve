@@ -669,8 +669,8 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
     /// <summary>Highest number of row insertions and removals applied one by one, beyond which the rows are reloaded at once.</summary>
     public const int MaxIncrementalRowEdits = 500;
 
-    /// <summary>Source of the last finished simulation shown in the table, which a new simulation can be compared with.</summary>
-    private string? _comparableSourceDir;
+    /// <summary>Sources of the last finished simulation shown in the table, which a new simulation can be compared with.</summary>
+    private IReadOnlyList<string>? _comparableSources;
 
     /// <summary>Whether the running simulation will be merged into the current rows instead of replacing them.</summary>
     public bool IsDifferentialRunInProgress { get; private set; }
@@ -686,11 +686,14 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
     /// </summary>
     public static string GetRowKey(ProcessItem item) => SortSelection.GetItemKey(item);
 
-    /// <summary>Whether a simulation of <paramref name="sourceDir"/> can be compared with the rows of the table.</summary>
-    public bool CanCompareWithPreviousSimulation(string sourceDir) =>
-        _comparableSourceDir is not null
+    /// <summary>
+    /// Whether a simulation of <paramref name="sources"/> can be compared with the rows of the table: the same sources,
+    /// whatever their order (<see cref="SortConfigValidator.AreSameSources"/>).
+    /// </summary>
+    public bool CanCompareWithPreviousSimulation(IReadOnlyList<string> sources) =>
+        _comparableSources is not null
         && AllPreviewItems.Count > 0
-        && SortConfigValidator.GetPathOverlap(_comparableSourceDir, sourceDir, recursive: false) == PathOverlap.Identical;
+        && SortConfigValidator.AreSameSources(_comparableSources, sources);
 
     /// <summary>Starts a simulation whose results will be merged into the current rows when it finishes.</summary>
     public void BeginDifferentialRun() => IsDifferentialRunInProgress = true;
@@ -698,18 +701,18 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
     /// <summary>Stops comparing the next simulation with the current rows (change of source, failed run...).</summary>
     public void ForgetPreviousSimulation()
     {
-        _comparableSourceDir = null;
+        _comparableSources = null;
         IsDifferentialRunInProgress = false;
     }
 
     /// <summary>
-    /// Ends a run: a finished simulation of <paramref name="simulatedSourceDir"/> becomes the reference of the next one,
+    /// Ends a run: a finished simulation of <paramref name="simulatedSources"/> becomes the reference of the next one,
     /// while a real sort (<see langword="null"/>) leaves nothing to compare with.
     /// </summary>
-    public void CompleteRun(string? simulatedSourceDir)
+    public void CompleteRun(IReadOnlyList<string>? simulatedSources)
     {
         IsDifferentialRunInProgress = false;
-        _comparableSourceDir = simulatedSourceDir;
+        _comparableSources = simulatedSources;
     }
 
     /// <summary>

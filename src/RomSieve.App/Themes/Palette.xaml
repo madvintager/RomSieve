@@ -16,6 +16,8 @@
       <SolidColorBrush x:Key="OnAccentForegroundBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#F1F5F9" />
       <SolidColorBrush x:Key="GridLineBrush" Color="#E2E8F0" />
+      <!-- Selected line of a list that does not have the focus (the sources of the Collection step) -->
+      <SolidColorBrush x:Key="InactiveSelectionBackgroundBrush" Color="#E2E8F0" />
 
       <!-- Navigation by steps: entries, selected entry, and the state line under a step (key: Step{StepIndicatorTone}IndicatorBrush) -->
       <SolidColorBrush x:Key="NavForegroundBrush" Color="#334155" />
@@ -161,6 +163,8 @@
       <SolidColorBrush x:Key="OnAccentForegroundBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#232A33" />
       <SolidColorBrush x:Key="GridLineBrush" Color="#2C333D" />
+      <!-- Selected line of a list that does not have the focus (the sources of the Collection step) -->
+      <SolidColorBrush x:Key="InactiveSelectionBackgroundBrush" Color="#334155" />
 
       <!-- Navigation by steps: entries, selected entry, and the state line under a step (key: Step{StepIndicatorTone}IndicatorBrush) -->
       <SolidColorBrush x:Key="NavForegroundBrush" Color="#CBD5E1" />

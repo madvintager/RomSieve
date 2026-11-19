@@ -14,7 +14,15 @@ public sealed class SortSettings
     public static IReadOnlyList<int> HashingParallelismValues { get; } = [1, 2, 4, 8, SortConfig.AutoHashingParallelism];
 
     // Directories, transfers and multi-disk sets
+    /// <summary>First source of the sort (<c>source_dir</c>), the one a version without several sources reads.</summary>
     public string SourceDir { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Sources after the first one (<c>extra_source_dirs</c>, <see cref="SortConfig.ExtraSourceDirs"/>), in their order;
+    /// empty, the default, for a sort of one source.
+    /// </summary>
+    public List<string> ExtraSourceDirs { get; set; } = [];
+
     public string DestinationDir { get; set; } = string.Empty;
     public string DatFile { get; set; } = string.Empty;
 
@@ -209,6 +217,7 @@ public sealed class SortSettings
         var copy = (SortSettings)MemberwiseClone();
         copy.MameExcludedGenres = [.. MameExcludedGenres];
         copy.NoIntroExcludedDatCategories = [.. NoIntroExcludedDatCategories];
+        copy.ExtraSourceDirs = [.. ExtraSourceDirs];
         copy.ExcludedDats = [.. ExcludedDats];
         copy.PriorityLanguages = [.. PriorityLanguages];
         copy.PriorityCountries = [.. PriorityCountries];

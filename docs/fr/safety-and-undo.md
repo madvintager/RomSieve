@@ -15,6 +15,10 @@ RomSieve manipule des collections de plusieurs téraoctets. Il est conçu pour q
   leurs liens résolus. Les lecteurs réseau mappés et les montages liés (*bind mounts*) ne sont pas résolus. La
   destination ne peut pas non plus chevaucher le [dossier des patchs](patches.md#dossier-des-patchs), qu'une purge ne
   touche jamais.
+* **Avec [plusieurs sources](quick-start.md#plusieurs-sources)**, chacune est comparée de même à la destination, que le
+  message nomme, et RomSieve refuse en plus deux fois la même source, et une source située dans une autre quand le scan
+  est récursif, liens et jonctions compris. Un tri ne commence jamais tant qu'une de ses sources est introuvable (disque
+  débranché, partage inaccessible) : le 1G1R choisirait sinon parmi une collection incomplète.
 * **Un patch ne modifie jamais la ROM d'origine** : la version patchée est un nouveau fichier, écrit à côté ou dans
   son [dossier](patches.md#un-dossier-patchs), toujours dans la destination.
 * **Rien n'est écrit hors de la destination.** Un nom de fichier lu dans une archive ou un DAT qui est un chemin absolu
@@ -97,7 +101,7 @@ sert ensuite de source, son dossier `_purged` est ignoré.
 Chaque tri réel écrit un **journal** des opérations effectuées (voir
 [l'emplacement des fichiers de RomSieve](installation.md#emplacement-des-fichiers-de-romsieve)). **Annuler le
 dernier tri** lit le journal du dernier tri pas encore annulé, affiche ce qui va être défait (date, nombre d'opérations,
-mode, dossiers) et, après votre confirmation, le défait :
+mode, dossiers, chaque source comprise) et, après votre confirmation, le défait :
 
 | Opération du tri | Annulation |
 |---|---|

@@ -1273,21 +1273,25 @@ public sealed class SortProcessorService : ISortProcessorService
 
     private void ValidateDirectories(SortConfig config, bool isDryRun, Action<LogLevel, LocalizedMessage> log)
     {
-        if (string.IsNullOrWhiteSpace(config.SourceDir) || !Directory.Exists(config.SourceDir))
+        // Every source: a sort without one of them would choose among an incomplete collection
+        if (SortConfigValidator.FindMissingSource(config) is { } missing)
         {
-            throw new DirectoryNotFoundException(_i18n.Tr("log.source_dir_not_found", ("path", config.SourceDir)));
+            throw new DirectoryNotFoundException(_i18n.Tr("log.source_dir_not_found", ("path", missing)));
         }
 
         // The CHD folder of a MAME run is checked once the DAT says it is one
-        var overlapKey = SortConfigValidator.GetErrorKey(config, isMameRun: false);
-        if (overlapKey is not null)
+        if (SortConfigValidator.GetError(config, isMameRun: false) is { } error)
         {
-            throw new InvalidOperationException(_i18n.Tr(overlapKey));
+            throw new InvalidOperationException(_i18n.Format(error));
         }
 
         var actionName = LocalizedMessage.Create(isDryRun ? "action.dry_run" : "action.sort_execution");
         log(LogLevel.Info, LocalizedMessage.Create("log.starting_operation", ("action", actionName)));
-        log(LogLevel.Info, LocalizedMessage.Create("log.source_path", ("path", config.SourceDir)));
+        foreach (var source in config.SourceDirs)
+        {
+            log(LogLevel.Info, LocalizedMessage.Create("log.source_path", ("path", source)));
+        }
+
         log(LogLevel.Info, LocalizedMessage.Create("log.dest_path", ("path", config.DestinationDir)));
     }
 

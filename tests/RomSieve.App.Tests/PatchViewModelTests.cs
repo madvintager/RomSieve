@@ -244,7 +244,7 @@ public sealed class PatchViewModelTests : IDisposable
             () => result.Stats, () => _activeFilters, (_, _) => { }, (_, _) => { }, () => { }, () => _activeFilters.Clear(), () => { });
         table.RebuildAllPreviewItemsFromLastItems(config.DestinationDir, result.Items);
         table.RefreshFilteredPreviewItems();
-        table.CompleteRun(config.SourceDir);
+        table.CompleteRun(config.SourceDirs);
         return (table, result);
     }
 

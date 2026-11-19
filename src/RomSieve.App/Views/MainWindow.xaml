@@ -18,6 +18,18 @@
   <Window.Resources>
     <x:Double x:Key="TabItemHeaderFontSize">11</x:Double>
     <x:Double x:Key="TabItemMinHeight">26</x:Double>
+    <!-- Lines of the list of the sources, and the list: five whole lines and its border at most -->
+    <x:Double x:Key="SourcesLineHeight">22</x:Double>
+    <x:Double x:Key="SourcesListMaxHeight">112</x:Double>
+    <!-- Width of the ranks of the list of the sources, measured by the window from the number of digits of the last one -->
+    <x:Double x:Key="SourceRankWidth">8</x:Double>
+    <!-- Buttons of the selected source (style Button.source-order) and the spacing of their row under Browse. These two
+         values and the minimum width of every Browse button of the Collection and Output steps (style Button.browse) go
+         together: the window computes that width from them and the buttons of the row (MainWindow.SetBrowseMinWidth),
+         so that Browse is never narrower than the row, and does not widen when the list of the sources takes the place
+         of the field -->
+    <x:Double x:Key="SourceOrderButtonWidth">24</x:Double>
+    <x:Double x:Key="SourceOrderButtonSpacing">2</x:Double>
     <Thickness x:Key="TabItemHeaderMargin">0,0,2,0</Thickness>
     <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="Transparent" />
 
@@ -295,6 +307,69 @@
       <Setter Property="Foreground" Value="{DynamicResource HintForegroundBrush}" />
     </Style>
 
+    <!-- List of the sources of the Collection step: compact lines, the rank in the color of the hints, the folder cut at its
+         start (its end tells the folders apart), a mark for a source the sort would refuse -->
+    <!-- In the colors of the fields of the window (style TextBox below), with the border of a focused field while it
+         has the focus -->
+    <Style Selector="ListBox#ListSources">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    </Style>
+    <Style Selector="ListBox#ListSources:focus-within">
+      <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrushFocused}" />
+    </Style>
+    <!-- The label of a field that grows (the list of the sources) stays on its first line -->
+    <Style Selector="TextBlock.form-label.on-first-line">
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+    <!-- Lines of a fixed height, and a list as high as five of them and its border at most: no line is cut, and the
+         snap points of the list scroll it a line at a time -->
+    <Style Selector="ListBox#ListSources ListBoxItem">
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="{StaticResource SourcesLineHeight}" />
+    </Style>
+    <!-- A line is always selected (the one the field above shows): in the accent color only while the list has the
+         focus, so that it does not look focused when another control is -->
+    <Style Selector="ListBox#ListSources:not(:focus-within) ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource InactiveSelectionBackgroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.source-rank">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource HintForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.source-path">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="LeadingCharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.source-problem">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Margin" Value="6,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource PatternWarningForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.source-order">
+      <Setter Property="Width" Value="{StaticResource SourceOrderButtonWidth}" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- Browse buttons of the Collection and Output steps: the column of each card is its own, so that they all share
+         one minimum width, at least that of the row of the buttons of the selected source (resource
+         BrowseButtonMinWidth, computed by the window) and keep lining up from one card to the next -->
+    <Style Selector="Button.browse">
+      <Setter Property="MinWidth" Value="{DynamicResource BrowseButtonMinWidth}" />
+    </Style>
+
     <!-- Advanced options button: emphasized while an option differs from its default -->
     <Style Selector="DropDownButton.advanced-options.changed">
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -321,6 +396,15 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    </Style>
+    <!-- The field of a line of the sources edited in place keeps the height of the line (after the style of the fields,
+         which it overrides) -->
+    <Style Selector="TextBox.source-line">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="ComboBox">
       <Setter Property="FontSize" Value="11" />
@@ -1009,7 +1093,7 @@
           <StackPanel Margin="4,2" Spacing="12" VerticalAlignment="Top" Grid.IsSharedSizeScope="True">
 
             <!-- Source -->
-            <Border x:Name="CardSource" Classes="settings-card">
+            <Border x:Name="CardSource" Classes="settings-card" DragDrop.AllowDrop="True">
               <StackPanel Spacing="8">
                 <TextBlock Classes="card-title" Text="{Binding I18n[tab1.card_source]}" />
                 <Grid RowDefinitions="Auto,6,Auto">
@@ -1020,33 +1104,125 @@
                     <ColumnDefinition Width="6" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <TextBlock Grid.Row="0" Classes="form-label" Text="{Binding I18n[tab1.lbl_source]}" />
+                  <TextBlock Grid.Row="0"
+                             Classes="form-label"
+                             Classes.on-first-line="{Binding Directories.HasSeveralSources}"
+                             Text="{Binding I18n[tab1.lbl_source]}" />
+
+                  <!-- One source: its field -->
                   <TextBox x:Name="EditSource"
                            Grid.Row="0"
                            Grid.Column="2"
                            FontSize="11"
+                           IsVisible="{Binding !Directories.HasSeveralSources}"
                            ToolTip.Tip="{Binding I18n[tab1.tooltip_source]}"
                            Watermark="{Binding I18n[tab1.edit_source_placeholder]}"
-                           Text="{Binding Directories.SourceDir, Mode=TwoWay}">
+                           Text="{Binding Directories.SourceField, Mode=TwoWay}">
                     <TextBox.InnerRightContent>
                       <Button x:Name="BtnClearSource"
                               Classes="field-clear"
                               ToolTip.Tip="{Binding I18n[tab1.tooltip_clear_source]}"
                               AutomationProperties.Name="{Binding I18n[tab1.tooltip_clear_source]}"
-                              IsVisible="{Binding Directories.SourceDir, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                              IsVisible="{Binding Directories.SourceField, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                               Command="{Binding Directories.ClearSourceCommand}" />
                     </TextBox.InnerRightContent>
                   </TextBox>
-                  <Button x:Name="BtnBrowseSource"
-                          Grid.Row="0"
-                          Grid.Column="4"
-                          Content="{Binding I18n[tab1.btn_browse]}"
-                          ToolTip.Tip="{Binding I18n[tab1.tooltip_browse_source]}"
-                          FontSize="11"
-                          Command="{Binding Directories.BrowseSourceCommand}" />
 
-                  <!-- Scan option, and the advanced options in a drop-down panel: it opens over the page and never
-                       changes its layout. The button counts the options that differ from their default -->
+                  <!-- Several sources: a list in their order in the place of the field, which shows five whole lines at
+                       most (it scrolls beyond, a line at a time), each line edited in place. The keys (Ctrl+arrows,
+                       Delete, F2 or Enter, Ctrl+V), the double click and the field of an edited line are handled by the
+                       window -->
+                  <ListBox x:Name="ListSources"
+                           Grid.Row="0"
+                           Grid.Column="2"
+                           VerticalAlignment="Top"
+                           MaxHeight="{StaticResource SourcesListMaxHeight}"
+                           IsVisible="{Binding Directories.HasSeveralSources}"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                           ScrollViewer.VerticalSnapPointsType="Mandatory"
+                           ScrollViewer.VerticalSnapPointsAlignment="Near"
+                           ToolTip.Tip="{Binding I18n[tab1.tooltip_sources_list]}"
+                           AutomationProperties.Name="{Binding I18n[tab1.tooltip_sources_list]}"
+                           ItemsSource="{Binding Directories.SourceRows}"
+                           SelectedItem="{Binding Directories.SelectedSourceRow, Mode=TwoWay}">
+                    <ListBox.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="{Binding I18n[tab1.menu_rename_source]}"
+                                  InputGesture="F2"
+                                  Command="{Binding Directories.BeginEditSelectedSourceCommand}" />
+                        <MenuItem Header="{Binding I18n[tab1.menu_edit_source]}" Command="{Binding Directories.EditSelectedSourceCommand}" />
+                        <MenuItem Header="{Binding I18n[tab1.tooltip_move_source_up]}" Command="{Binding Directories.MoveSelectedSourceUpCommand}" />
+                        <MenuItem Header="{Binding I18n[tab1.tooltip_move_source_down]}" Command="{Binding Directories.MoveSelectedSourceDownCommand}" />
+                        <Separator />
+                        <MenuItem Header="{Binding I18n[tab1.tooltip_remove_source]}" Command="{Binding Directories.RemoveSelectedSourceCommand}" />
+                      </ContextMenu>
+                    </ListBox.ContextMenu>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SourceRowViewModel">
+                        <Grid ColumnDefinitions="Auto,8,*,Auto"
+                              Background="Transparent"
+                              ToolTip.Tip="{Binding Tooltip}"
+                              AutomationProperties.Name="{Binding Tooltip}">
+                          <TextBlock Classes="source-rank"
+                                     Width="{DynamicResource SourceRankWidth}"
+                                     TextAlignment="Right"
+                                     Text="{Binding Rank}" />
+                          <TextBlock Grid.Column="2" Classes="source-path" Text="{Binding Path}" IsVisible="{Binding !IsEditing}" />
+                          <TextBox x:Name="EditSourceLine"
+                                   Grid.Column="2"
+                                   Classes="source-line"
+                                   IsVisible="{Binding IsEditing}"
+                                   AutomationProperties.Name="{Binding Path}"
+                                   Text="{Binding EditText, Mode=TwoWay}" />
+                          <TextBlock Grid.Column="3" Classes="source-problem" Text="&#x26A0;" IsVisible="{Binding HasProblem}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+
+                  <!-- Browse, for the source of the field or the selected line, and with several sources the buttons of
+                       the selected line side by side under it: the column is hardly higher than a list of two lines -->
+                  <StackPanel Grid.Row="0"
+                              Grid.Column="4"
+                              Spacing="4"
+                              VerticalAlignment="Top">
+                    <Button x:Name="BtnBrowseSource"
+                            Classes="browse"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            Content="{Binding I18n[tab1.btn_browse]}"
+                            ToolTip.Tip="{Binding I18n[tab1.tooltip_browse_source]}"
+                            FontSize="11"
+                            Command="{Binding Directories.BrowseSourceCommand}" />
+                    <StackPanel x:Name="PanelSourceOrder"
+                                Orientation="Horizontal"
+                                Spacing="{StaticResource SourceOrderButtonSpacing}"
+                                HorizontalAlignment="Center"
+                                IsVisible="{Binding Directories.HasSeveralSources}">
+                      <Button x:Name="BtnMoveSourceUp"
+                              Classes="source-order"
+                              Content="&#x25B2;"
+                              ToolTip.Tip="{Binding I18n[tab1.tooltip_move_source_up]}"
+                              AutomationProperties.Name="{Binding I18n[tab1.tooltip_move_source_up]}"
+                              Command="{Binding Directories.MoveSelectedSourceUpCommand}" />
+                      <Button x:Name="BtnMoveSourceDown"
+                              Classes="source-order"
+                              Content="&#x25BC;"
+                              ToolTip.Tip="{Binding I18n[tab1.tooltip_move_source_down]}"
+                              AutomationProperties.Name="{Binding I18n[tab1.tooltip_move_source_down]}"
+                              Command="{Binding Directories.MoveSelectedSourceDownCommand}" />
+                      <Button x:Name="BtnRemoveSource"
+                              Classes="source-order"
+                              Content="&#x2715;"
+                              ToolTip.Tip="{Binding I18n[tab1.tooltip_remove_source]}"
+                              AutomationProperties.Name="{Binding I18n[tab1.tooltip_remove_source]}"
+                              Command="{Binding Directories.RemoveSelectedSourceCommand}" />
+                    </StackPanel>
+                  </StackPanel>
+
+                  <!-- Scan option, the advanced options in a drop-down panel (it opens over the page and never changes
+                       its layout; the button counts the options that differ from their default), and the button that
+                       adds sources: in this row, so that a sort of one source keeps the height of the step -->
                   <WrapPanel Grid.Row="2"
                              Grid.Column="2"
                              Grid.ColumnSpan="3"
@@ -1094,13 +1270,23 @@
                         </Flyout>
                       </DropDownButton.Flyout>
                     </DropDownButton>
+                    <Button x:Name="BtnAddSource"
+                            Margin="10,0,0,0"
+                            MinHeight="24"
+                            Padding="10,2"
+                            FontSize="11"
+                            VerticalAlignment="Center"
+                            Content="{Binding I18n[tab1.btn_add_source]}"
+                            ToolTip.Tip="{Binding I18n[tab1.tooltip_add_source]}"
+                            Command="{Binding Directories.AddSourceCommand}" />
                   </WrapPanel>
                 </Grid>
               </StackPanel>
             </Border>
 
-            <!-- DAT catalogue, and the convention it detects -->
-            <Border x:Name="CardDat" Classes="settings-card">
+            <!-- DAT catalogue, and the convention it detects. A DAT, an archive or a folder of DATs dropped on the card
+                 becomes the DAT, as the sources dropped on the Source card are added -->
+            <Border x:Name="CardDat" Classes="settings-card" DragDrop.AllowDrop="True">
               <StackPanel Spacing="8">
                 <TextBlock Classes="card-title">
                   <Run Text="{Binding I18n[tab1.card_dat]}" /> <Run Classes="optional" Text="{Binding I18n[tab1.optional]}" />
@@ -1133,6 +1319,7 @@
                   <!-- A DAT file, or a folder of DATs: a lot of No-Intro, Redump or TOSEC DATs, or the DATs of several MAME
                        software lists -->
                   <Button x:Name="BtnBrowseDat"
+                          Classes="browse"
                           Grid.Row="0"
                           Grid.Column="4"
                           Content="{Binding I18n[tab1.btn_browse]}"
@@ -1151,20 +1338,10 @@
                     </Button.Flyout>
                   </Button>
 
-                  <!-- What the DAT holds, or, without a DAT, what that changes; the button that opens the DATs of a lot to
-                       check (DatLotWindow), greyed without a lot -->
+                  <!-- What the DAT holds, or, without a DAT, what that changes -->
                   <DockPanel Grid.Row="2"
                              Grid.Column="2"
                              Grid.ColumnSpan="3">
-                    <Button x:Name="BtnChooseLotDats"
-                            DockPanel.Dock="Right"
-                            Margin="8,0,0,0"
-                            FontSize="11"
-                            Content="{Binding I18n[tab1.btn_choose_lot_dats]}"
-                            ToolTip.Tip="{Binding I18n[tab1.tooltip_choose_lot_dats]}"
-                            ToolTip.ShowOnDisabled="True"
-                            IsEnabled="{Binding Directories.DatLot.IsLot}"
-                            Command="{Binding Directories.ChooseLotDatsCommand}" />
                     <!-- While a folder of DATs is read: the DATs read out of those of the folder (no value while it is listed) -->
                     <StackPanel x:Name="PanelDatFolderRead"
                                 DockPanel.Dock="Right"
@@ -1210,17 +1387,32 @@
                     </Panel>
                   </DockPanel>
 
-                  <!-- The subfolders of a folder of DATs, greyed for a DAT file -->
-                  <CheckBox x:Name="ChkDatRecursive"
-                            Grid.Row="4"
-                            Grid.Column="2"
-                            Grid.ColumnSpan="3"
+                  <!-- The subfolders of a folder of DATs, greyed for a DAT file, and the button that opens the DATs of a
+                       lot to check (DatLotWindow), greyed without a lot: in this row, as the button that adds sources
+                       is in the row of the scan options of the Source card -->
+                  <WrapPanel Grid.Row="4"
+                             Grid.Column="2"
+                             Grid.ColumnSpan="3"
+                             Orientation="Horizontal">
+                    <CheckBox x:Name="ChkDatRecursive"
+                              Margin="0,0,10,0"
+                              FontSize="11"
+                              Content="{Binding I18n[tab1.chk_dat_recursive]}"
+                              ToolTip.Tip="{Binding I18n[tab1.tooltip_dat_recursive]}"
+                              ToolTip.ShowOnDisabled="True"
+                              IsEnabled="{Binding Directories.IsDatFolder}"
+                              IsChecked="{Binding Directories.DatRecursive, Mode=TwoWay}" />
+                    <Button x:Name="BtnChooseLotDats"
+                            MinHeight="24"
+                            Padding="10,2"
                             FontSize="11"
-                            Content="{Binding I18n[tab1.chk_dat_recursive]}"
-                            ToolTip.Tip="{Binding I18n[tab1.tooltip_dat_recursive]}"
+                            VerticalAlignment="Center"
+                            Content="{Binding I18n[tab1.btn_choose_lot_dats]}"
+                            ToolTip.Tip="{Binding I18n[tab1.tooltip_choose_lot_dats]}"
                             ToolTip.ShowOnDisabled="True"
-                            IsEnabled="{Binding Directories.IsDatFolder}"
-                            IsChecked="{Binding Directories.DatRecursive, Mode=TwoWay}" />
+                            IsEnabled="{Binding Directories.DatLot.IsLot}"
+                            Command="{Binding Directories.ChooseLotDatsCommand}" />
+                  </WrapPanel>
 
                   <!-- Convention, and the one detected from the DAT or the names -->
                   <TextBlock Grid.Row="6" Classes="form-label" Text="{Binding I18n[tab1.lbl_convention]}" />
@@ -1320,6 +1512,7 @@
                     </TextBox.InnerRightContent>
                   </TextBox>
                   <Button x:Name="BtnBrowseChdDir"
+                          Classes="browse"
                           Grid.Row="0"
                           Grid.Column="4"
                           Content="{Binding I18n[tab1.btn_browse]}"
@@ -1347,6 +1540,7 @@
                     </TextBox.InnerRightContent>
                   </TextBox>
                   <Button x:Name="BtnBrowseMameCategoryFile"
+                          Classes="browse"
                           Grid.Row="4"
                           Grid.Column="4"
                           Content="{Binding I18n[tab1.btn_browse]}"
@@ -1374,6 +1568,7 @@
                     </TextBox.InnerRightContent>
                   </TextBox>
                   <Button x:Name="BtnBrowseMameRatingFile"
+                          Classes="browse"
                           Grid.Row="8"
                           Grid.Column="4"
                           Content="{Binding I18n[tab1.btn_browse]}"
@@ -1444,6 +1639,7 @@
                     </TextBox.InnerRightContent>
                   </TextBox>
                   <Button x:Name="BtnBrowsePatchDir"
+                          Classes="browse"
                           Grid.Column="4"
                           Content="{Binding I18n[tab1.btn_browse]}"
                           ToolTip.Tip="{Binding I18n[tab1.tooltip_patch_dir]}"
@@ -2883,6 +3079,7 @@
                     </TextBox.InnerRightContent>
                   </TextBox>
                   <Button x:Name="BtnBrowseDest"
+                          Classes="browse"
                           Grid.Row="0"
                           Grid.Column="4"
                           Content="{Binding I18n[tab1.btn_browse]}"

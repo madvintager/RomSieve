@@ -39,7 +39,7 @@ public sealed class CliApplication
     private readonly Option<string?> _langOption = new("--lang") { Recursive = true };
     private readonly Option<bool> _quietOption = new("--quiet", "-q") { Recursive = true };
     private readonly Option<string?> _profileOption = new("--profile", "-p");
-    private readonly Option<string?> _sourceOption = new("--source", "-s");
+    private readonly Option<string[]> _sourceOption = new("--source", "-s") { AllowMultipleArgumentsPerToken = false };
     private readonly Option<string?> _destinationOption = new("--destination", "-d");
     private readonly Option<string?> _datOption = new("--dat");
     private readonly Option<bool> _datRecursiveOption = new("--dat-recursive");
@@ -358,6 +358,13 @@ public sealed class CliApplication
         }
 
         WriteSummary(result.Stats, result.DatCatalog is not null);
+
+        // The sources of a sort of several, even quiet: the summary counts the files of all of them
+        if (config.SourceDirs.Count > 1)
+        {
+            WriteLine(Tr("cli.summary_sources", ("sources", string.Join(", ", config.SourceDirs))));
+        }
+
         WriteFrontendSummary(config.Frontend, frontendNotes);
         if ((missListPath is not null || fixDatPath is not null) && result.Stats.DescribeLotExportScope() is { } scope)
         {
@@ -432,7 +439,7 @@ public sealed class CliApplication
             settings.DatFolderMirror = true;
         }
 
-        if (string.IsNullOrWhiteSpace(settings.SourceDir))
+        if (SortSettingsSerializer.NormalizeSourceDirs([settings.SourceDir, .. settings.ExtraSourceDirs]).Count == 0)
         {
             return (null, Fail(ExitCodes.InvalidConfiguration, Tr("cli.no_source")));
         }
@@ -448,9 +455,9 @@ public sealed class CliApplication
         }
 
         var config = SortSettingsSerializer.ToSortConfig(settings);
-        if (!Directory.Exists(config.SourceDir))
+        if (SortConfigValidator.FindMissingSource(config) is { } missingSource)
         {
-            return (null, Fail(ExitCodes.InvalidConfiguration, Tr("log.source_dir_not_found", ("path", config.SourceDir))));
+            return (null, Fail(ExitCodes.InvalidConfiguration, Tr("log.source_dir_not_found", ("path", missingSource))));
         }
 
         // A folder holds a lot of DATs, or the DATs of several MAME software lists
@@ -470,11 +477,10 @@ public sealed class CliApplication
 
             // The DATs chosen by --dat-only
             config = SortSettingsSerializer.ToSortConfig(settings);
-            var overlapKey = SortConfigValidator.GetErrorKey(config, IsMameRun(config, services.GetRequiredService<IDatService>()));
-            if (overlapKey is not null)
+            if (SortConfigValidator.GetError(config, IsMameRun(config, services.GetRequiredService<IDatService>())) is { } folderError)
             {
                 services.Dispose();
-                return (null, Fail(ExitCodes.InvalidConfiguration, Tr(overlapKey)));
+                return (null, Fail(ExitCodes.InvalidConfiguration, _localization.Format(folderError)));
             }
         }
         catch
@@ -602,7 +608,7 @@ public sealed class CliApplication
             ("date", last.StartedUtc.ToLocalTime().ToString("g", _culture)),
             ("count", last.OperationCount),
             ("mode_name", GetTransferModeName(last.TransferMode)),
-            ("source_dir", last.SourceDir),
+            ("source_dir", string.Join(", ", last.Sources)),
             ("dest_dir", last.DestinationDir)));
         if (last.IsUndoToResume)
         {
@@ -1174,7 +1180,13 @@ public sealed class CliApplication
 
     private void ApplyOverrides(ParseResult parseResult, SortSettings settings)
     {
-        if (parseResult.GetValue(_sourceOption) is { } source) settings.SourceDir = source;
+        // Repeated, the sources given replace all those of the configuration, in their order
+        if (parseResult.GetValue(_sourceOption) is { Length: > 0 } sources)
+        {
+            settings.SourceDir = sources[0];
+            settings.ExtraSourceDirs = [.. sources.Skip(1)];
+        }
+
         if (parseResult.GetValue(_destinationOption) is { } destination) settings.DestinationDir = destination;
         if (parseResult.GetValue(_datOption) is { } dat) settings.DatFile = dat;
         if (parseResult.GetValue(_datRecursiveOption)) settings.DatRecursive = true;

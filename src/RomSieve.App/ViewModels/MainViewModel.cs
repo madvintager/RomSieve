@@ -667,10 +667,15 @@ public sealed partial class MainViewModel : ViewModelBase
         return settings;
     }
 
-    /// <summary>Shows the options of a profile; a profile with another source is a change of source.</summary>
+    /// <summary>
+    /// Shows the options of a profile; a profile with other sources is a change of source, not one with the same sources in
+    /// another order (<see cref="SortConfigValidator.AreSameSources"/>).
+    /// </summary>
     private void ApplyProfileSettings(SortSettings settings)
     {
-        var sourceChanged = !string.Equals(Directories.SourceDir.Trim(), settings.SourceDir.Trim(), StringComparison.Ordinal);
+        var sourceChanged = !SortConfigValidator.AreSameSources(
+            SortSettingsSerializer.NormalizeSourceDirs([Directories.SourceDir, .. Directories.ExtraSourceDirs]),
+            SortSettingsSerializer.NormalizeSourceDirs([settings.SourceDir, .. settings.ExtraSourceDirs]));
         ApplySettings(settings);
         Directories.RefreshConventionState();
         if (sourceChanged)
@@ -839,7 +844,7 @@ public sealed partial class MainViewModel : ViewModelBase
         // A new simulation of the same source is compared with the rows of the previous one;
         // any other run (real sort, other source, nothing to compare with) starts from an empty table
         var config = Execution.LastExecutedConfig;
-        if (Execution.IsDryRunOperation && config is not null && PreviewTable.CanCompareWithPreviousSimulation(config.SourceDir))
+        if (Execution.IsDryRunOperation && config is not null && PreviewTable.CanCompareWithPreviousSimulation(config.SourceDirs))
         {
             PreviewTable.BeginDifferentialRun();
             return;
@@ -901,7 +906,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
 
         // Only a simulation can be the reference of the next one: a real sort changed the source
-        PreviewTable.CompleteRun(Execution.IsDryRunOperation ? Execution.LastExecutedConfig?.SourceDir : null);
+        PreviewTable.CompleteRun(Execution.IsDryRunOperation ? Execution.LastExecutedConfig?.SourceDirs : null);
         UpdateStatsBanner(result.Items, result.Stats);
         StatsBanner.SetChangedRowCount(PreviewTable.HasComparison ? PreviewTable.ChangedRowCount : null);
         Patches.Refresh();

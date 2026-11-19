@@ -12,6 +12,10 @@ RomSieve handles collections of several terabytes. It is designed so that a wron
   symbolic link or a junction leads from one to the other: the paths are compared as written, then with their links
   resolved. Mapped network drives and bind mounts are not resolved. Nor can the destination overlap the
   [folder of the patches](patches.md#folder-of-the-patches), which a purge never touches.
+* **With [several sources](quick-start.md#several-sources)**, each one is compared with the destination in the same
+  way, the message naming it, and RomSieve also refuses the same source twice, and a source inside another one with a
+  recursive scan, links and junctions included. A sort never starts while one of its sources cannot be found (an
+  unplugged disk, a share out of reach): 1G1R would otherwise choose among an incomplete collection.
 * **A patch never modifies the original ROM**: the patched version is a new file, written next to it or in its
   [folder](patches.md#a-folder-for-the-patched-versions), always inside the destination.
 * **Nothing is written outside the destination.** A file name read from an archive or a DAT that is an absolute path
@@ -92,7 +96,7 @@ source, its `_purged` folder is ignored.
 Every real sort writes a **journal** of the operations it performed (see
 [where RomSieve stores its files](installation.md#where-romsieve-stores-its-files)). **Undo Last Sort** reads the
 journal of the last sort that has not been undone yet, shows what will be undone (date, number of operations, mode,
-folders) and, after your confirmation, reverses it:
+folders, every source included) and, after your confirmation, reverses it:
 
 | Operation of the sort | Undo |
 |---|---|

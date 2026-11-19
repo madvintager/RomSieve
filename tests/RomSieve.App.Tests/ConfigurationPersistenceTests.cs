@@ -195,6 +195,41 @@ public sealed class ConfigurationPersistenceTests
     }
 
     [Fact]
+    public async Task ExtraSources_ShouldBeKeptWhenTheInterfaceSavesTheConfiguration()
+    {
+        // The interface does not show them yet: saving must not lose them, and the first source stays in source_dir
+        using var tmp = new TempDirectoryFixture();
+        var path = tmp.WriteText("config.json", """{ "source_dir": "C:/roms", "extra_source_dirs": ["D:/nas", "E:/old"] }""");
+
+        var vm = TestMainViewModel.Create(new HeadlessDialogService(), path);
+        vm.Directories.ExtraSourceDirs.Should().Equal("D:/nas", "E:/old");
+        vm.BuildConfigUnchecked().SourceDirs.Should().Equal("C:/roms", "D:/nas", "E:/old");
+        await vm.SaveConfigurationAsync();
+
+        var saved = await new ConfigurationService().LoadConfigFromFileAsync(path);
+        var settings = SortSettingsSerializer.Read(saved!);
+        settings.SourceDir.Should().Be("C:/roms");
+        settings.ExtraSourceDirs.Should().Equal("D:/nas", "E:/old");
+        TestMainViewModel.Create(new HeadlessDialogService(), path).Directories.ExtraSourceDirs.Should().Equal("D:/nas", "E:/old");
+    }
+
+    [Fact]
+    public async Task AConfigurationWithoutExtraSources_ShouldBeSavedWithAnEmptyList()
+    {
+        using var tmp = new TempDirectoryFixture();
+        var path = tmp.WriteText("config.json", """{ "source_dir": "C:/roms" }""");
+
+        var vm = TestMainViewModel.Create(new HeadlessDialogService(), path);
+        vm.Directories.ExtraSourceDirs.Should().BeEmpty();
+        vm.BuildConfigUnchecked().SourceDirs.Should().Equal("C:/roms");
+        await vm.SaveConfigurationAsync();
+
+        var saved = await new ConfigurationService().LoadConfigFromFileAsync(path);
+        saved!["source_dir"]!.ToString().Should().Be("C:/roms");
+        SortSettingsSerializer.Read(saved).ExtraSourceDirs.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task VerifyArchiveContents_ShouldBeOffByDefaultAndPersisted()
     {
         using var tmp = new TempDirectoryFixture();

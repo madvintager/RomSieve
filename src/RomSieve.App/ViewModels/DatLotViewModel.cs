@@ -350,9 +350,13 @@ public sealed partial class DatLotViewModel : ViewModelBase
     /// <summary>Whether a DAT checked follows <paramref name="convention"/>.</summary>
     public bool Includes(NamingConvention convention) => _entries.Any(e => e.IsIncluded && e.Convention == convention);
 
+    /// <summary>Most DATs the summary of a lot names, when only some of its DATs are checked.</summary>
+    internal const int MaxNamedDats = 3;
+
     /// <summary>
-    /// Summary of the lot: its DATs, how many follow each convention, how many are checked. Rebuilt at each change of
-    /// language, as the names of the conventions are.
+    /// Summary of the lot: its DATs, how many follow each convention, how many are checked, and their names when only a
+    /// few of them are (<see cref="MaxNamedDats"/>), so that what the sort reads shows without opening the window.
+    /// Rebuilt at each change of language, as the names of the conventions are.
     /// </summary>
     public string Summary()
     {
@@ -360,11 +364,19 @@ public sealed partial class DatLotViewModel : ViewModelBase
             .GroupBy(e => e.Convention)
             .OrderByDescending(g => g.Count())
             .Select(g => $"{g.Count()} {ConventionLabel(g.Key)}"));
-        return _localization.Tr(
-            "tab1.dat_info_lot",
-            ("count", _entries.Count),
-            ("conventions", conventions),
-            ("checked", IncludedCount));
+        var included = _entries.Where(e => e.IsIncluded).ToList();
+        return included.Count is > 0 and <= MaxNamedDats && included.Count < _entries.Count
+            ? _localization.Tr(
+                "tab1.dat_info_lot_named",
+                ("count", _entries.Count),
+                ("conventions", conventions),
+                ("checked", included.Count),
+                ("names", string.Join(", ", included.Select(e => e.Name))))
+            : _localization.Tr(
+                "tab1.dat_info_lot",
+                ("count", _entries.Count),
+                ("conventions", conventions),
+                ("checked", included.Count));
     }
 
     public void RefreshTranslations()

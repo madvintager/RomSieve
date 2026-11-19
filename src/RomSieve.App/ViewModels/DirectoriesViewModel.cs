@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RomSieve.App.Abstractions;
@@ -426,6 +427,371 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
     [ObservableProperty]
     private string _sourceDir = string.Empty;
 
+    /// <summary>
+    /// Sources after the first one (<see cref="SortSettings.ExtraSourceDirs"/>), in their order; replaced as a whole on
+    /// each change. With them, the Collection step shows the list of all the sources (<see cref="SourceRows"/>).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSeveralSources))]
+    private IReadOnlyList<string> _extraSourceDirs = [];
+
+    /// <summary>
+    /// Lines of the list of the sources, the first one included, once the sort has several: the list takes the place of
+    /// the field of the source, and its height is bounded whatever their number.
+    /// </summary>
+    public ObservableCollection<SourceRowViewModel> SourceRows { get; } = [];
+
+    /// <summary>Whether the sort has several sources: the Collection step then shows them as a list.</summary>
+    public bool HasSeveralSources => ExtraSourceDirs.Count > 0;
+
+    /// <summary>
+    /// The source Browse and the cross of the field act on: the source of a sort of one (the text of its field), or the
+    /// line selected in the list of several (the first source when none is).
+    /// </summary>
+    public string SourceField
+    {
+        get => HasSeveralSources && SelectedSourceRow is { } row ? row.Path : SourceDir;
+        set
+        {
+            if (HasSeveralSources && SelectedSourceRow is { } row)
+            {
+                var sources = SourceFields();
+                if (row.Index < sources.Count && sources[row.Index] != value)
+                {
+                    // An emptied line stays in the list (marked), so that typing another folder does not drop it
+                    sources[row.Index] = value;
+                    SetSources(sources, changesTheSources: true, selectedIndex: row.Index);
+                }
+
+                return;
+            }
+
+            SourceDir = value;
+        }
+    }
+
+    // Set while the list is rebuilt: its lines are cleared first, which briefly unselects the line the field shows
+    private bool _rebuildingSourceRows;
+
+    partial void OnSelectedSourceRowChanged(SourceRowViewModel? value)
+    {
+        if (!_rebuildingSourceRows)
+        {
+            // Another line selected ends the edit of the line edited in place
+            if (_editingSourceRow is { } editing && editing != value)
+            {
+                CommitSourceEdit(editing);
+            }
+
+            OnPropertyChanged(nameof(SourceField));
+        }
+    }
+
+    /// <summary>
+    /// The line whose path is edited in place, if any: its edit ends however the focus leaves it (Enter, Escape, another
+    /// line selected, the focus gone from the list, <see cref="CommitPendingSourceEdit"/>), so that no line stays a field.
+    /// </summary>
+    private SourceRowViewModel? _editingSourceRow;
+
+    /// <summary>Every source as the fields give it, first one first, without the empty ones.</summary>
+    public IReadOnlyList<string> Sources => SortSettingsSerializer.NormalizeSourceDirs([SourceDir, .. ExtraSourceDirs]);
+
+    /// <summary>Line of the list the buttons and the keys act on.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(MoveSelectedSourceUpCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MoveSelectedSourceDownCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveSelectedSourceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(EditSelectedSourceCommand))]
+    private SourceRowViewModel? _selectedSourceRow;
+
+    partial void OnExtraSourceDirsChanged(IReadOnlyList<string> value) => RebuildSourceRows();
+
+    partial void OnIsRecursiveChanged(bool value) => RebuildSourceRows();
+
+    /// <summary>
+    /// Shows the sources in the list, each with what the sort would refuse about it, and selects the line at
+    /// <paramref name="selectedIndex"/> (the line that was selected, by default, or the first one): a line is always
+    /// selected, the one the field above the list shows.
+    /// </summary>
+    private void RebuildSourceRows(int? selectedIndex = null)
+    {
+        var selected = selectedIndex ?? SelectedSourceRow?.Index ?? 0;
+        // The lines are made again, none of them edited
+        _editingSourceRow = null;
+        _rebuildingSourceRows = true;
+        try
+        {
+            SourceRows.Clear();
+            if (!HasSeveralSources)
+            {
+                SelectedSourceRow = null;
+                return;
+            }
+
+            var sources = SourceFields();
+            for (var index = 0; index < sources.Count; index++)
+            {
+                SourceRows.Add(new SourceRowViewModel(index, sources[index], ProblemOf(sources, index)));
+            }
+
+            SelectedSourceRow = SourceRows[Math.Clamp(selected, 0, SourceRows.Count - 1)];
+        }
+        finally
+        {
+            _rebuildingSourceRows = false;
+            OnPropertyChanged(nameof(SourceField));
+        }
+    }
+
+    /// <summary>
+    /// Whether a source exists, for the marks of the list: replaced by the screenshots of the guide, whose sample folders
+    /// do not exist on the machine that takes them.
+    /// </summary>
+    internal Func<string, bool> SourceExists { get; set; } = Directory.Exists;
+
+    // What the sort would refuse about a source: missing, then the same as another one or inside it
+    private string? ProblemOf(IReadOnlyList<string> sources, int index)
+    {
+        var source = sources[index];
+        if (string.IsNullOrWhiteSpace(source) || !SourceExists(source))
+        {
+            return _localization.Tr("log.source_dir_not_found", ("path", source));
+        }
+
+        for (var other = 0; other < sources.Count; other++)
+        {
+            if (other != index && SortConfigValidator.GetSourcesError([sources[Math.Min(index, other)], sources[Math.Max(index, other)]], IsRecursive) is { } error)
+            {
+                return _localization.Format(error);
+            }
+        }
+
+        return null;
+    }
+
+    // Every source as the fields hold them, the first field included even when empty
+    private List<string> SourceFields() => [SourceDir, .. ExtraSourceDirs];
+
+    /// <summary>
+    /// Shows <paramref name="sources"/>: the first one as the source of a sort of one, all of them in the list otherwise.
+    /// A change of the sources themselves (<paramref name="changesTheSources"/>, not their order) is a change of source by
+    /// the user. The line at <paramref name="selectedIndex"/> is selected afterwards.
+    /// </summary>
+    private void SetSources(IReadOnlyList<string> sources, bool changesTheSources, int? selectedIndex = null)
+    {
+        var suppressed = _suppressSourceDirChangeReset;
+        _suppressSourceDirChangeReset = true;
+        try
+        {
+            SourceDir = sources.Count > 0 ? sources[0] : string.Empty;
+            ExtraSourceDirs = sources.Skip(1).ToList();
+        }
+        finally
+        {
+            _suppressSourceDirChangeReset = suppressed;
+        }
+
+        RebuildSourceRows(selectedIndex);
+        if (changesTheSources && !suppressed)
+        {
+            SourceDirChangedByUser?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private bool CanMoveSelectedSourceUp() => SelectedSourceRow is { Index: > 0 };
+
+    private bool CanMoveSelectedSourceDown() => SelectedSourceRow is { } row && row.Index < SourceRows.Count - 1;
+
+    private bool HasSelectedSource() => SelectedSourceRow is not null;
+
+    /// <summary>Puts the selected source before the previous one, which stays selected.</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveSelectedSourceUp))]
+    public void MoveSelectedSourceUp() => MoveSelectedSource(-1);
+
+    [RelayCommand(CanExecute = nameof(CanMoveSelectedSourceDown))]
+    public void MoveSelectedSourceDown() => MoveSelectedSource(1);
+
+    private void MoveSelectedSource(int offset)
+    {
+        if (SelectedSourceRow is not { } row)
+        {
+            return;
+        }
+
+        var sources = SourceFields();
+        var target = row.Index + offset;
+        if (target < 0 || target >= sources.Count)
+        {
+            return;
+        }
+
+        (sources[row.Index], sources[target]) = (sources[target], sources[row.Index]);
+        SetSources(sources, changesTheSources: false, selectedIndex: target);
+    }
+
+    /// <summary>Removes the selected source; the next one, or the last, is selected. With one source left, the list gives way to the field.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelectedSource))]
+    public void RemoveSelectedSource()
+    {
+        if (SelectedSourceRow is { } row)
+        {
+            RemoveSource(row.Index);
+        }
+    }
+
+    private void RemoveSource(int index)
+    {
+        var sources = SourceFields();
+        if (index < 0 || index >= sources.Count)
+        {
+            return;
+        }
+
+        sources.RemoveAt(index);
+        SetSources(sources, changesTheSources: true, selectedIndex: Math.Min(index, sources.Count - 1));
+    }
+
+    /// <summary>Chooses another folder for the selected source, in a folder picker that opens on it.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelectedSource))]
+    public async Task EditSelectedSourceAsync()
+    {
+        if (SelectedSourceRow is not { } row)
+        {
+            return;
+        }
+
+        var folder = await _dialogService.PickFolderAsync(_localization.Tr("dialog.edit_source_title"), row.Path);
+        var sources = SourceFields();
+        if (string.IsNullOrEmpty(folder) || row.Index >= sources.Count || folder == sources[row.Index])
+        {
+            return;
+        }
+
+        sources[row.Index] = folder;
+        SetSources(sources, changesTheSources: true, selectedIndex: row.Index);
+    }
+
+    /// <summary>
+    /// Raised when the path of a line starts to be edited in place, so that the window gives the focus to its field.
+    /// </summary>
+    public event EventHandler<SourceRowViewModel>? SourceEditStarted;
+
+    /// <summary>
+    /// Edits the path of the selected line in place (F2, Enter, double click, context menu): its field starts with its
+    /// folder. A line already edited keeps what was typed.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(HasSelectedSource))]
+    public void BeginEditSelectedSource()
+    {
+        if (SelectedSourceRow is not { } row || row.IsEditing)
+        {
+            return;
+        }
+
+        if (_editingSourceRow is { } other)
+        {
+            CommitSourceEdit(other);
+        }
+
+        row.EditText = row.Path;
+        row.IsEditing = true;
+        _editingSourceRow = row;
+        SourceEditStarted?.Invoke(this, row);
+    }
+
+    /// <summary>
+    /// Ends the edit of the line edited in place, if any, keeping its path (the focus gone from the list, even when its
+    /// field never had it).
+    /// </summary>
+    public void CommitPendingSourceEdit()
+    {
+        if (_editingSourceRow is { } row)
+        {
+            CommitSourceEdit(row);
+        }
+    }
+
+    /// <summary>
+    /// Ends the edit of <paramref name="row"/> (Enter, or the focus gone elsewhere): the path typed, without the spaces and
+    /// quotes that a copied path may carry, becomes its folder. An empty path changes nothing.
+    /// </summary>
+    public void CommitSourceEdit(SourceRowViewModel row)
+    {
+        if (!row.IsEditing)
+        {
+            return;
+        }
+
+        EndSourceEdit(row);
+        var folder = CleanPath(row.EditText);
+        var sources = SourceFields();
+        if (folder.Length == 0 || row.Index >= sources.Count || folder == sources[row.Index])
+        {
+            return;
+        }
+
+        sources[row.Index] = folder;
+        SetSources(sources, changesTheSources: true, selectedIndex: row.Index);
+    }
+
+    /// <summary>Ends the edit of <paramref name="row"/> without changing its folder (Escape).</summary>
+    public void CancelSourceEdit(SourceRowViewModel row) => EndSourceEdit(row);
+
+    private void EndSourceEdit(SourceRowViewModel row)
+    {
+        row.IsEditing = false;
+        if (_editingSourceRow == row)
+        {
+            _editingSourceRow = null;
+        }
+    }
+
+    // A path as copied: "Copy as path" of the Windows explorer puts it between quotes
+    private static string CleanPath(string? text) => (text ?? string.Empty).Trim().Trim('"').Trim();
+
+    /// <summary>
+    /// Folders given by a text pasted in the list of the sources: one per line, without the spaces and quotes of a copied
+    /// path, full paths only (a text that is no path adds nothing).
+    /// </summary>
+    public static IReadOnlyList<string> PathsFromText(string? text) =>
+        (text ?? string.Empty)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(CleanPath)
+            .Where(path => path.Length > 0 && Path.IsPathFullyQualified(path))
+            .ToList();
+
+    /// <summary>Adds sources after the others, chosen in a folder picker that takes several folders.</summary>
+    [RelayCommand]
+    public async Task AddSourceAsync()
+    {
+        var startDir = SourceFields().LastOrDefault(s => !string.IsNullOrWhiteSpace(s))?.Trim() ?? string.Empty;
+        AddSources(await _dialogService.PickFoldersAsync(_localization.Tr("dialog.add_source_title"), startDir));
+    }
+
+    /// <summary>
+    /// Adds <paramref name="folders"/> after the sources (chosen in the picker, or dropped on the Source card), leaving out
+    /// those already given; the first one becomes the source when there is none. The last one added is selected.
+    /// </summary>
+    public void AddSources(IEnumerable<string> folders)
+    {
+        var sources = SortSettingsSerializer.NormalizeSourceDirs(SourceFields());
+        var added = 0;
+        foreach (var folder in folders)
+        {
+            if (!string.IsNullOrWhiteSpace(folder)
+                && !sources.Any(s => SortConfigValidator.GetPathOverlap(s, folder, recursive: false) == PathOverlap.Identical))
+            {
+                sources.Add(folder);
+                added++;
+            }
+        }
+
+        if (added > 0)
+        {
+            SetSources(sources, changesTheSources: true, selectedIndex: sources.Count - 1);
+        }
+    }
+
     [ObservableProperty]
     private string _destinationDir = string.Empty;
 
@@ -759,6 +1125,16 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
 
     partial void OnSourceDirChanged(string value)
     {
+        // The first line of the list, when the sort has several sources (the rebuild refreshes the field)
+        if (HasSeveralSources)
+        {
+            RebuildSourceRows();
+        }
+        else
+        {
+            OnPropertyChanged(nameof(SourceField));
+        }
+
         if (!_suppressSourceDirChangeReset)
         {
             SourceDirChangedByUser?.Invoke(this, EventArgs.Empty);
@@ -770,14 +1146,52 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
     // Commands: file and folder pickers
     // =========================================================================
 
+    // The folder of the field: the source of a sort of one, or the selected line of the list of several. The picker
+    // takes several folders, which replace that source (ReplaceFieldSource)
     [RelayCommand]
     public async Task BrowseSourceAsync()
     {
-        var startDir = SourceDir?.Trim() ?? string.Empty;
-        var folder = await _dialogService.PickFolderAsync(_localization.Tr("dialog.browse_source_title"), startDir);
-        if (!string.IsNullOrEmpty(folder))
+        var startDir = SourceField?.Trim() ?? string.Empty;
+        ReplaceFieldSource(await _dialogService.PickFoldersAsync(_localization.Tr("dialog.browse_source_title"), startDir));
+    }
+
+    /// <summary>
+    /// Gives the source of the field (<see cref="SourceField"/>) the folders chosen by Browse: one folder becomes its
+    /// folder; several take its place and rank, in their order, leaving out those already given by another source and
+    /// the repeated ones. The first of them is then selected. Nothing changes when none is chosen, or when all the folders
+    /// chosen are already sources.
+    /// </summary>
+    public void ReplaceFieldSource(IReadOnlyList<string> folders)
+    {
+        var chosen = folders.Where(f => !string.IsNullOrWhiteSpace(f)).ToList();
+        if (chosen.Count == 1)
         {
-            SourceDir = folder;
+            SourceField = chosen[0];
+            return;
+        }
+
+        var sources = SourceFields();
+        var index = HasSeveralSources ? SelectedSourceRow?.Index ?? 0 : 0;
+        if (chosen.Count == 0 || index >= sources.Count)
+        {
+            return;
+        }
+
+        sources.RemoveAt(index);
+        var added = new List<string>();
+        foreach (var folder in chosen)
+        {
+            if (!sources.Concat(added).Any(s => !string.IsNullOrWhiteSpace(s)
+                && SortConfigValidator.GetPathOverlap(s, folder, recursive: false) == PathOverlap.Identical))
+            {
+                added.Add(folder);
+            }
+        }
+
+        if (added.Count > 0)
+        {
+            sources.InsertRange(index, added);
+            SetSources(sources, changesTheSources: true, selectedIndex: index);
         }
     }
 
@@ -872,7 +1286,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
 
         FileDialogFilter[] filters =
         [
-            new(_localization.Tr("dialog.browse_dat_filter"), ["dat", "xml", "zip", "7z", "rar"]),
+            new(_localization.Tr("dialog.browse_dat_filter"), DatFileExtensions),
             FileDialogFilter.AllFiles(_localization)
         ];
 
@@ -903,6 +1317,29 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
         }
 
         await BrowseToDatAsync(folder);
+    }
+
+    /// <summary>Extensions of the files the DAT field takes: a DAT, or an archive of one DAT or of a lot.</summary>
+    private static readonly string[] DatFileExtensions = ["dat", "xml", "zip", "7z", "rar"];
+
+    /// <summary>
+    /// Whether <paramref name="path"/>, dropped on the DAT card, can be its DAT: a folder of DATs, or a file with the
+    /// extension of a DAT or of an archive (as the file picker of the DAT offers them).
+    /// </summary>
+    public static bool CanBeDat(string path) =>
+        Directory.Exists(path)
+        || (File.Exists(path) && DatFileExtensions.Contains(Path.GetExtension(path).TrimStart('.'), StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Takes a DAT, an archive or a folder of DATs dropped on the DAT card, as if chosen by Browse: a new lot opens its
+    /// DATs to check once read.
+    /// </summary>
+    public async Task DropDatAsync(string path)
+    {
+        if (CanBeDat(path) && path != DatFilePath)
+        {
+            await BrowseToDatAsync(path);
+        }
     }
 
     // A DAT browsed to is being read: its lot opens below, not at the end of its read (LoadDatFolderAsync)
@@ -962,8 +1399,18 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
         DatFilePath = string.Empty;
     }
 
+    // With several sources, the cross of the field removes the line it shows (the first one when none is selected)
     [RelayCommand]
-    public void ClearSource() => SourceDir = string.Empty;
+    public void ClearSource()
+    {
+        if (HasSeveralSources)
+        {
+            RemoveSource(SelectedSourceRow?.Index ?? 0);
+            return;
+        }
+
+        SourceDir = string.Empty;
+    }
 
     [RelayCommand]
     public void ClearDestination() => DestinationDir = string.Empty;
@@ -1519,6 +1966,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
     public override void WriteTo(SortSettings settings)
     {
         settings.SourceDir = SourceDir;
+        settings.ExtraSourceDirs = ExtraSourceDirs.ToList();
         settings.DestinationDir = DestinationDir;
         settings.DatFile = DatFilePath;
         settings.DatRecursive = DatRecursive;
@@ -1578,6 +2026,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
         try
         {
             SourceDir = settings.SourceDir;
+            ExtraSourceDirs = settings.ExtraSourceDirs.ToList();
             DestinationDir = settings.DestinationDir;
             DatFilePath = settings.DatFile;
         }
@@ -1623,6 +2072,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
 
     public override void RefreshTranslations()
     {
+        RebuildSourceRows();
         OnPropertyChanged(nameof(FolderPerDatTooltip));
         OnPropertyChanged(nameof(DatFolderMirrorTooltip));
         NamingConventionOptions.RefreshTranslations();

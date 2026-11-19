@@ -19,12 +19,18 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
     /// <summary>Preferences window currently shown: the messages it triggers (update check) are shown above it.</summary>
     private Window? _preferencesWindow;
 
-    public async Task<string?> PickFolderAsync(string title, string? initialDirectory = null)
+    public async Task<string?> PickFolderAsync(string title, string? initialDirectory = null) =>
+        (await PickFoldersAsync(title, initialDirectory, allowMultiple: false)).FirstOrDefault();
+
+    public Task<IReadOnlyList<string>> PickFoldersAsync(string title, string? initialDirectory = null) =>
+        PickFoldersAsync(title, initialDirectory, allowMultiple: true);
+
+    private async Task<IReadOnlyList<string>> PickFoldersAsync(string title, string? initialDirectory, bool allowMultiple)
     {
         var owner = ownerProvider();
         if (owner?.StorageProvider is null)
         {
-            return null;
+            return [];
         }
 
         IStorageFolder? startLocation = null;
@@ -36,11 +42,11 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
         var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = title,
-            AllowMultiple = false,
+            AllowMultiple = allowMultiple,
             SuggestedStartLocation = startLocation
         });
 
-        return folders.FirstOrDefault()?.TryGetLocalPath();
+        return folders.Select(folder => folder.TryGetLocalPath()).OfType<string>().ToList();
     }
 
     public async Task<string?> PickOpenFileAsync(

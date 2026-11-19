@@ -180,6 +180,21 @@ public sealed partial class GuiTests
                             }
                         }
 
+                        // The Source card with several sources: sample folders on other disks and a NAS. The sample paths
+                        // are shown again afterwards, which stops the listing of these folders by the pattern preview
+                        vm.Navigation.CurrentStep = WorkflowStep.Collection;
+                        vm.Directories.SourceExists = _ => true;
+                        vm.Directories.ExtraSourceDirs = [@"E:\Old collection\Amiga", @"\\NAS\Retro\Amiga\New"];
+                        vm.Directories.SelectedSourceRow = vm.Directories.SourceRows[1];
+                        HideSampleSourceIndicator(vm);
+                        Settle(window!);
+                        frame = RenderWindow(window!);
+                        Save(frame, BoundsIn(window!, window!.FindControl<Border>("CardSource")!), Path.Combine(folder, $"collection_sources{suffix}.png"));
+                        vm.Directories.ExtraSourceDirs = [];
+                        vm.Directories.SourceExists = Directory.Exists;
+                        ShowSamplePaths(vm, dat, source);
+                        vm.Execution.AdoptCurrentSettingsAsSimulatedForTests();
+
                         var preferences = new PreferencesWindow { DataContext = vm.Preferences };
                         preferences.Show();
                         try

@@ -72,8 +72,15 @@ public sealed record JournalSummary(
     bool Completed,
     bool IsUndone,
     int? SelectedCount = null,
-    int RetryCount = 0)
+    int RetryCount = 0,
+    IReadOnlyList<string>? SourceDirs = null)
 {
+    /// <summary>
+    /// Every source of the sort, in their order: those of the header of a sort of several sources, otherwise
+    /// <see cref="SourceDir"/> alone.
+    /// </summary>
+    public IReadOnlyList<string> Sources => SourceDirs ?? [SourceDir];
+
     /// <summary>Whether the sort only transferred a selection of the simulation (games and non-conforming files).</summary>
     public bool IsPartial => SelectedCount is not null;
 

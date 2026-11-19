@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Specialized;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -64,6 +68,7 @@ public partial class MainWindow : Window
         MainViewModel? viewModel, string? configFilePath = null, IDialogService? dialogService = null, ILocalizationService? localization = null)
     {
         InitializeComponent();
+        SetBrowseMinWidth();
 
         _initialViewModel = viewModel ?? AppServiceCollectionExtensions.CreateMainViewModel(
             dialogService ?? new AvaloniaDialogService(() => this),
@@ -154,6 +159,42 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DropEvent, OnPriorityChipDrop);
         // Tunnel: the scroll viewer and the tab control would otherwise take the arrow keys first
         AddHandler(KeyDownEvent, OnPriorityChipKeyDown, RoutingStrategies.Tunnel);
+
+        // The sources of the Collection step: keys and double click on the list, folders dropped on the card
+        if (this.FindControl<ListBox>("ListSources") is { } listSources)
+        {
+            // Tunnel: the list would otherwise take Ctrl+arrows to move its selection
+            listSources.AddHandler(KeyDownEvent, (_, e) => OnSourcesKeyDown(listSources, e), RoutingStrategies.Tunnel);
+            listSources.DoubleTapped += (_, _) => ViewModel.Directories.BeginEditSelectedSourceCommand.Execute(null);
+            // The field of a line edited in place: it gets the focus, and its path is kept when the focus goes elsewhere
+            ViewModel.Directories.SourceEditStarted += (_, row) => FocusSourceLineEditor(listSources, row);
+            listSources.AddHandler(LostFocusEvent, OnSourceLineEditorLostFocus);
+            // The focus gone from the list ends an edit in place, even when the field of the line never had it
+            listSources.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == IsKeyboardFocusWithinProperty && e.NewValue is false)
+                {
+                    EndSourceEditOnceFocusLeft(listSources);
+                }
+            };
+            // The ranks take the width of the widest one, so that the folders line up from 9 to 10
+            ViewModel.Directories.SourceRows.CollectionChanged += (_, _) => UpdateSourceRankWidth();
+            UpdateSourceRankWidth();
+            // Handled events too: the controls under the pointer handle their press
+            AddHandler(PointerPressedEvent, (_, e) => OnPressedOutsideSources(listSources, e), RoutingStrategies.Bubble, handledEventsToo: true);
+        }
+
+        if (this.FindControl<Border>("CardSource") is { } cardSource)
+        {
+            cardSource.AddHandler(DragDrop.DragOverEvent, OnSourcesDragOver);
+            cardSource.AddHandler(DragDrop.DropEvent, OnSourcesDrop);
+        }
+
+        if (this.FindControl<Border>("CardDat") is { } cardDat)
+        {
+            cardDat.AddHandler(DragDrop.DragOverEvent, OnDatDragOver);
+            cardDat.AddHandler(DragDrop.DropEvent, OnDatDrop);
+        }
 
         if (this.FindControl<DataGrid>("TablePreview") is { } tablePreview)
         {
@@ -532,6 +573,259 @@ public partial class MainWindow : Window
 
         e.Handled = true;
     }
+
+    /// <summary>
+    /// Keys of the list of the sources, on the selected line: Ctrl+arrows move it, Delete removes it, F2 or Enter edits
+    /// its path in place, Ctrl+V adds the folders copied. In the field of a line edited in place, Enter keeps the path
+    /// typed and Escape gives up; the other keys are the field's.
+    /// </summary>
+    private void OnSourcesKeyDown(ListBox listSources, KeyEventArgs e)
+    {
+        var directories = ViewModel.Directories;
+        if (e.Source is TextBox { DataContext: SourceRowViewModel row })
+        {
+            if (e.Key is Key.Enter or Key.Escape)
+            {
+                if (e.Key == Key.Enter)
+                {
+                    directories.CommitSourceEdit(row);
+                }
+                else
+                {
+                    directories.CancelSourceEdit(row);
+                }
+
+                FocusSelectedSourceLine(listSources);
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        var control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        if (control && e.Key == Key.V)
+        {
+            e.Handled = true;
+            _ = PasteSourcesAsync();
+            return;
+        }
+
+        System.Windows.Input.ICommand? command = e.Key switch
+        {
+            Key.Up when control => directories.MoveSelectedSourceUpCommand,
+            Key.Down when control => directories.MoveSelectedSourceDownCommand,
+            Key.Delete or Key.Back => directories.RemoveSelectedSourceCommand,
+            Key.F2 or Key.Enter => directories.BeginEditSelectedSourceCommand,
+            _ => null
+        };
+        if (command is null)
+        {
+            return;
+        }
+
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+
+        e.Handled = true;
+    }
+
+    // The field of the line edited in place, once its template shows it: focused, its whole path selected
+    private static void FocusSourceLineEditor(ListBox listSources, SourceRowViewModel row) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (row.IsEditing
+                && listSources.ContainerFromItem(row) is Control container
+                && container.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.Name == "EditSourceLine") is { } editor)
+            {
+                editor.Focus();
+                editor.SelectAll();
+            }
+        }, DispatcherPriority.Loaded);
+
+    // After an edit in place, the keys go back to the list, on the selected line
+    private static void FocusSelectedSourceLine(ListBox listSources) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (listSources.SelectedIndex >= 0 && listSources.ContainerFromIndex(listSources.SelectedIndex) is { } container)
+            {
+                container.Focus();
+            }
+        }, DispatcherPriority.Loaded);
+
+    // Once the focus has settled (a context menu that closes gives it back, the field of a line takes it after its
+    // template shows it), a list without the focus has no line left edited in place: its path is kept, as Enter does
+    private void EndSourceEditOnceFocusLeft(ListBox listSources) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!listSources.IsKeyboardFocusWithin)
+            {
+                ViewModel.Directories.CommitPendingSourceEdit();
+            }
+        }, DispatcherPriority.Background);
+
+    /// <summary>Name of the resource that gives the width of the ranks of the list of the sources.</summary>
+    internal const string SourceRankWidthKey = "SourceRankWidth";
+
+    /// <summary>
+    /// Width of the ranks of the list of the sources: the widest number of as many digits as the last rank, in the font of
+    /// the ranks. The ranks are right-aligned in it, the folders after them all start at the same place.
+    /// </summary>
+    private void UpdateSourceRankWidth()
+    {
+        var digits = Math.Max(1, ViewModel.Directories.SourceRows.Count.ToString(CultureInfo.CurrentCulture).Length);
+        var width = "0123456789".Max(digit => MeasureTextWidth(new string(digit, digits), FontFamily, SourceRankFontSize));
+        Resources[SourceRankWidthKey] = Math.Ceiling(width) + 1;
+    }
+
+    /// <summary>Size of the font of the ranks (style <c>TextBlock.source-rank</c>).</summary>
+    private const double SourceRankFontSize = 11;
+
+    /// <summary>Name of the resource that gives the minimum width of the Browse buttons (style <c>Button.browse</c>).</summary>
+    internal const string BrowseMinWidthKey = "BrowseButtonMinWidth";
+
+    /// <summary>Name of the resource that gives the width of the buttons of the selected source (style <c>Button.source-order</c>).</summary>
+    private const string SourceOrderButtonWidthKey = "SourceOrderButtonWidth";
+
+    /// <summary>
+    /// Minimum width of the Browse buttons of the Collection and Output steps: that of the row of the buttons of the
+    /// selected source under the Browse of the sources (its buttons, their width and the spacing of the row). Without
+    /// it, a label narrower than the row (French, Spanish or English with the real fonts) made Browse widen, and the
+    /// field shrink, when a second source showed the row; every Browse shares it so that they keep lining up.
+    /// </summary>
+    private void SetBrowseMinWidth()
+    {
+        if (this.FindControl<StackPanel>("PanelSourceOrder") is { Children.Count: > 0 } row
+            && Resources[SourceOrderButtonWidthKey] is double buttonWidth)
+        {
+            var count = row.Children.Count;
+            Resources[BrowseMinWidthKey] = (count * buttonWidth) + ((count - 1) * row.Spacing);
+        }
+    }
+
+    private static double MeasureTextWidth(string text, FontFamily fontFamily, double fontSize)
+    {
+        var sample = new TextBlock
+        {
+            FontFamily = fontFamily,
+            FontSize = fontSize,
+            Text = text
+        };
+        sample.Measure(Size.Infinity);
+        return sample.DesiredSize.Width;
+    }
+
+    // The focus gone from the field of a line edited in place (a click elsewhere) keeps the path typed, as Enter does
+    private void OnSourceLineEditorLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (e.Source is TextBox { Name: "EditSourceLine", DataContext: SourceRowViewModel row })
+        {
+            ViewModel.Directories.CommitSourceEdit(row);
+        }
+    }
+
+    /// <summary>
+    /// A press outside the list of the sources takes the focus from it, even on a part of the window that takes no focus
+    /// (the background of a card, a label): its selected line then leaves the accent color, which tells where the focus
+    /// is, and a line edited in place keeps its path. The line stays selected, since Browse and the buttons of the list
+    /// act on it.
+    /// </summary>
+    private void OnPressedOutsideSources(ListBox listSources, PointerPressedEventArgs e)
+    {
+        if (!listSources.IsKeyboardFocusWithin
+            || (e.Source is Visual source && (source == listSources || listSources.IsVisualAncestorOf(source))))
+        {
+            return;
+        }
+
+        // After the press, which gives the focus to the control pressed when it takes it
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (listSources.IsKeyboardFocusWithin)
+            {
+                FocusManager?.ClearFocus();
+            }
+        }, DispatcherPriority.Input);
+    }
+
+    /// <summary>
+    /// Ctrl+V in the list of the sources: the folders copied in a file manager, or the paths of a copied text (one per
+    /// line), are added after the sources, as dropped folders are.
+    /// </summary>
+    private async Task PasteSourcesAsync()
+    {
+        if (Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        var files = await clipboard.TryGetFilesAsync();
+        var folders = (files ?? [])
+            .OfType<IStorageFolder>()
+            .Select(folder => folder.TryGetLocalPath())
+            .OfType<string>()
+            .ToList();
+        if (folders.Count == 0)
+        {
+            folders = [.. DirectoriesViewModel.PathsFromText(await clipboard.TryGetTextAsync())];
+        }
+
+        ViewModel.Directories.AddSources(folders);
+    }
+
+    // Folders dragged from a file manager onto the Source card are added as sources; files are not sources
+    private void OnSourcesDragOver(object? sender, DragEventArgs e)
+    {
+        if (e.DataTransfer.Contains(DataFormat.File))
+        {
+            e.DragEffects = DroppedFolders(e).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+    }
+
+    private void OnSourcesDrop(object? sender, DragEventArgs e)
+    {
+        if (DroppedFolders(e) is { Count: > 0 } folders)
+        {
+            ViewModel.Directories.AddSources(folders);
+            e.Handled = true;
+        }
+    }
+
+    // One DAT, archive or folder of DATs dragged onto the DAT card becomes the DAT, as if chosen by Browse
+    private void OnDatDragOver(object? sender, DragEventArgs e)
+    {
+        if (e.DataTransfer.Contains(DataFormat.File))
+        {
+            e.DragEffects = DroppedDat(e) is not null ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+    }
+
+    private async void OnDatDrop(object? sender, DragEventArgs e)
+    {
+        if (DroppedDat(e) is { } path)
+        {
+            e.Handled = true;
+            await ViewModel.Directories.DropDatAsync(path);
+        }
+    }
+
+    // The path of the one item dropped, when it can be a DAT; several items are no DAT
+    private static string? DroppedDat(DragEventArgs e) =>
+        (e.DataTransfer.TryGetFiles() ?? []) is [var item]
+        && item.TryGetLocalPath() is { } path
+        && DirectoriesViewModel.CanBeDat(path)
+            ? path
+            : null;
+
+    private static List<string> DroppedFolders(DragEventArgs e) =>
+        (e.DataTransfer.TryGetFiles() ?? [])
+            .OfType<IStorageFolder>()
+            .Select(folder => folder.TryGetLocalPath())
+            .OfType<string>()
+            .ToList();
 
     /// <summary>Whether the window waits for the end of a sort or an undo to close, as the user confirmed it.</summary>
     private bool _isClosingWhenIdle;

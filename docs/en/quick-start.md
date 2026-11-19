@@ -12,12 +12,44 @@ The column on the left of the window follows the steps of this page: **Collectio
 * In the **Collection** step, **Source** frame: the folder holding your unsorted files (ROMs, disk images, ZIP / 7z / RAR
   archives...). Keep *Scan subdirectories recursively* checked to include its subfolders. The folders and files of the
   system (recycle bins, `System Volume Information`, `Thumbs.db`...) are skipped; so are the folders that cannot be read
-  and the links to a folder, which the log reports.
+  and the links to a folder, which the log reports. To sort several folders together, see
+  [Several sources](#several-sources).
 * In the **Output** step, **Destination** frame: the folder where the sorted tree will be built. Prefer an **empty** folder
   for a first try.
 
-> The destination may be neither the source itself, nor a parent of the source, nor (with a recursive scan) a folder
-> inside the source. RomSieve refuses these combinations to protect your files.
+> The destination may be neither a source itself, nor a parent of a source, nor (with a recursive scan) a folder
+> inside a source. RomSieve refuses these combinations to protect your files.
+
+### Several sources
+
+A collection spread over several folders (several disks, a NAS, a folder of recent downloads, an older collection to
+merge) is sorted in one go: click **Add a source...**, in the **Source** frame, and choose one or more folders, or drop
+them on the frame from your file manager. **Browse...** takes several folders too: chosen together, they take the place
+of the source, at its rank and in their order.
+
+From two sources on, the field becomes a numbered list, which shows five whole lines and scrolls beyond, a line at a
+time: the page does not grow. **Browse...** stays in place and changes the folder of the selected line. The buttons
+under it also act on the selected line: ▲ and ▼ change its rank, ✕ removes it (also **Ctrl+↑**, **Ctrl+↓** and
+**Delete**). A double click, **F2**, **Enter** or **Edit the path** in the context menu turns the line into a field, to
+type or paste a path: **Enter** keeps it, as a click elsewhere does, and **Escape** gives it up. **Ctrl+V** in the list
+adds the folders copied in your file manager, or the paths of a copied text, one per line. A ⚠ marks a source the sort
+would refuse (not found, or inside another one), with the reason in its tooltip.
+
+![The Source frame with three sources](../images/collection_sources.png)
+
+All the sources are sorted together, as if they were the subfolders of one folder, in their order:
+
+* 1G1R chooses the best release of each game among all the sources, and a file found in two sources is written once;
+* a multi-disc set is completed from one source to another, and a MAME set found in two sources is taken from the most
+  complete one;
+* the Miss List, the fixdat, the DAT of your collection and the statistics cover them all.
+
+The order of the sources never comes before a 1G1R criterion: it only decides between copies of the same file, the
+first one found being kept. The options of the sort (recursive scan, DAT, convention, filters) apply to every source.
+
+RomSieve does not sort while a source cannot be found (an unplugged disk, a share out of reach): 1G1R would otherwise
+choose among an incomplete collection, without saying so. It also refuses the same source twice, and a source inside
+another one with a recursive scan, since its files would be analyzed twice.
 
 ## 2. Optionally choose a DAT file
 

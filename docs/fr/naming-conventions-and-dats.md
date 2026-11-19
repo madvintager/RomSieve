@@ -153,6 +153,10 @@ Avec cette convention, l'unité est le **set** : une archive (ZIP ou 7z) qui por
   collections *merged* et *split* : le jeu est complet si ce set est dans la source, et signalé s'il en est absent.
   Il en va de même des *devices* à ROMs qu'utilise un jeu (`qsound` pour les jeux CPS2) : sauf si son set contient
   leurs ROMs (set *fully non-merged*), le jeu a besoin de leurs sets, et il est incomplet sans eux.
+* Un set présent en plusieurs exemplaires (dans plusieurs dossiers de la source, ou dans plusieurs sources) n'est trié qu'une fois : RomSieve
+  garde l'exemplaire complet, sinon celui auquel il manque le moins de ROMs et de disques, puis le premier trouvé ; les
+  autres sont des doublons (*Autre exemplaire du set…*), avec ou sans 1G1R. Un CHD suit l'exemplaire dont l'archive est
+  dans le dossier qui contient le sien ou, quand les CHD sont rangés à part, celui qui a le plus de ROMs de sa machine.
 * Les sets dont un set retenu a besoin pour fonctionner (son BIOS, ses *devices*, le parent d'un clone *split*) sont
   **triés avec lui**, même quand un filtre ou le 1G1R les exclut ; la table les signale par la pastille **Requis** et en donne la raison (*le set … en a
   besoin*). Un [tri partiel](simulation-table.md#trier-une-partie-de-la-simulation) les ajoute de même aux jeux choisis.
@@ -235,7 +239,9 @@ doit être coché.
 
 * Chaque archive appartient à la liste de son dossier (`megadriv/sonic.zip`) et n'est cherchée que dans le DAT de cette
   liste : `sonic` de `megadriv` et `sonic` d'une autre liste sont deux logiciels, deux jeux, triés chacun dans son
-  dossier. La source peut aussi être le dossier d'une seule liste.
+  dossier. La source peut aussi être le dossier d'une seule liste. Avec [plusieurs sources](quick-start.md#plusieurs-sources),
+  chacune contient des dossiers de listes ou est le dossier d'une liste, et deux dossiers de la même liste dans deux
+  sources n'en font qu'une.
 * Un fichier hors du dossier d'une liste (à la racine de la source), ou dans un dossier qu'aucun DAT ne nomme, est
   **non conforme** ; le journal les compte et en nomme quelques-uns.
 * La complétude et la Miss List ne comptent que les listes présentes dans la source : un DAT du dossier dont la source
@@ -282,7 +288,8 @@ le clone paraît complet, et rien ne dit qu'il a besoin de son parent. Dans MAME
 
 Un pack No-Intro, Redump ou TOSEC compte des centaines, voire des milliers de DAT, un par système. Plutôt que de trier
 la source une fois par DAT, choisissez le **dossier** qui les contient : **Parcourir...** à côté du champ du DAT, puis
-**Dossier de DAT…** (`--dat <dossier>` en ligne de commande).
+**Dossier de DAT…** (`--dat <dossier>` en ligne de commande), ou déposez-le sur le cadre **Catalogue DAT** depuis
+l'explorateur de fichiers (un fichier DAT ou une archive aussi).
 Ce dossier est un **lot** : la source est analysée une seule fois, chaque fichier est rangé avec le DAT qui le
 reconnaît, et chaque DAT garde sa convention, ses filtres et son 1G1R.
 
@@ -305,11 +312,12 @@ fichiers `.dat` et `.xml`.
 ### Choisir les DAT du lot
 
 Sous le champ, la ligne d'information résume le lot : *Lot de 3 111 DAT (2 900 TOSEC, 150 No-Intro, 61 Redump),
-3 111 cochés*. Seuls les en-têtes des DAT sont lus pour l'afficher, en général en une fraction de seconde. Pendant
+3 111 cochés*. Quand trois DAT au plus sont cochés, elle les nomme : *Lot de 3 111 DAT (…), 2 cochés : Commodore C64 -
+Games - [D64], Commodore C64 - Demos - [D64]*. Seuls les en-têtes des DAT sont lus pour l'afficher, en général en une fraction de seconde. Pendant
 cette lecture, une barre de progression compte les DAT lus (*1 200 / 3 111 DAT lus*), et **Simuler (Dry-Run)** et
 **Démarrer le tri** sont grisés : le tri attend de connaître les DAT du lot. Les autres réglages restent modifiables,
-et choisir un autre DAT ou vider le champ abandonne la lecture. À droite, le bouton
-**Choisir les DAT…** (grisé pour un fichier DAT) ouvre la fenêtre **DAT du lot** ; elle s'ouvre d'elle-même quand vous
+et choisir un autre DAT ou vider le champ abandonne la lecture. Le bouton **Choisir les DAT…**, à côté de **Lire aussi
+les sous-dossiers du dossier de DAT** (grisé pour un fichier DAT), ouvre la fenêtre **DAT du lot** ; elle s'ouvre d'elle-même quand vous
 choisissez un nouveau dossier par **Parcourir...**, une fois ses DAT lus, et aussi au lancement ou au chargement d'un
 profil quand aucun DAT du lot n'est coché. Elle s'ouvre toujours sur tous les DAT. Pour un nouveau dossier, aucun DAT
 n'est coché : cochez ceux avec lesquels trier. Rouverte par **Choisir les DAT…**, elle garde vos cases.

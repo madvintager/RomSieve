@@ -266,10 +266,10 @@ public sealed class PreviewGroupingTests : IDisposable
         // Same source, one more version of Another World
         _temp.WriteBytes(System.IO.Path.Combine("src", "Another World (1991)(Delphine)(it).adf"), [42, 1, 2, 3]);
         var result = await _services.Processor.ExecuteAsync(_config!, isDryRun: true);
-        vm.CanCompareWithPreviousSimulation(_source).Should().BeTrue();
+        vm.CanCompareWithPreviousSimulation([_source]).Should().BeTrue();
         vm.BeginDifferentialRun();
         vm.ApplyDifferentialResults(_config!.DestinationDir, result.Items);
-        vm.CompleteRun(_source);
+        vm.CompleteRun([_source]);
 
         Header(vm, "Another World").Should().BeSameAs(anotherWorld, "a header keeps its row from a simulation to the next");
         anotherWorld.CountText.Should().Be("(4)");
@@ -346,7 +346,7 @@ public sealed class PreviewGroupingTests : IDisposable
         vm.IsSortAscending = true;
         vm.ApplyPreviewSorting();
         vm.RefreshFilteredPreviewItems();
-        vm.CompleteRun(_source);
+        vm.CompleteRun([_source]);
         return vm;
     }
 

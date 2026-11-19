@@ -85,7 +85,9 @@ public sealed class SoftwareListIdentifier
         var outsidePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in scanEntries)
         {
-            var folder = ListFolderOf(_config.SourceDir, UnitPath(entry));
+            // The folder of a list is read in the source that holds the file: two sources with a folder of the same list
+            // give one list
+            var folder = ListFolderOf(SortConfigValidator.SourceOf(_config.SourceDirs, UnitPath(entry)), UnitPath(entry));
             if (_lists.TryGetValue(folder, out var list))
             {
                 if (!entriesByList.TryGetValue(list.Header.Name, out var entries))
@@ -125,7 +127,7 @@ public sealed class SoftwareListIdentifier
         var anyIdentifier = CreateIdentifier(_catalog);
         foreach (var (path, folder) in outside)
         {
-            var reason = string.Equals(Path.GetDirectoryName(path)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Path.TrimEndingDirectorySeparator(_config.SourceDir), StringComparison.OrdinalIgnoreCase)
+            var reason = string.Equals(Path.GetDirectoryName(path)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Path.TrimEndingDirectorySeparator(SortConfigValidator.SourceOf(_config.SourceDirs, path)), StringComparison.OrdinalIgnoreCase)
                 ? LocalizedMessage.Create("reason.softlist_outside_list_folder")
                 : LocalizedMessage.Create("reason.softlist_unknown_list", ("folder", folder));
             items.Add(anyIdentifier.CreateUnmatchedItem(path, reason, isWholeArchive: _checksumService.IsSupportedArchive(path)));
@@ -140,7 +142,7 @@ public sealed class SoftwareListIdentifier
             _log(LogLevel.Warn, LocalizedMessage.Create(
                 "log.softlist_files_outside_lists",
                 ("count", outside.Count),
-                ("examples", string.Join(", ", outside.Take(3).Select(o => Path.GetRelativePath(_config.SourceDir, o.Path))) + (outside.Count > 3 ? ", …" : string.Empty))));
+                ("examples", string.Join(", ", outside.Take(3).Select(o => Path.GetRelativePath(SortConfigValidator.SourceOf(_config.SourceDirs, o.Path), o.Path))) + (outside.Count > 3 ? ", …" : string.Empty))));
         }
 
         MameSetIdentifier.ReportIdentification(sets, attachedDisks, "log.mame_software_identified", _log);

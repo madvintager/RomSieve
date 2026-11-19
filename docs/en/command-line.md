@@ -29,6 +29,9 @@ romsieve-cli run --profile "Amiga 1G1R" --execute
 # Other folders, DAT or transfer mode than those of the settings
 romsieve-cli run -s /roms/incoming -d /roms/sorted --dat "Commodore - Amiga.dat" --mode zip --execute
 
+# Several sources sorted together, in this order, instead of those of the settings
+romsieve-cli run -s /roms/incoming -s /mnt/nas/roms -s /roms/old-collection --execute
+
 # Apply the patches of a folder, and only write the patched versions
 romsieve-cli run --patches /roms/patches --patch-only --execute
 
@@ -125,7 +128,7 @@ changed. A choice that cannot be saved, or a renaming refused (a name already ta
 |---|---|
 | `--execute` | Actually sorts. Without it, nothing is written. |
 | `-p`, `--profile <name>` | Uses a saved profile instead of the settings of the interface |
-| `-s`, `--source <folder>` | Source folder |
+| `-s`, `--source <folder>` | Source folder. Repeatable: several sources sorted together, in this order, which replace all those of the settings; the summary names them, even with `--quiet` ([Several sources](quick-start.md#several-sources)) |
 | `-d`, `--destination <folder>` | Destination folder |
 | `--dat <file>` | DAT file, or folder or archive (ZIP, 7z, RAR) of DATs: a lot of No-Intro, Redump or TOSEC DATs, or MAME software lists; an archive of a single DAT is that DAT ([DATs in an archive](naming-conventions-and-dats.md#dats-in-an-archive)). Once only. |
 | `--dat-recursive` | Also reads the DATs of the subfolders of the folder of DATs (a lot); an archive of DATs is always read whole |
@@ -174,8 +177,8 @@ frontend does not read, and the folders that gather several DATs.
 ## Safeguards
 
 * Without `--execute`, nothing is written.
-* The source must exist, the DAT must be found, and the destination may not overlap the source, nor the folder of
-  the patches. When the patches are applied, a folder of the patched versions that would leave the destination (absolute
+* Each source must exist, the DAT must be found, two sources may not overlap (the same one twice, or one inside the
+  other with a recursive scan), and the destination may overlap neither a source, nor the folder of the patches. When the patches are applied, a folder of the patched versions that would leave the destination (absolute
   path, `..`, `_purged` as first folder...) is refused with code 3, for `run` as for `patches`. A folder of DATs the
   sort would refuse (two DATs of the same name, a DAT of MAME machines, software lists mixed with other DATs, every DAT
   unchecked) is refused before anything else, with code 3.

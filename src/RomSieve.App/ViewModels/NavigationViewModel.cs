@@ -229,6 +229,7 @@ public sealed partial class NavigationViewModel : ViewModelBase
         switch (e.PropertyName)
         {
             case nameof(DirectoriesViewModel.SourceDir):
+            case nameof(DirectoriesViewModel.ExtraSourceDirs):
             case nameof(DirectoriesViewModel.IsRecursive):
                 RefreshCollectionIndicator();
                 RefreshOutputIndicator();
@@ -261,7 +262,9 @@ public sealed partial class NavigationViewModel : ViewModelBase
 
     private void RefreshCollectionIndicator()
     {
-        var source = _directories.SourceDir?.Trim() ?? string.Empty;
+        // The first field may be empty when other sources follow: the sort starts from the next one
+        var sources = _directories.Sources;
+        var source = sources.Count > 0 ? sources[0] : string.Empty;
         var dat = _directories.DatFilePath?.Trim() ?? string.Empty;
         string? key = null;
         if (source.Length == 0 && dat.Length > 0 && (File.Exists(dat) || Directory.Exists(dat)))
@@ -278,9 +281,22 @@ public sealed partial class NavigationViewModel : ViewModelBase
         {
             key = dat.Length > 0 ? "nav.state_dat_not_found" : "nav.state_source_missing";
         }
-        else if (!Directory.Exists(source))
+        else if (sources.FirstOrDefault(s => !Directory.Exists(s)) is { } missing)
         {
-            key = "nav.state_source_not_found";
+            // With several sources, the one that is missing is named in the tooltip
+            CollectionEntry.SetIndicator(
+                StepIndicatorTone.Warning,
+                _localization.Tr("nav.state_source_not_found"),
+                sources.Count > 1 ? _localization.Tr("log.source_dir_not_found", ("path", missing)) : null);
+            return;
+        }
+        else if (SortConfigValidator.GetSourcesError(sources, _directories.IsRecursive) is { } sourcesError)
+        {
+            CollectionEntry.SetIndicator(
+                StepIndicatorTone.Warning,
+                _localization.Tr("nav.state_sources_overlap"),
+                _localization.Format(sourcesError));
+            return;
         }
         else if (dat.Length > 0 && !File.Exists(dat) && !Directory.Exists(dat))
         {
@@ -294,16 +310,21 @@ public sealed partial class NavigationViewModel : ViewModelBase
 
     private void RefreshOutputIndicator()
     {
-        var source = _directories.SourceDir?.Trim() ?? string.Empty;
+        var sources = _directories.Sources;
         var destination = _directories.DestinationDir?.Trim() ?? string.Empty;
         string? key = null;
         if (destination.Length == 0)
         {
             key = "nav.state_destination_missing";
         }
-        else if (source.Length > 0 && SortConfigValidator.GetPathOverlap(source, destination, _directories.IsRecursive) != PathOverlap.None)
+        else if (SortConfigValidator.GetSourceDestinationError(sources, destination, _directories.IsRecursive) is { } overlap)
         {
-            key = "nav.state_destination_overlap";
+            // The source in question, with several, in the tooltip
+            OutputEntry.SetIndicator(
+                StepIndicatorTone.Warning,
+                _localization.Tr("nav.state_destination_overlap"),
+                sources.Count > 1 ? _localization.Format(overlap) : null);
+            return;
         }
         else if (_directories.IsMameConvention && SortConfigValidator.GetChdDirErrorKey(_directories.ChdDir, destination) is not null)
         {

@@ -99,6 +99,54 @@ public sealed class SortSettingsSerializerTests
     }
 
     [Fact]
+    public void ExtraSources_ShouldBeWrittenAndReadBackInTheirOrder_TheFirstSourceStayingInSourceDir()
+    {
+        var settings = new SortSettings { SourceDir = " C:/roms ", ExtraSourceDirs = [" D:/nas ", "", "  ", "E:/old", "D:/nas"] };
+        var data = new Dictionary<string, object?>(StringComparer.Ordinal);
+        SortSettingsSerializer.Write(settings, data);
+
+        // A version without several sources still reads the first one; two identical sources stay, for the validation
+        data["source_dir"].Should().Be("C:/roms");
+        data["extra_source_dirs"].Should().BeEquivalentTo(new[] { "D:/nas", "E:/old", "D:/nas" }, o => o.WithStrictOrdering());
+
+        var read = SortSettingsSerializer.Read(Parse(JsonSerializer.Serialize(data)));
+        read.SourceDir.Should().Be("C:/roms");
+        read.ExtraSourceDirs.Should().Equal("D:/nas", "E:/old", "D:/nas");
+
+        var config = SortSettingsSerializer.ToSortConfig(read);
+        config.SourceDir.Should().Be("C:/roms");
+        config.ExtraSourceDirs.Should().Equal("D:/nas", "E:/old", "D:/nas");
+        config.SourceDirs.Should().Equal("C:/roms", "D:/nas", "E:/old", "D:/nas");
+    }
+
+    [Theory]
+    [InlineData("""{}""", ".")]
+    [InlineData("""{ "source_dir": " C:/roms " }""", "C:/roms")]
+    [InlineData("""{ "source_dir": "C:/roms", "extra_source_dirs": [] }""", "C:/roms")]
+    [InlineData("""{ "source_dir": "C:/roms", "extra_source_dirs": ["", "  "] }""", "C:/roms")]
+    [InlineData("""{ "source_dir": "C:/roms", "extra_source_dirs": 3 }""", "C:/roms")]
+    public void AFileWithOneSource_ShouldGiveASortOfOneSource(string json, string source)
+    {
+        // The files of the versions without several sources, and those whose list is empty or unreadable
+        var settings = SortSettingsSerializer.Read(Parse(json));
+        settings.ExtraSourceDirs.Should().BeEmpty();
+
+        var config = SortSettingsSerializer.ToSortConfig(settings);
+        config.SourceDir.Should().Be(source);
+        config.ExtraSourceDirs.Should().BeEmpty();
+        config.SourceDirs.Should().Equal(source);
+    }
+
+    [Fact]
+    public void ToSortConfig_WithoutAFirstSource_ShouldStartWithTheNextOne()
+    {
+        var config = SortSettingsSerializer.ToSortConfig(new SortSettings { SourceDir = " ", ExtraSourceDirs = ["D:/nas", "E:/old"] });
+
+        config.SourceDir.Should().Be("D:/nas");
+        config.SourceDirs.Should().Equal("D:/nas", "E:/old");
+    }
+
+    [Fact]
     public void ExcludedDats_ShouldBeReadWithoutEmptyNamesNorDuplicates()
     {
         var settings = SortSettingsSerializer.Read(Parse("""{ "excluded_dats": ["b", " a ", "B", "", "  "] }"""));

@@ -5,7 +5,15 @@ namespace RomSieve.Core.Models;
 /// </summary>
 public sealed class SortConfig
 {
+    /// <summary>First source of the sort, the only one of a sort of one source.</summary>
     public required string SourceDir { get; set; }
+
+    /// <summary>Sources after the first one (<see cref="SourceDir"/>), in their order; empty for a sort of one source.</summary>
+    public List<string> ExtraSourceDirs { get; set; } = [];
+
+    /// <summary>Every source of the sort, in its order: <see cref="SourceDir"/>, then <see cref="ExtraSourceDirs"/>.</summary>
+    public IReadOnlyList<string> SourceDirs => [SourceDir, .. ExtraSourceDirs];
+
     public required string DestinationDir { get; set; }
     public bool Recursive { get; set; } = true;
     public TransferMode TransferMode { get; set; } = TransferMode.Copy;

@@ -51,6 +51,11 @@ list or a fixdat. A whole No-Intro, Redump or TOSEC pack can be used at once: ch
 or RAR archive it was downloaded as, and each file is sorted with the DAT that knows it, each DAT with its own
 convention, filters, 1G1R and folder in the destination. Only the DATs the source needs are read in full.
 
+**Several sources in one sort.** A collection spread over several disks, a NAS and a folder of recent downloads is
+sorted in one pass: add each folder as a source, and 1G1R, multi-disk sets, MAME sets and the exports cover them all, as
+if they were one folder. A file found in two sources is written once, and a sort never starts while one of its sources
+cannot be found.
+
 **Ready for your frontend.** Choose Batocera, RetroPie, ES-DE, Recalbox or MiSTer, and the destination becomes the ROM
 folder it reads as it is: each DAT goes into the folder the frontend gives its platform (`snes`, `psx`, `GAMEBOY`...),
 multi-disk games get the playlists and folders it expects, and RomSieve warns about the archives it would not read.
@@ -84,6 +89,7 @@ unless `--execute` is given.
 romsieve-cli run --report report.json --miss-list missing.txt
 romsieve-cli run --profile "Amiga 1G1R" --execute
 romsieve-cli run --dat /dats/No-Intro --dat-recursive --execute
+romsieve-cli run --source /roms/incoming --source /mnt/nas/roms --execute
 romsieve-cli run --patches /roms/patches --patch-only --execute
 romsieve-cli patches --patches /roms/patches --link "Game (T-Fr).ips" --rom "Game (Japan).sfc" --yes
 romsieve-cli undo --yes

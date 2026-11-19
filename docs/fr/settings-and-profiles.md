@@ -63,7 +63,8 @@ préférences, qui est une option de tri : charger un profil peut le modifier.
   ensuite la commande qui l'utilise en [ligne de commande](command-line.md) :
   `romsieve-cli run --profile "Amiga 1G1R"`.
 * **Charger un profil…** : remplace les options des étapes par celles d'un profil. Une option absente du fichier prend
-  sa valeur par défaut. Charger un profil avec un autre dossier source oublie les choix 1G1R manuels.
+  sa valeur par défaut. Charger un profil avec d'autres dossiers sources oublie les choix 1G1R manuels ; les
+  mêmes sources dans un autre ordre ne sont pas d'autres sources.
 
 Les profils sont de simples fichiers JSON, au même format que `config.json` : vous pouvez les copier sur un autre
 ordinateur, les versionner ou les modifier à la main. Seuls les profils du dossier `profiles` sont utilisables avec

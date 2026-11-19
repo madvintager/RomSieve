@@ -29,6 +29,9 @@ romsieve-cli run --profile "Amiga 1G1R" --execute
 # D'autres dossiers, DAT ou mode de transfert que ceux des réglages
 romsieve-cli run -s /roms/arrivee -d /roms/triees --dat "Commodore - Amiga.dat" --mode zip --execute
 
+# Plusieurs sources triées ensemble, dans cet ordre, à la place de celles des réglages
+romsieve-cli run -s /roms/arrivee -s /mnt/nas/roms -s /roms/ancienne-collection --execute
+
 # Appliquer les patchs d'un dossier, et n'écrire que les versions patchées
 romsieve-cli run --patches /roms/patchs --patch-only --execute
 
@@ -126,7 +129,7 @@ refusé (nom déjà pris, par exemple), donne le code 4.
 |---|---|
 | `--execute` | Trie réellement. Sans elle, rien n'est écrit. |
 | `-p`, `--profile <nom>` | Utilise un profil enregistré au lieu des réglages de l'interface |
-| `-s`, `--source <dossier>` | Dossier source |
+| `-s`, `--source <dossier>` | Dossier source. Répétable : plusieurs sources triées ensemble, dans cet ordre, qui remplacent toutes celles des réglages ; le bilan les nomme, même avec `--quiet` ([Plusieurs sources](quick-start.md#plusieurs-sources)) |
 | `-d`, `--destination <dossier>` | Dossier de destination |
 | `--dat <fichier>` | Fichier DAT, ou dossier ou archive (ZIP, 7z, RAR) de DAT : un lot No-Intro, Redump ou TOSEC, ou des listes de logiciels MAME ; une archive d'un seul DAT est ce DAT ([DAT dans une archive](naming-conventions-and-dats.md#dat-dans-une-archive)). Une seule fois. |
 | `--dat-recursive` | Lit aussi les DAT des sous-dossiers du dossier de DAT (un lot) ; une archive de DAT est toujours lue entière |
@@ -175,8 +178,9 @@ frontend ne lit pas, et les dossiers qui réunissent plusieurs DAT.
 ## Garde-fous
 
 * Sans `--execute`, rien n'est écrit.
-* La source doit exister, le DAT doit être trouvé, et la destination ne doit pas chevaucher la source, ni le dossier
-  des patchs. Quand les patchs sont appliqués, un dossier des versions patchées qui sortirait de la destination (chemin
+* Chaque source doit exister, le DAT doit être trouvé, deux sources ne doivent pas se chevaucher (la même deux fois,
+  ou l'une dans l'autre avec un scan récursif), et la destination ne doit chevaucher ni une source, ni le dossier des
+  patchs. Quand les patchs sont appliqués, un dossier des versions patchées qui sortirait de la destination (chemin
   absolu, `..`, `_purged` comme premier dossier...) est refusé en code 3, pour `run` comme pour `patches`. Un dossier de
   DAT que le tri refuserait (deux DAT du même nom, un DAT de machines MAME, des listes de logiciels mêlées à d'autres
   DAT, tous les DAT décochés) est refusé avant tout, en code 3.

@@ -528,7 +528,8 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         var srcText = _directories.SourceDir?.Trim() ?? string.Empty;
         var destText = _directories.DestinationDir?.Trim() ?? string.Empty;
 
-        if (string.IsNullOrEmpty(srcText))
+        // The first field may be empty when other sources follow it: the run starts from the next one
+        if (string.IsNullOrEmpty(srcText) && _directories.Sources.Count == 0)
         {
             await _dialogService.ShowWarningAsync(
                 _localization.Tr("dialog.error_title"),
@@ -580,21 +581,20 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             return;
         }
 
-        if (!Directory.Exists(config.SourceDir))
+        if (SortConfigValidator.FindMissingSource(config) is { } missingSource)
         {
             await _dialogService.ShowWarningAsync(
                 _localization.Tr("dialog.error_title"),
-                _localization.Tr("log.source_dir_not_found", ("path", config.SourceDir)));
+                _localization.Tr("log.source_dir_not_found", ("path", missingSource)));
             return;
         }
 
         // The CHD folder only matters to a MAME run: the effective convention says so (that of the DAT, read at its choice)
-        var overlapKey = SortConfigValidator.GetErrorKey(config, isMameRun: _directories.IsMameConvention);
-        if (overlapKey is not null)
+        if (SortConfigValidator.GetError(config, isMameRun: _directories.IsMameConvention) is { } folderError)
         {
             await _dialogService.ShowWarningAsync(
                 _localization.Tr("dialog.error_title"),
-                _localization.Tr(overlapKey));
+                _localization.Format(folderError));
             return;
         }
 
@@ -826,6 +826,9 @@ public sealed partial class ExecutionViewModel : ViewModelBase
     /// Asks for the confirmation of a real sort; a non-empty destination is either completed or purged (moved to the
     /// quarantine). Purging a destination that RomSieve did not mark asks for a second confirmation.
     /// </summary>
+    /// <summary>The sources of a sort in a confirmation: one line each.</summary>
+    private static string SourcesHtml(IReadOnlyList<string> sources) => string.Join("<br>", sources);
+
     private async Task<bool> ConfirmRealSortAsync(SortConfig config)
     {
         var modeName = GetTransferModeDisplayName(config.TransferMode);
@@ -837,7 +840,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
                 var warnMsg = WithSpaceWarning(config, WithOverwriteWarning(config.CollisionMode, _localization.Tr(
                     "dialog.dest_not_empty_append_html",
                     ("dest_dir", config.DestinationDir),
-                    ("source_dir", config.SourceDir),
+                    ("source_dir", SourcesHtml(config.SourceDirs)),
                     ("mode_name", modeName),
                     ("collision_mode", GetCollisionModeDisplayName(config.CollisionMode)))));
 
@@ -858,7 +861,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
                 var warnMsg = WithSpaceWarning(config, _localization.Tr(
                     "dialog.dest_not_empty_html",
                     ("dest_dir", config.DestinationDir),
-                    ("source_dir", config.SourceDir),
+                    ("source_dir", SourcesHtml(config.SourceDirs)),
                     ("mode_name", modeName)));
 
                 var confirmPurge = await _dialogService.ShowConfirmationAsync(
@@ -887,7 +890,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
 
         var confirmMsg = WithSpaceWarning(config, WithOverwriteWarning(config.CollisionMode, _localization.Tr(
             "dialog.confirm_sort_html",
-            ("source_dir", config.SourceDir),
+            ("source_dir", SourcesHtml(config.SourceDirs)),
             ("dest_dir", config.DestinationDir),
             ("mode_name", modeName),
             ("collision_mode", GetCollisionModeDisplayName(config.CollisionMode)))));
@@ -910,7 +913,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             WithOverwriteWarning(config.CollisionMode, _localization.Tr(
                 destination.HasContent ? "dialog.confirm_partial_sort_not_empty_html" : "dialog.confirm_partial_sort_html",
                 ("summary", partial.SummaryText),
-                ("source_dir", config.SourceDir),
+                ("source_dir", SourcesHtml(config.SourceDirs)),
                 ("collision_mode", GetCollisionModeDisplayName(config.CollisionMode)))));
         if (!confirmed)
         {
@@ -958,7 +961,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
                 ("date", last.StartedUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)),
                 ("count", last.OperationsToUndo),
                 ("mode_name", GetTransferModeDisplayName(last.TransferMode)),
-                ("source_dir", last.SourceDir),
+                ("source_dir", SourcesHtml(last.Sources)),
                 ("dest_dir", last.DestinationDir)));
         if (!confirmed)
         {

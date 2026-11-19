@@ -198,18 +198,27 @@ public sealed class SourceScanner
             return _ => false;
         }
 
+        // How the patch folder stands with each source: it may be one of them, inside one, or hold some
         var patchDir = _config.PatchDir;
-        var overlap = SortConfigValidator.GetPathOverlap(_config.SourceDir, patchDir, recursive: true);
-        if (overlap == PathOverlap.None)
+        var overlaps = _config.SourceDirs
+            .Select(source => (Source: source, Overlap: SortConfigValidator.GetPathOverlap(source, patchDir, recursive: true)))
+            .Where(o => o.Overlap != PathOverlap.None)
+            .ToList();
+        if (overlaps.Count == 0)
         {
             return _ => false;
         }
 
-        var wholeFolder = overlap == PathOverlap.DestinationInsideSource;
-        var isSource = overlap == PathOverlap.Identical;
-        return path => (isSource || PathOrganizerService.IsInsideDirectory(path, patchDir))
-                       && (wholeFolder || PatchService.HasPatchExtension(path));
+        return path => overlaps.Any(o => IsPatchFolderFile(path, o.Source, o.Overlap, patchDir));
     }
+
+    // A source that is the patch folder (also through a link) only keeps its patches out, as does a patch folder that
+    // holds the source; a patch folder inside the source keeps all its files out
+    private static bool IsPatchFolderFile(string path, string source, PathOverlap overlap, string patchDir) =>
+        (overlap == PathOverlap.Identical
+            ? PathOrganizerService.IsInsideDirectory(path, source)
+            : PathOrganizerService.IsInsideDirectory(path, patchDir))
+        && (overlap == PathOverlap.DestinationInsideSource || PatchService.HasPatchExtension(path));
 
     /// <summary>Warns about what a listing skipped: the folders it could not read, the links to a folder it did not follow.</summary>
     private void ReportSkips(FileTreeSkips skips)
@@ -235,14 +244,16 @@ public sealed class SourceScanner
     private const int ProgressIntervalMs = 40;
 
     /// <summary>
-    /// Files of the source, without the guard files of an earlier destination nor the files of the system
-    /// (<see cref="FileTree"/>). Listing a large collection on a network share takes minutes: the number of files found so
-    /// far is reported, and the listing can be cancelled.
+    /// Files of the sources, without the guard files of an earlier destination nor the files of the system
+    /// (<see cref="FileTree"/>), in one walk that starts from all the sources in their order: the files a single source
+    /// holding them as subfolders would give, in the same order. Listing a large collection on a network share takes
+    /// minutes: the number of files found so far is reported, and the listing can be cancelled.
     /// </summary>
-    private List<string> ListSourceFiles(string sourceDir, CancellationToken cancellationToken, IProgress<SortProgress>? progress)
+    private List<string> ListSourceFiles(IReadOnlyList<string> sourceDirs, CancellationToken cancellationToken, IProgress<SortProgress>? progress)
     {
         ReportStep(progress, LocalizedMessage.Create("progress.listing_files"));
-        if (!Directory.Exists(sourceDir))
+        var existing = sourceDirs.Where(Directory.Exists).ToList();
+        if (existing.Count == 0)
         {
             return [];
         }
@@ -252,7 +263,7 @@ public sealed class SourceScanner
         var filePaths = new List<string>();
         var skips = new FileTreeSkips();
         var isPatchFolderFile = PatchFolderFilter();
-        foreach (var path in FileTree.EnumerateFiles(sourceDir, _config.Recursive, skips))
+        foreach (var path in FileTree.EnumerateFiles(existing, _config.Recursive, skips))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (DestinationGuard.IsGuardPath(path) || isPatchFolderFile(path))
@@ -280,10 +291,9 @@ public sealed class SourceScanner
         CancellationToken cancellationToken = default,
         IProgress<SortProgress>? progress = null)
     {
-        var sourceDir = _config.SourceDir;
         _log(LogLevel.Info, LocalizedMessage.Create("log.scanning_files"));
 
-        var filePaths = ListSourceFiles(sourceDir, cancellationToken, progress);
+        var filePaths = ListSourceFiles(_config.SourceDirs, cancellationToken, progress);
 
         if (filePaths.Count == 0)
         {

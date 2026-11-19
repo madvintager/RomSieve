@@ -206,9 +206,10 @@ public sealed class MameSetIdentifier
             // still into the folder of the clone
             var diskItem = CreateDiskItem(game, disk, chdPath, chd);
             var owner = setsByGame.TryGetValue(game.Name, out var gameSets)
-                ? gameSets[0]
-                : setsByGame.TryGetValue(_catalog.GetCanonicalGameName(game.Name), out var parentSets) && parentSets[0].Members.Count > 0
-                    ? parentSets[0]
+                ? OwnerOf(chdPath, gameSets)
+                : setsByGame.TryGetValue(_catalog.GetCanonicalGameName(game.Name), out var parentSets)
+                  && parentSets.Where(s => s.Members.Count > 0).ToList() is { Count: > 0 } parentArchives
+                    ? OwnerOf(chdPath, parentArchives)
                     : null;
             if (owner is not null)
             {
@@ -572,6 +573,49 @@ public sealed class MameSetIdentifier
                ?? disks.FirstOrDefault(d => d.GameName is { } name && setsByGame.ContainsKey(name))
                ?? disks.FirstOrDefault(d => _catalog.GetGameForEntry(d) is { } g && _catalog.IsParentGame(g))
                ?? disks[0];
+    }
+
+    /// <summary>
+    /// Set a disk goes with, among the sets of its machine that the source holds (several copies in several folders):
+    /// the one whose archive is in the folder that holds the folder of the disk, as MAME lays them out
+    /// (<c>roms/area51.zip</c>, <c>roms/area51/area51.chd</c>); otherwise, for a disk of the folder of the CHDs or out of
+    /// place, the one that holds the most ROMs of its machine; then the first one in the order of the scan.
+    /// </summary>
+    private SetCandidate OwnerOf(string chdPath, List<SetCandidate> sets)
+    {
+        if (sets.Count == 1)
+        {
+            return sets[0];
+        }
+
+        var romsFolder = Path.GetDirectoryName(Path.GetDirectoryName(chdPath));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var sibling = sets.FirstOrDefault(s => s.Members.Count > 0
+                                               && string.Equals(Path.GetDirectoryName(s.Item.SourcePath), romsFolder, comparison));
+        if (sibling is not null)
+        {
+            return sibling;
+        }
+
+        var best = sets[0];
+        var bestCount = RomsHeld(best);
+        foreach (var set in sets.Skip(1))
+        {
+            var count = RomsHeld(set);
+            if (count > bestCount)
+            {
+                (best, bestCount) = (set, count);
+            }
+        }
+
+        return best;
+    }
+
+    // Number of the ROMs of its machine that the archive of a set holds
+    private static int RomsHeld(SetCandidate set)
+    {
+        var keys = MemberKeys(set.Members);
+        return ExpectedRoms(set.Game).Count(rom => keys.Contains((rom.Size, rom.Crc.ToLowerInvariant())));
     }
 
     private static HashSet<(long Size, string Crc)> MemberKeys(IEnumerable<ArchiveMember> members) =>

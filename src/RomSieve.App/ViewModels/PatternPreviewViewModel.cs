@@ -304,7 +304,7 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
             ? _localization.Tr("tab1.preview_listing")
             : !IsBuiltIn
                 ? _localization.Tr("tab1.preview_from_source")
-                : string.IsNullOrWhiteSpace(_directories.SourceDir)
+                : _directories.Sources.Count == 0
                     ? _localization.Tr("tab1.preview_builtin_no_source")
                     : _localization.Tr("tab1.preview_builtin_no_match");
     }
@@ -412,7 +412,7 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
     internal void ShowSourceFilesForTests(string directory)
     {
         _sourceListing?.Cancel();
-        _sourceFiles = ListSourceFiles(directory, _directories.IsRecursive, CancellationToken.None);
+        _sourceFiles = ListSourceFiles([directory], _directories.IsRecursive, CancellationToken.None);
         IsListingSource = false;
         Refresh();
     }
@@ -433,6 +433,7 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
                 SchedulePatternRefresh();
                 break;
             case nameof(DirectoriesViewModel.SourceDir):
+            case nameof(DirectoriesViewModel.ExtraSourceDirs):
                 ReloadSourceFiles(debounce: true);
                 break;
             case nameof(DirectoriesViewModel.IsRecursive):
@@ -481,8 +482,8 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
         _sourceListing?.Cancel();
         _sourceFiles = [];
 
-        var sourceDir = _directories.SourceDir?.Trim() ?? string.Empty;
-        if (sourceDir.Length == 0)
+        var sources = _directories.Sources;
+        if (sources.Count == 0)
         {
             IsListingSource = false;
             Refresh();
@@ -492,10 +493,10 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
         var cts = _sourceListing = new CancellationTokenSource();
         IsListingSource = true;
         Refresh();
-        _pendingSource = ListSourceAsync(sourceDir, _directories.IsRecursive, debounce ? _debounce : TimeSpan.Zero, cts.Token);
+        _pendingSource = ListSourceAsync(sources, _directories.IsRecursive, debounce ? _debounce : TimeSpan.Zero, cts.Token);
     }
 
-    private async Task ListSourceAsync(string sourceDir, bool recursive, TimeSpan delay, CancellationToken token)
+    private async Task ListSourceAsync(IReadOnlyList<string> sources, bool recursive, TimeSpan delay, CancellationToken token)
     {
         IReadOnlyList<(string Name, string Path)> files;
         try
@@ -505,7 +506,7 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
                 await Task.Delay(delay, token);
             }
 
-            files = await Task.Run(() => ListSourceFiles(sourceDir, recursive, token), token);
+            files = await Task.Run(() => ListSourceFiles(sources, recursive, token), token);
         }
         catch (OperationCanceledException)
         {
@@ -527,32 +528,46 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
         Refresh();
     }
 
-    /// <summary>First files of the source, by name only, in path order; the marker and the quarantine of a former destination are skipped.</summary>
-    private static IReadOnlyList<(string Name, string Path)> ListSourceFiles(string sourceDir, bool recursive, CancellationToken token)
+    /// <summary>
+    /// First files of the sources, by name only: those of the first source that holds some, in path order, then those of
+    /// the following ones; the marker and the quarantine of a former destination are skipped.
+    /// </summary>
+    private static IReadOnlyList<(string Name, string Path)> ListSourceFiles(IReadOnlyList<string> sources, bool recursive, CancellationToken token)
     {
-        if (!Directory.Exists(sourceDir))
-        {
-            return [];
-        }
-
-        // The files the scan lists: the files of the system are skipped, as are the unreadable folders and the links
         var files = new List<(string Name, string Path)>();
-        foreach (var path in FileTree.EnumerateFiles(sourceDir, recursive, new FileTreeSkips()))
+        foreach (var sourceDir in sources)
         {
-            token.ThrowIfCancellationRequested();
-            if (DestinationGuard.IsGuardPath(path))
-            {
-                continue;
-            }
-
-            files.Add((Path.GetFileName(path), path));
             if (files.Count == MaxListedFiles)
             {
                 break;
             }
+
+            if (!Directory.Exists(sourceDir))
+            {
+                continue;
+            }
+
+            // The files the scan lists: the files of the system are skipped, as are the unreadable folders and the links
+            var ofSource = new List<(string Name, string Path)>();
+            foreach (var path in FileTree.EnumerateFiles(sourceDir, recursive, new FileTreeSkips()))
+            {
+                token.ThrowIfCancellationRequested();
+                if (DestinationGuard.IsGuardPath(path))
+                {
+                    continue;
+                }
+
+                ofSource.Add((Path.GetFileName(path), path));
+                if (files.Count + ofSource.Count == MaxListedFiles)
+                {
+                    break;
+                }
+            }
+
+            ofSource.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
+            files.AddRange(ofSource);
         }
 
-        files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
         return files;
     }
 }

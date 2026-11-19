@@ -59,7 +59,8 @@ option: loading a profile can change it.
   give the profile a name (for instance `Amiga 1G1R.json`). RomSieve then shows the command that uses it from the
   [command line](command-line.md): `romsieve-cli run --profile "Amiga 1G1R"`.
 * **Load a profile…**: replaces the options of the steps with those of a profile. An option absent from the file takes
-  its default value. Loading a profile with another source folder forgets the manual 1G1R choices.
+  its default value. Loading a profile with other source folders forgets the manual 1G1R choices; the same
+  sources in another order are no other sources.
 
 Profiles are ordinary JSON files, in the same format as `config.json`: you can copy them to another computer, keep them
 under version control, or edit them by hand. Only the profiles of the `profiles` folder can be used with

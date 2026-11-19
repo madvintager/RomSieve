@@ -51,6 +51,12 @@ public sealed class HeadlessDialogService : IDialogService
     public Task<string?> PickFolderAsync(string title, string? initialDirectory = null) =>
         Task.FromResult(NextPickedFolder);
 
+    /// <summary>Folders the next picker of several folders returns; without them, <see cref="NextPickedFolder"/> alone.</summary>
+    public IReadOnlyList<string>? NextPickedFolders { get; set; }
+
+    public Task<IReadOnlyList<string>> PickFoldersAsync(string title, string? initialDirectory = null) =>
+        Task.FromResult(NextPickedFolders ?? (NextPickedFolder is { Length: > 0 } folder ? [folder] : []));
+
     public Task<string?> PickOpenFileAsync(
         string title,
         IReadOnlyList<FileDialogFilter>? filters = null,

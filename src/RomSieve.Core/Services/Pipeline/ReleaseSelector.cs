@@ -95,6 +95,7 @@ public sealed class ReleaseSelector
         // The label of each disc ("(Disc 1) (GDI Disc)") is left out of the release key before anything groups the
         // disks of a set into releases
         DiscLabelResolver.Apply(items, datCatalog);
+        KeepOneCopyOfEachMameSet(items);
 
         // Forced releases are promoted before the multi-disk evaluation so that their disks count
         // in the completeness of their set, then again because that evaluation may exclude them
@@ -134,6 +135,56 @@ public sealed class ReleaseSelector
             }
         }
     }
+
+    /// <summary>
+    /// Keeps one copy of each MAME set that the source holds several times (in several folders): the complete one, then
+    /// the one that lacks the fewest ROMs and disks, then the first in the order of the scan. The other copies are
+    /// duplicates, with or without 1G1R: otherwise the 1G1R, which ranks the copies of a release by their name, or the
+    /// order of the transfers, whose first copy takes the target, would keep the first copy even when it is incomplete.
+    /// </summary>
+    private static void KeepOneCopyOfEachMameSet(IList<ProcessItem> items)
+    {
+        var kept = new Dictionary<string, ProcessItem>(StringComparer.OrdinalIgnoreCase);
+        var copies = new List<ProcessItem>();
+        foreach (var item in items)
+        {
+            if (item.Status != FileStatus.Valid || item.MameSet is not { } set)
+            {
+                continue;
+            }
+
+            if (!kept.TryGetValue(set.SetKey, out var best))
+            {
+                kept[set.SetKey] = item;
+            }
+            else if (IsMoreComplete(set, best.MameSet!))
+            {
+                copies.Add(best);
+                kept[set.SetKey] = item;
+            }
+            else
+            {
+                copies.Add(item);
+            }
+        }
+
+        foreach (var copy in copies)
+        {
+            var best = kept[copy.MameSet!.SetKey];
+            copy.Status = FileStatus.Duplicate;
+            copy.Is1G1RWinner = false;
+            copy.WinnerReference = best.DisplayName;
+            copy.StatusReason = LocalizedMessage.Create(
+                "reason.mame_set_copy",
+                ("set", copy.MameSet.GameName),
+                ("path", best.SourcePath));
+        }
+    }
+
+    private static bool IsMoreComplete(MameSetInfo set, MameSetInfo other) =>
+        set.IsComplete != other.IsComplete
+            ? set.IsComplete
+            : set.MissingRoms + set.MissingDisks < other.MissingRoms + other.MissingDisks;
 
     /// <summary>
     /// When only complete sets are wanted, excludes the MAME sets that lack ROMs or disks. Decided here rather than at

@@ -37,7 +37,11 @@ public sealed class SettingsParityTests
         """{ "patched_pattern": "", "pattern": "{title}" }""",
         """{ "patched_pattern": 3 }""",
         """{ "frontend": "mister", "folder_per_disc_game": true, "m3u_placement": "game_folder" }""",
-        """{ "frontend": "launchbox", "folder_per_disc_game": "yes" }"""
+        """{ "frontend": "launchbox", "folder_per_disc_game": "yes" }""",
+        """{ "source_dir": " C:/src ", "extra_source_dirs": [" D:/nas ", "", "E:/old", "D:/nas"] }""",
+        """{ "source_dir": "", "extra_source_dirs": ["D:/nas"] }""",
+        """{ "source_dir": "C:/src", "extra_source_dirs": "D:/nas" }""",
+        """{ "extra_source_dirs": 3 }"""
     ];
 
     [Theory]

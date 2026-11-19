@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
@@ -125,6 +126,13 @@ public sealed partial class GuiTests
                 choose.Command.Should().BeSameAs(vm.Directories.ChooseLotDatsCommand);
                 window.FindControl<TextBlock>("LblDatInfo")!.Text.Should().Be("Lot de 2 DAT (2 No-Intro), 2 cochés");
                 CaptureLotStep(window, "collection");
+
+                // The button of the lot is in the row of the folder option, as the button that adds sources is in the
+                // row of the scan options of the Source card
+                var recursiveBounds = recursive.TranslatePoint(new Point(0, 0), window)!.Value;
+                var chooseBounds = choose.TranslatePoint(new Point(0, 0), window)!.Value;
+                (chooseBounds.Y + (choose.Bounds.Height / 2)).Should().BeApproximately(recursiveBounds.Y + (recursive.Bounds.Height / 2), 1);
+                chooseBounds.X.Should().BeGreaterThan(recursiveBounds.X + recursive.Bounds.Width);
 
                 // The window of the lot, shown without its modal wait (see AGENTS.App.md)
                 var lotWindow = new DatLotWindow { DataContext = vm.Directories.DatLot };

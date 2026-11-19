@@ -25,6 +25,13 @@ public interface IDialogService
 {
     Task<string?> PickFolderAsync(string title, string? initialDirectory = null);
 
+    /// <summary>
+    /// Folders chosen in a picker that takes several (the sources of a sort); empty when none is chosen. By default, the
+    /// single folder of <see cref="PickFolderAsync"/>.
+    /// </summary>
+    async Task<IReadOnlyList<string>> PickFoldersAsync(string title, string? initialDirectory = null) =>
+        await PickFolderAsync(title, initialDirectory).ConfigureAwait(true) is { Length: > 0 } folder ? [folder] : [];
+
     Task<string?> PickOpenFileAsync(
         string title,
         IReadOnlyList<FileDialogFilter>? filters = null,

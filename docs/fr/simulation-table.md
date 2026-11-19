@@ -207,7 +207,9 @@ Quand vous simulez à nouveau la **même source** (après avoir changé un filtr
 lignes existantes au lieu de recharger le tableau : votre sélection, votre tri et la position de défilement sont
 conservés. Les nouvelles lignes, et celles dont le statut, la cible ou la raison a changé, sont marquées, et la pastille
 **Modifiés** n'affiche qu'elles. Survolez une ligne marquée pour voir son statut et sa cible précédents, ou sa raison
-précédente quand seule la raison a changé (une autre version l'emporte, une autre règle s'applique).
+précédente quand seule la raison a changé (une autre version l'emporte, une autre règle s'applique). Avec
+[plusieurs sources](quick-start.md#plusieurs-sources), ce sont les mêmes sources, dans n'importe quel ordre : changer
+leur ordre rend la simulation périmée, mais la suivante reste comparée à elle.
 
 Un tri réel, une autre source, ou une simulation interrompue repartent d'un tableau vide. Le tri de la simulation
 affichée (sans réglage modifié depuis) la garde à l'écran jusqu'à sa fin, cases verrouillées, puis ses résultats la
