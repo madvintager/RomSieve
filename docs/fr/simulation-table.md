@@ -315,9 +315,10 @@ L'onglet **Journal des opérations** liste chaque étape de l'exécution, avec u
 | `WARN` | Problème qui n'a pas interrompu l'exécution |
 | `ERROR` | Opération en échec |
 
-Le journal n'est pas vidé entre deux exécutions : les lignes d'une simulation restent au-dessus de celles du tri qui la
-suit. Leur niveau les distingue, `PLANNED` pour la simulation, `OK` pour les fichiers réellement écrits ; un jeu laissé
-de côté par un tri partiel n'a pas de ligne à lui.
+Le journal est vidé au début de chaque simulation et de chaque tri : il ne montre que les lignes de la dernière
+exécution, `PLANNED` pour une simulation, `OK` pour les fichiers réellement écrits par un tri ; un jeu laissé de côté
+par un tri partiel n'a pas de ligne à lui. Les lignes d'une exécution précédente restent dans son fichier, dont la
+dernière ligne du journal donne le chemin.
 
 Le journal garde les 2 000 dernières lignes ; le bouton **Effacer les messages** de l'onglet (ou son menu contextuel)
 le vide, sans rien toucher sur le disque. Il suit la langue de l'interface, y compris

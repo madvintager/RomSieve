@@ -370,6 +370,22 @@ public sealed class ExecutionViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task EachRun_ShouldStartOnAnEmptyLogPanel()
+    {
+        _vm.Log.Append(LogLevel.Info, LocalizedMessage.Verbatim("before the runs"));
+
+        await Execution.SimulateAsync();
+
+        _vm.Log.Entries.Should().NotContain(e => e.CleanMessage == "before the runs");
+        _vm.Log.Entries.Should().Contain(e => e.Level == "PLANNED");
+
+        await Execution.StartSortAsync();
+
+        _vm.Log.Entries.Should().NotContain(e => e.Level == "PLANNED", "the lines of the simulation went with it");
+        _vm.Log.Entries.Should().Contain(e => e.Level == "OK");
+    }
+
+    [Fact]
     public async Task EachRun_ShouldWriteItsWholeLogToAFileNextToTheConfiguration()
     {
         await Execution.SimulateAsync();

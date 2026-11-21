@@ -297,9 +297,9 @@ The **Operation Log** tab lists every step of the run, with a level:
 | `WARN` | Problem that did not stop the run |
 | `ERROR` | Failed operation |
 
-The log is not emptied between two runs: the lines of a simulation stay above those of the sort that follows it. They
-are told apart by their level, `PLANNED` for the simulation, `OK` for the files actually written; a game left out of a
-partial sort has no line of its own.
+The log is emptied at the start of each simulation and each sort: it only shows the lines of the last run, `PLANNED`
+for a simulation, `OK` for the files actually written by a sort; a game left out of a partial sort has no line of its
+own. The lines of an earlier run stay in its file, whose path the last line of the log gives.
 
 The log keeps the last 2,000 lines; the **Clear Messages** button of the tab (or its context menu) empties it,
 without touching anything on disk. It follows the language of the interface, even for the

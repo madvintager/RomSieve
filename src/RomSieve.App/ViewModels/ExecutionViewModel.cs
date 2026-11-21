@@ -627,6 +627,9 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         _lastMissingRoms.Clear();
         LastDatCatalog = null;
         LastStats = null;
+        // Each simulation or sort starts on an empty log panel, so that its lines never mix with those of the run before
+        // (the file of each run keeps them all)
+        _log.Clear();
         BeginRunLog(LocalizedMessage.Create(isDryRun ? "action.dry_run" : "action.sort_execution"));
         RunStarting?.Invoke(this, EventArgs.Empty);
 
