@@ -100,7 +100,8 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
         IReadOnlyList<RomSieve.App.Abstractions.FileDialogFilter>? filters = null,
         string? initialDirectory = null)
     {
-        var owner = ownerProvider();
+        // Above the modal window that asks for it (the audit of the catalog exports its report), not behind it
+        var owner = ownerProvider() is { } main ? main.OwnedWindows.LastOrDefault(w => w.IsVisible) ?? main : null;
         if (owner?.StorageProvider is null)
         {
             return null;
@@ -325,6 +326,17 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
         }
 
         await new PatchesWindow { DataContext = patches }.ShowDialog(owner);
+    }
+
+    public async Task ShowCatalogAuditAsync(CatalogAuditViewModel audit)
+    {
+        var owner = ownerProvider();
+        if (owner is null || !owner.IsVisible)
+        {
+            return;
+        }
+
+        await new CatalogAuditWindow { DataContext = audit }.ShowDialog(owner);
     }
 
     public async Task OpenUrlAsync(string url)

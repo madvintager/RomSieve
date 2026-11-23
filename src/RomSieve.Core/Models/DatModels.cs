@@ -453,6 +453,28 @@ public sealed partial class DatCatalog
         return [.. dats];
     }
 
+    /// <summary>
+    /// The keys of a lot with this CRC32, without reading a DAT: each DAT (by its index in <see cref="Dats"/>) with the
+    /// size of an entry of this CRC32 and whether one of the entries of that size has a SHA-1, in the order of the lot
+    /// (then of the sizes); empty for a catalog of a single DAT.
+    /// </summary>
+    internal IReadOnlyList<(int Dat, long Size, bool HasSha1)> LotKeysOf(string? crc)
+    {
+        if (_lotKeys is null || !DatLotRomKey.TryParseCrc(crc, out var value))
+        {
+            return [];
+        }
+
+        var keys = new List<(int Dat, long Size, bool HasSha1)>();
+        for (var position = FirstKeyOf(value); position < _lotKeys.Length && _lotKeys[position].Crc == value; position++)
+        {
+            keys.Add((_lotKeys[position].Dat, _lotKeys[position].Size, _lotKeys[position].HasSha1));
+        }
+
+        keys.Sort((a, b) => a.Dat != b.Dat ? a.Dat.CompareTo(b.Dat) : a.Size.CompareTo(b.Size));
+        return keys;
+    }
+
     /// <summary>The DATs of a lot, by their index in <see cref="Dats"/>, with a disk of this SHA-1, in the order of the lot.</summary>
     public IReadOnlyList<int> DatsWithDisk(string? sha1) =>
         _datsByDiskSha1 is not null && !string.IsNullOrEmpty(sha1) && _datsByDiskSha1.TryGetValue(sha1, out var dats) ? dats : [];

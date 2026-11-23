@@ -1,0 +1,357 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RomSieve.App.ViewModels"
+        x:Class="RomSieve.App.Views.CatalogAuditWindow"
+        x:DataType="vm:CatalogAuditViewModel"
+        Title="{Binding I18n[audit.window_title]}"
+        Width="1180"
+        Height="700"
+        MinWidth="760"
+        MinHeight="460"
+        ShowInTaskbar="False"
+        Icon="avares://RomSieve.App/Assets/icon.png"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontSize="11"
+        WindowStartupLocation="CenterOwner">
+
+  <Window.Styles>
+    <!-- Same compact controls as the main window and the window of the DATs of a lot -->
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource HintForegroundBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.ok">
+      <Setter Property="Foreground" Value="{DynamicResource DatInfoOkForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.warning">
+      <Setter Property="Foreground" Value="{DynamicResource PatternWarningForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource DatInfoErrorForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.all-dats">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.detail-label">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,1,10,1" />
+    </Style>
+    <Style Selector="SelectableTextBlock.detail-value">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,1" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="10,2" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+    </Style>
+    <!-- Cross at the end of the search, as in the fields of the main window -->
+    <Style Selector="Button.field-clear">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Content" Value="✕" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource HintForegroundBrush}" />
+    </Style>
+    <!-- Compact rows: a pack holds thousands of DATs -->
+    <Style Selector="ListBox#ListAuditDats ListBoxItem">
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="DataGrid#GridAuditGames DataGridCell">
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16,14">
+    <!-- Footer: the progress of the audit or what happened last, then the actions; Escape closes the window, which
+         stops an audit under way -->
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+      <StackPanel x:Name="PanelAuditProgress"
+                  Orientation="Horizontal"
+                  Spacing="10"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding IsAuditing}">
+        <ProgressBar x:Name="ProgressAudit"
+                     Width="200"
+                     MinWidth="0"
+                     Height="6"
+                     VerticalAlignment="Center"
+                     Minimum="0"
+                     Maximum="100"
+                     IsIndeterminate="{Binding IsProgressIndeterminate}"
+                     Value="{Binding ProgressPercentage}" />
+        <TextBlock x:Name="LblAuditProgress" VerticalAlignment="Center" Text="{Binding ProgressText}" />
+      </StackPanel>
+      <TextBlock x:Name="LblAuditOutcome"
+                 VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis"
+                 Classes.error="{Binding IsOutcomeError}"
+                 Text="{Binding OutcomeText}"
+                 ToolTip.Tip="{Binding OutcomeText}"
+                 IsVisible="{Binding HasOutcome}" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
+        <Button x:Name="BtnAuditStop"
+                MinWidth="85"
+                Content="{Binding I18n[audit.btn_stop]}"
+                ToolTip.Tip="{Binding I18n[audit.tooltip_stop]}"
+                IsVisible="{Binding IsAuditing}"
+                Command="{Binding StopCommand}" />
+        <Button x:Name="BtnAuditStart"
+                MinWidth="85"
+                Content="{Binding StartLabel}"
+                ToolTip.Tip="{Binding I18n[audit.tooltip_start]}"
+                ToolTip.ShowOnDisabled="True"
+                Command="{Binding StartCommand}" />
+        <Button x:Name="BtnAuditExport"
+                MinWidth="85"
+                Content="{Binding I18n[audit.btn_export]}"
+                ToolTip.Tip="{Binding I18n[audit.tooltip_export]}"
+                ToolTip.ShowOnDisabled="True"
+                Command="{Binding ExportCommand}" />
+        <Button x:Name="BtnAuditClose"
+                MinWidth="85"
+                IsCancel="True"
+                Content="{Binding I18n[audit.btn_close]}"
+                Click="OnCloseClick" />
+      </StackPanel>
+    </Grid>
+
+    <TextBlock x:Name="LblAuditHint"
+               DockPanel.Dock="Top"
+               Classes="hint"
+               Margin="0,0,0,8"
+               Text="{Binding I18n[audit.hint]}" />
+
+    <!-- What the audit found, once it is done -->
+    <StackPanel x:Name="PanelAuditSummary"
+                DockPanel.Dock="Top"
+                Spacing="2"
+                Margin="0,0,0,10"
+                IsVisible="{Binding HasReport}">
+      <TextBlock x:Name="LblAuditSummary" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding SummaryText}" />
+      <TextBlock x:Name="LblAuditShared" TextWrapping="Wrap" Text="{Binding SharedText}" IsVisible="{Binding IsLot}" />
+      <TextBlock x:Name="LblAuditOneGameOneRom"
+                 TextWrapping="Wrap"
+                 Classes="ok"
+                 Classes.warning="{Binding IsOneGameOneRomWarning}"
+                 Text="{Binding OneGameOneRomText}" />
+    </StackPanel>
+
+    <Grid ColumnDefinitions="260,10,*">
+      <!-- Every DAT, then each DAT with its games kept out of all; a mark for a DAT that shares ROMs or has anomalies -->
+      <Border BorderThickness="1"
+              BorderBrush="{DynamicResource ControlBorderBrush}"
+              Background="{DynamicResource SurfaceBrush}"
+              CornerRadius="4"
+              Padding="2">
+        <ListBox x:Name="ListAuditDats"
+                 Background="Transparent"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ItemsSource="{Binding Dats}"
+                 SelectedItem="{Binding SelectedDat, Mode=TwoWay}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CatalogAuditDatViewModel">
+              <DockPanel ToolTip.Tip="{Binding Tooltip}">
+                <TextBlock DockPanel.Dock="Right"
+                           Margin="8,0,0,0"
+                           Classes="hint"
+                           TextWrapping="NoWrap"
+                           Text="{Binding CountText}" />
+                <TextBlock DockPanel.Dock="Right"
+                           Margin="6,0,0,0"
+                           Classes="warning"
+                           Text="⚠"
+                           IsVisible="{Binding HasAnomaly}" />
+                <TextBlock DockPanel.Dock="Right"
+                           Margin="6,0,0,0"
+                           Classes="hint"
+                           Text="⇄"
+                           IsVisible="{Binding HasSharing}" />
+                <TextBlock TextWrapping="NoWrap"
+                           TextTrimming="CharacterEllipsis"
+                           Classes.all-dats="{Binding IsAll}"
+                           Text="{Binding Name}" />
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <DockPanel Grid.Column="2">
+        <!-- What to show and the search, then how many games are shown -->
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+          <ComboBox x:Name="ComboAuditShown"
+                    DockPanel.Dock="Right"
+                    Margin="8,0,0,0"
+                    MinWidth="190"
+                    ToolTip.Tip="{Binding I18n[audit.tooltip_shown]}"
+                    ItemsSource="{Binding ShownOptions}"
+                    SelectedValueBinding="{Binding Value}"
+                    DisplayMemberBinding="{Binding Label}"
+                    SelectedValue="{Binding Shown, Mode=TwoWay}" />
+          <TextBox x:Name="EditAuditSearch"
+                   Watermark="{Binding I18n[audit.search]}"
+                   ToolTip.Tip="{Binding I18n[audit.tooltip_search]}"
+                   Text="{Binding SearchText, Mode=TwoWay}">
+            <TextBox.InnerRightContent>
+              <Button x:Name="BtnClearAuditSearch"
+                      Classes="field-clear"
+                      ToolTip.Tip="{Binding I18n[audit.tooltip_clear_search]}"
+                      AutomationProperties.Name="{Binding I18n[audit.tooltip_clear_search]}"
+                      IsVisible="{Binding HasSearchText}"
+                      Command="{Binding ClearSearchCommand}" />
+            </TextBox.InnerRightContent>
+          </TextBox>
+        </DockPanel>
+        <TextBlock x:Name="LblAuditShownCount"
+                   DockPanel.Dock="Top"
+                   Classes="hint"
+                   Margin="0,0,0,6"
+                   Text="{Binding ShownCountText}" />
+
+        <!-- The game selected, whole: everything the report says of it -->
+        <Border x:Name="PanelAuditDetail"
+                DockPanel.Dock="Bottom"
+                Margin="0,8,0,0"
+                Padding="10,8"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource ControlBorderBrush}"
+                Background="{DynamicResource SurfaceBrush}"
+                CornerRadius="4"
+                IsVisible="{Binding HasSelectedGame}">
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+            <TextBlock Classes="detail-label" Text="{Binding I18n[audit.detail_status]}" />
+            <DockPanel Grid.Column="1">
+              <Border x:Name="BadgeAuditDetailStatus"
+                      DockPanel.Dock="Left"
+                      CornerRadius="3"
+                      Padding="6,0"
+                      Margin="0,1,8,1"
+                      VerticalAlignment="Top">
+                <Border.Background>
+                  <MultiBinding Converter="{StaticResource ThemeResource}" ConverterParameter="Status*BadgeBackgroundBrush">
+                    <Binding Path="SelectedGame.Status" />
+                    <Binding Path="$self.ActualThemeVariant" />
+                  </MultiBinding>
+                </Border.Background>
+                <TextBlock FontWeight="SemiBold" Text="{Binding SelectedGame.StatusLabel}">
+                  <TextBlock.Foreground>
+                    <MultiBinding Converter="{StaticResource ThemeResource}" ConverterParameter="Status*BadgeForegroundBrush">
+                      <Binding Path="SelectedGame.Status" />
+                      <Binding Path="$self.ActualThemeVariant" />
+                    </MultiBinding>
+                  </TextBlock.Foreground>
+                </TextBlock>
+              </Border>
+              <SelectableTextBlock x:Name="LblAuditDetailReason" Classes="detail-value" Text="{Binding SelectedGame.ReasonText}" />
+            </DockPanel>
+
+            <TextBlock Grid.Row="1" Classes="detail-label" Text="{Binding I18n[audit.detail_game]}" />
+            <SelectableTextBlock x:Name="LblAuditDetailGame" Grid.Row="1" Grid.Column="1" Classes="detail-value" Text="{Binding SelectedGame.Game}" />
+
+            <TextBlock Grid.Row="2" Classes="detail-label" Text="{Binding I18n[audit.detail_game_key]}" />
+            <SelectableTextBlock x:Name="LblAuditDetailGameKey" Grid.Row="2" Grid.Column="1" Classes="detail-value" Text="{Binding SelectedGame.GameKey}" />
+
+            <TextBlock Grid.Row="3" Classes="detail-label" Text="{Binding I18n[audit.detail_roms]}" />
+            <SelectableTextBlock x:Name="LblAuditDetailRoms" Grid.Row="3" Grid.Column="1" Classes="detail-value" Text="{Binding SelectedGame.RomsText}" />
+
+            <TextBlock Grid.Row="4" Classes="detail-label" Text="{Binding I18n[audit.detail_also_in]}" IsVisible="{Binding SelectedGame.HasDuplicate}" />
+            <SelectableTextBlock x:Name="LblAuditDetailAlsoIn" Grid.Row="4" Grid.Column="1" Classes="detail-value" Text="{Binding SelectedGame.AlsoInText}" IsVisible="{Binding SelectedGame.HasDuplicate}" />
+
+            <TextBlock Grid.Row="5" Classes="detail-label" Text="{Binding I18n[audit.detail_sorted_with]}" IsVisible="{Binding SelectedGame.HasDuplicate}" />
+            <SelectableTextBlock x:Name="LblAuditDetailSortedWith" Grid.Row="5" Grid.Column="1" Classes="detail-value" Text="{Binding SelectedGame.SortedWithDetail}" IsVisible="{Binding SelectedGame.HasDuplicate}" />
+
+            <TextBlock Grid.Row="6" Classes="detail-label" Text="{Binding I18n[audit.detail_same_dat]}" IsVisible="{Binding SelectedGame.HasSameDatGames}" />
+            <SelectableTextBlock x:Name="LblAuditDetailSameDat" Grid.Row="6" Grid.Column="1" Classes="detail-value" Text="{Binding SelectedGame.SameDatGamesText}" IsVisible="{Binding SelectedGame.HasSameDatGames}" />
+
+            <TextBlock Grid.Row="7" Classes="detail-label" Text="{Binding I18n[audit.detail_anomaly]}" IsVisible="{Binding SelectedGame.HasAnomaly}" />
+            <SelectableTextBlock x:Name="LblAuditDetailAnomaly" Grid.Row="7" Grid.Column="1" Classes="detail-value" Text="{Binding SelectedGame.AnomalyText}" IsVisible="{Binding SelectedGame.HasAnomaly}" />
+          </Grid>
+        </Border>
+
+        <!-- Read only, in the order of the DATs: no native sort over a million rows -->
+        <DataGrid x:Name="GridAuditGames"
+                  MinHeight="82"
+                  ItemsSource="{Binding Games}"
+                  SelectedItem="{Binding SelectedGame, Mode=TwoWay}"
+                  SelectionMode="Single"
+                  IsReadOnly="True"
+                  CanUserResizeColumns="True"
+                  CanUserSortColumns="False"
+                  CanUserReorderColumns="False"
+                  GridLinesVisibility="All"
+                  HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"
+                  VerticalGridLinesBrush="{DynamicResource GridLineBrush}"
+                  Background="{DynamicResource SurfaceBrush}"
+                  RowBackground="{DynamicResource SurfaceBrush}"
+                  BorderThickness="1"
+                  BorderBrush="{DynamicResource ControlBorderBrush}">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="{Binding I18n[audit.col_game]}" Binding="{Binding Game}" Width="250" />
+            <DataGridTemplateColumn Header="{Binding I18n[audit.col_status]}" Width="90">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate x:DataType="vm:CatalogAuditGameViewModel">
+                  <Border CornerRadius="3" Padding="6,0" Margin="4,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Border.Background>
+                      <MultiBinding Converter="{StaticResource ThemeResource}" ConverterParameter="Status*BadgeBackgroundBrush">
+                        <Binding Path="Status" />
+                        <Binding Path="$self.ActualThemeVariant" />
+                      </MultiBinding>
+                    </Border.Background>
+                    <TextBlock FontWeight="SemiBold" Text="{Binding StatusLabel}">
+                      <TextBlock.Foreground>
+                        <MultiBinding Converter="{StaticResource ThemeResource}" ConverterParameter="Status*BadgeForegroundBrush">
+                          <Binding Path="Status" />
+                          <Binding Path="$self.ActualThemeVariant" />
+                        </MultiBinding>
+                      </TextBlock.Foreground>
+                    </TextBlock>
+                  </Border>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="{Binding I18n[audit.col_reason]}" Binding="{Binding ReasonText}" Width="280" />
+            <DataGridTextColumn Header="{Binding I18n[audit.col_criterion]}" Binding="{Binding CriterionText}" Width="160" />
+            <DataGridTextColumn Header="{Binding I18n[audit.col_dat]}" Binding="{Binding Dat}" Width="180" />
+            <DataGridTextColumn Header="{Binding I18n[audit.col_duplicate]}" Binding="{Binding DuplicateText}" Width="240" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</Window>

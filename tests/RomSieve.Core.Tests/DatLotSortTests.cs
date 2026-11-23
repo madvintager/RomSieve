@@ -743,6 +743,98 @@ public sealed class DatLotSortTests : IDisposable
         File.ReadAllBytes(_services.Organizer.FormatWindowsExtendedPath(tetris.FinalTargetPath)).Should().Equal(TetrisGbWorld);
     }
 
+    // =========================================================================
+    // ROMs shared by several DATs: the rule the audit of the catalog follows
+    // =========================================================================
+
+    private static readonly byte[] SharedData = Encoding.ASCII.GetBytes("SHARED DISK DATA");
+    private static readonly byte[] OwnData = Encoding.ASCII.GetBytes("OWN DISK DATA OF B");
+
+    private static string Sha1(byte[] data) => Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(data));
+
+    [Fact]
+    public async Task GameOfSeveralFiles_OneSharedWithAnEarlierDat_ShouldBeSplitBetweenTheDats()
+    {
+        WriteDat("A.dat", "Atari ST - Games - [ST]", "TOSEC",
+            ("Shared (1990)(Pub)", null, Rom("Shared (1990)(Pub).st", SharedData)));
+        WriteDat("B.dat", Amiga, "TOSEC",
+            ("Twin (1990)(Pub)", null, Rom("Twin (1990)(Pub)(Disk 1 of 2).adf", SharedData) + Rom("Twin (1990)(Pub)(Disk 2 of 2).adf", OwnData)));
+        WriteSource("shared.bin", SharedData);
+        WriteSource("own.bin", OwnData);
+
+        var result = await SimulateAsync(Config());
+
+        // Each file of the game goes on its own to the first DAT that knows it: the game of B only gets its own file
+        var shared = ItemOf(result, "shared.bin");
+        shared.DatName.Should().Be("Atari ST - Games - [ST]");
+        shared.OtherDats.Should().Equal(Amiga);
+        shared.DatGameName.Should().Be("Shared (1990)(Pub)");
+        var own = ItemOf(result, "own.bin");
+        own.DatName.Should().Be(Amiga);
+        own.OtherDats.Should().BeEmpty();
+        own.DatGameName.Should().Be("Twin (1990)(Pub)");
+
+        // The shared ROM still counts as found in B: its game is complete there
+        var perDat = result.Stats.PerDat!.ToDictionary(d => d.Name);
+        perDat[Amiga].MatchedCount.Should().Be(2);
+        perDat[Amiga].MissingCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task EmptyRom_InTwoDats_ShouldGoToTheFirst()
+    {
+        WriteDat("A.dat", "Atari ST - Games - [ST]", "TOSEC",
+            ("Empty (1990)(Pub)", null, Rom("Empty (1990)(Pub).st", [])));
+        WriteDat("B.dat", Amiga, "TOSEC",
+            ("Void (1990)(Pub)", null, Rom("Void (1990)(Pub).adf", [])));
+        WriteSource("empty.bin", []);
+
+        var result = await SimulateAsync(Config());
+
+        var empty = ItemOf(result, "empty.bin");
+        empty.DatName.Should().Be("Atari ST - Games - [ST]");
+        empty.OtherDats.Should().Equal(Amiga);
+    }
+
+    [Theory]
+    [InlineData(false, "Atari ST - Games - [ST]", new[] { Amiga })]
+    [InlineData(true, Amiga, new string[0])]
+    public async Task SameCrcWithAnotherSha1_ShouldGoToTheDatWhoseSha1Matches_OnlyWhenSha1IsVerified(
+        bool verifySha1, string expectedDat, string[] expectedOthers)
+    {
+        WriteDat("A.dat", "Atari ST - Games - [ST]", "TOSEC",
+            ("Shared (1990)(Pub)", null, Rom("Shared (1990)(Pub).st", SharedData, sha1: new string('0', 40))));
+        WriteDat("B.dat", Amiga, "TOSEC",
+            ("Shared (1990)(Pub)", null, Rom("Shared (1990)(Pub).adf", SharedData, sha1: Sha1(SharedData))));
+        WriteSource("shared.bin", SharedData);
+
+        var result = await SimulateAsync(Config(c => c.VerifySha1 = verifySha1));
+
+        var shared = ItemOf(result, "shared.bin");
+        shared.DatName.Should().Be(expectedDat);
+        shared.OtherDats.Should().Equal(expectedOthers);
+    }
+
+    [Fact]
+    public async Task DescriptorKnownByALaterDat_ShouldTakeItsTracksThere_EvenWhenAnEarlierDatKnowsATrack()
+    {
+        var bin = Encoding.ASCII.GetBytes("TRACK DATA SHARED");
+        var cue = Encoding.ASCII.GetBytes(Cue("track.bin"));
+        WriteDat("A.dat", "Atari ST - Games - [ST]", "TOSEC",
+            ("Track (1990)(Pub)", null, Rom("Track (1990)(Pub).bin", bin)));
+        WriteDat("B.dat", PlayStation, "redump.org",
+            ("Disc (USA)", null, Rom("Disc (USA).cue", cue) + Rom("Disc (USA).bin", bin)));
+        WriteSource("disc.cue", cue);
+        WriteSource("track.bin", bin);
+
+        var result = await SimulateAsync(Config());
+
+        var disc = ItemOf(result, "disc.cue");
+        disc.DatName.Should().Be(PlayStation, "the DAT of a set is that of its first file a DAT knows, the descriptor");
+        disc.OtherDats.Should().Equal("Atari ST - Games - [ST]");
+        disc.RelatedItems.Should().ContainSingle().Which.DatName.Should().Be(PlayStation);
+    }
+
     private sealed class SynchronousProgress<T>(Action<T> report) : IProgress<T>
     {
         public void Report(T value) => report(value);

@@ -822,6 +822,169 @@ public sealed class SortProcessorService : ISortProcessorService
             : await WriteCatalogSelectionAsync(SelectFromLoadedCatalog(config, catalog, progress, Log, cancellationToken), outputPath, format, progress, logProgress, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<CatalogAuditResult> AuditCatalogAsync(
+        SortConfig config,
+        string outputPath,
+        IProgress<SortProgress>? progress = null,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var asJson = IsAuditReportJson(outputPath);
+        config.Filters.NormalizeDefaults();
+        void Log(LogLevel level, LocalizedMessage msg) => logProgress?.Report(new LogMessage(level, msg));
+        var catalog = await LoadCatalogOnlyAsync(config, Log, progress, cancellationToken).ConfigureAwait(false);
+
+        CatalogAuditResult? result = null;
+        await WriteStreamedExportAsync(outputPath, async stream =>
+        {
+            await using var writer = CreateAuditWriter(asJson, stream, catalog.Header.Name, ReleaseSelector.Is1G1RActive(config.Filters), config.VerifySha1);
+            (result, _, _) = await AuditIntoAsync(config, catalog, writer, progress, Log, cancellationToken).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+
+        LogAuditWritten(Log, outputPath, result!);
+        return result!;
+    }
+
+    public async Task<CatalogAuditReport> AuditCatalogAsync(
+        SortConfig config,
+        IProgress<SortProgress>? progress = null,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        config.Filters.NormalizeDefaults();
+        void Log(LogLevel level, LocalizedMessage msg) => logProgress?.Report(new LogMessage(level, msg));
+        var catalog = await LoadCatalogOnlyAsync(config, Log, progress, cancellationToken).ConfigureAwait(false);
+
+        var collector = new CatalogAuditCollector();
+        var (result, sharedRoms, anomalies) = await AuditIntoAsync(config, catalog, collector, progress, Log, cancellationToken).ConfigureAwait(false);
+        Log(LogLevel.Ok, LocalizedMessage.Create(
+            "log.audit_done",
+            ("dats", result.DatCount),
+            ("games", result.GameCount),
+            ("kept", result.KeptCount),
+            ("shared", result.SharedRomCount),
+            ("anomalies", result.AnomalyCount)));
+        return new CatalogAuditReport(
+            catalog.Header.Name,
+            ReleaseSelector.Is1G1RActive(config.Filters),
+            config.VerifySha1,
+            catalog.Dats is not null,
+            collector.Dats,
+            sharedRoms,
+            anomalies,
+            result);
+    }
+
+    public async Task ExportCatalogAuditAsync(
+        CatalogAuditReport report,
+        string outputPath,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var asJson = IsAuditReportJson(outputPath);
+        await WriteStreamedExportAsync(outputPath, async stream =>
+        {
+            await using var writer = CreateAuditWriter(asJson, stream, report.CatalogName, report.OneGameOneRom, report.VerifySha1);
+            await writer.StartAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var dat in report.Dats)
+            {
+                await writer.WriteDatAsync(dat, cancellationToken).ConfigureAwait(false);
+            }
+
+            await writer.CompleteAsync(report.Result, report.SharedRoms, report.Anomalies, cancellationToken).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+
+        LogAuditWritten((level, message) => logProgress?.Report(new LogMessage(level, message)), outputPath, report.Result);
+    }
+
+    /// <summary>Whether an audit report is written in JSON (<c>.json</c>) or CSV (<c>.csv</c>); any other extension is refused.</summary>
+    private bool IsAuditReportJson(string outputPath) => Path.GetExtension(outputPath).ToLowerInvariant() switch
+    {
+        ".json" => true,
+        ".csv" => false,
+        _ => throw new ArgumentException(_i18n.Tr("export.audit_extension", ("path", outputPath)), nameof(outputPath))
+    };
+
+    private ICatalogAuditWriter CreateAuditWriter(bool asJson, Stream stream, string catalogName, bool oneGameOneRom, bool verifySha1) =>
+        asJson ? new JsonCatalogAuditWriter(stream, _i18n, catalogName, oneGameOneRom, verifySha1) : new CsvCatalogAuditWriter(stream, _i18n);
+
+    private static void LogAuditWritten(Action<LogLevel, LocalizedMessage> log, string outputPath, CatalogAuditResult result) =>
+        log(LogLevel.Ok, LocalizedMessage.Create(
+            "log.audit_written",
+            ("path", outputPath),
+            ("dats", result.DatCount),
+            ("games", result.GameCount),
+            ("kept", result.KeptCount),
+            ("shared", result.SharedRomCount),
+            ("anomalies", result.AnomalyCount)));
+
+    /// <summary>
+    /// Audits the catalog into <paramref name="writer"/>, DAT by DAT: a lot through the loop of the filtered DAT of the
+    /// catalog (<see cref="SelectLotCatalogDatByDat"/>), each DAT reported to <paramref name="progress"/>; any other
+    /// catalog selected whole, then grouped by DAT (or by software list).
+    /// </summary>
+    private async Task<(CatalogAuditResult Result, IReadOnlyList<CatalogSharedRom> SharedRoms, IReadOnlyList<CatalogAuditAnomalyEntry> Anomalies)> AuditIntoAsync(
+        SortConfig config,
+        DatCatalog catalog,
+        ICatalogAuditWriter writer,
+        IProgress<SortProgress>? progress,
+        Action<LogLevel, LocalizedMessage> log,
+        CancellationToken cancellationToken)
+    {
+        ReportStep(progress, LocalizedMessage.Create("progress.reading_catalog_games"));
+        var auditor = new CatalogAuditor(
+            config,
+            catalog,
+            _filterService,
+            _opticalService,
+            datCatalog => new EntryClassifier(config, datCatalog, _crcCache, _checksumService, _romParser, _filterService, _i18n, _opticalService),
+            log);
+        await writer.StartAsync(cancellationToken).ConfigureAwait(false);
+        if (catalog.Dats is { } dats)
+        {
+            foreach (var (dat, index, items) in SelectLotCatalogDatByDat(config, catalog, log, cancellationToken))
+            {
+                progress?.Report(new SortProgress(index, dats.Count, 0, 0, 0.0, LocalizedMessage.Create(
+                    "progress.auditing_dats", ("current", index + 1), ("total", dats.Count))));
+                var audited = auditor.Audit(dat.Name, dat.RelativePath, dat.Summary.Convention, index, dat.Catalog, items, cancellationToken);
+                await writer.WriteDatAsync(audited, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            var selection = SelectFromLoadedCatalog(config, catalog, null, log, cancellationToken);
+            foreach (var (name, datCatalog, items) in GroupCatalogItems(catalog, selection.Items))
+            {
+                var audited = auditor.Audit(name, null, datCatalog.DetectConvention(), -1, datCatalog, items, cancellationToken);
+                await writer.WriteDatAsync(audited, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var result = auditor.Complete();
+        await writer.CompleteAsync(result, auditor.SharedRoms, auditor.Anomalies, cancellationToken).ConfigureAwait(false);
+        return (result, auditor.SharedRoms, auditor.Anomalies);
+    }
+
+    /// <summary>
+    /// The items of a catalog that is not a lot, by DAT as an audit reports them: the software of each MAME software list
+    /// in the catalog of its list, in the order of the lists; the DAT alone otherwise.
+    /// </summary>
+    private static IEnumerable<(string Name, DatCatalog Catalog, IReadOnlyList<ProcessItem> Items)> GroupCatalogItems(
+        DatCatalog catalog,
+        IReadOnlyList<ProcessItem> items)
+    {
+        if (catalog.SoftwareLists is not { } lists)
+        {
+            yield return (catalog.Header.Name, catalog, items);
+            yield break;
+        }
+
+        foreach (var group in items.GroupBy(it => it.MameSet?.SoftwareList ?? catalog.Header.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            yield return (group.Key, lists.TryGetValue(group.Key, out var list) ? list : catalog, group.ToList());
+        }
+    }
+
     /// <summary>
     /// Filtered DAT of the catalog of a lot, DAT by DAT: each DAT is read (when it is read on demand), its games chosen as
     /// <see cref="SelectFromCatalogAsync"/> chooses them, its filtered DAT written to a temporary file, then the DAT and
@@ -839,20 +1002,14 @@ public sealed class SortProcessorService : ISortProcessorService
     {
         RefuseLotFolder(outputFolder, lot);
         ReportStep(progress, LocalizedMessage.Create("progress.reading_catalog_games"));
-        var dats = lot.Dats!;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var written = new List<(string Temporary, string Target)>();
         var outputs = new List<DatLotMember>();
         var candidates = 0;
         try
         {
-            foreach (var dat in dats)
+            foreach (var (dat, _, items) in SelectLotCatalogDatByDat(config, lot, log, cancellationToken))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var wasLoaded = dat.IsLoaded;
-                var matched = new Dictionary<string, IReadOnlyDictionary<string, HashSet<string>>>(StringComparer.OrdinalIgnoreCase);
-                var items = ClassifyLotCatalog(config, [dat], matched, cancellationToken, tagsDats: dats.Count >= 2);
-                SelectReleases(config, items, lot, new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase), null, log, matched.GetValueOrDefault);
                 candidates += items.Count;
 
                 var kept = items.Where(it => it.Status == FileStatus.Valid).Select(it => it.DatGameName).OfType<string>().ToList();
@@ -875,11 +1032,6 @@ public sealed class SortProcessorService : ISortProcessorService
                         fileFormat == DatExportFormat.NameList
                             ? token => dat.Load(token).CreateFilteredDat(kept)
                             : token => _datService.ParseDatFileAsync(path, token).GetAwaiter().GetResult()));
-                }
-
-                if (!wasLoaded)
-                {
-                    dat.Unload();
                 }
             }
 
@@ -950,6 +1102,41 @@ public sealed class SortProcessorService : ISortProcessorService
         ReportStep(progress, LocalizedMessage.Create("progress.writing_dat", ("name", Path.GetFileName(outputPath))));
         await WriteDatAsync(result.FilteredDat, outputPath, format, cancellationToken, result.Catalog).ConfigureAwait(false);
         return result;
+    }
+
+    /// <summary>
+    /// The games of each DAT of a lot, chosen on the catalog alone, DAT by DAT and in the order of the lot: each DAT is read
+    /// (when it is read on demand), its items classified and its releases selected as <see cref="SelectFromCatalogAsync"/>
+    /// does, then the DAT is forgotten once the caller is done with its items. The filtered DAT of the catalog and the audit
+    /// of the catalog both read the lot through it, so that they never choose differently.
+    /// </summary>
+    private IEnumerable<(DatLotMember Dat, int Index, List<ProcessItem> Items)> SelectLotCatalogDatByDat(
+        SortConfig config,
+        DatCatalog lot,
+        Action<LogLevel, LocalizedMessage> log,
+        CancellationToken cancellationToken)
+    {
+        var dats = lot.Dats!;
+        for (var index = 0; index < dats.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var dat = dats[index];
+            var wasLoaded = dat.IsLoaded;
+            try
+            {
+                var matched = new Dictionary<string, IReadOnlyDictionary<string, HashSet<string>>>(StringComparer.OrdinalIgnoreCase);
+                var items = ClassifyLotCatalog(config, [dat], matched, cancellationToken, tagsDats: dats.Count >= 2);
+                SelectReleases(config, items, lot, new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase), null, log, matched.GetValueOrDefault);
+                yield return (dat, index, items);
+            }
+            finally
+            {
+                if (!wasLoaded)
+                {
+                    dat.Unload();
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -2316,7 +2503,7 @@ public sealed class SortProcessorService : ISortProcessorService
         CancellationToken cancellationToken = default) =>
         ExportDatAsync(items, outputPath, DatExportFormat.ClrMamePro, datCatalog, headerOverride, validOnly, computeMissingHashes, progress, cancellationToken);
 
-    private static string EscapeCsv(string val)
+    internal static string EscapeCsv(string val)
     {
         if (val.Contains(';') || val.Contains('"') || val.Contains('\n') || val.Contains('\r'))
         {

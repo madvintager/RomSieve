@@ -175,7 +175,18 @@ public sealed partial class ExportViewModel : ViewModelBase
         ExportDatCommand.NotifyCanExecuteChanged();
         ExportMissListCommand.NotifyCanExecuteChanged();
         ExportCatalogDatCommand.NotifyCanExecuteChanged();
+        OpenCatalogAuditCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>
+    /// Opens the audit of the catalog (<see cref="CatalogAuditViewModel"/>, window <c>CatalogAuditWindow</c>), which audits
+    /// the DAT alone with the options of the moment, as the filtered DAT of the catalog chooses its games: it needs a DAT,
+    /// not a run, and is offered when that export is.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanExportCatalogDat))]
+    public Task OpenCatalogAuditAsync() => _buildConfig is null
+        ? Task.CompletedTask
+        : _dialogService.ShowCatalogAuditAsync(new CatalogAuditViewModel(_processorService, _localization, _dialogService, _buildConfig, _log));
 
     [RelayCommand(CanExecute = nameof(CanExportReport))]
     public async Task ExportReportAsync()

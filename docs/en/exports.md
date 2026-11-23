@@ -1,8 +1,8 @@
 # Exports
 
 The **Export** menu, at the right of the action bar, is available after a simulation or a sort, and as soon as a DAT
-file is chosen for the filtered DAT of the catalog. Its first entries export the results of the last run; the last one,
-under a line, only needs the DAT. Each is enabled only when its export is possible, and the menu itself when at least
+file is chosen for the filtered DAT and the audit of the catalog. Its first entries export the results of the last run;
+the last two, under a line, only need the DAT. Each is enabled only when its export is possible, and the menu itself when at least
 one of them is. No export is ever written over the DAT read: choosing its file as the target is refused, so that the
 DAT stays whole.
 
@@ -112,6 +112,50 @@ collection, to find the games missing and those that do not belong there.
   (`Nintendo - Game Boy (RomSieve).txt`, `megadriv.txt`). When the folder already holds `.txt` files, RomSieve names
   them and asks before writing: each list replaces the file of its name. The DATs of the folder are left alone.
 
+To know why each game is kept or left out, the [audit of the catalog](#audit-of-the-catalog-no-source) makes the same
+choice and shows it game by game. With a lot of DATs, it also tells which games share their ROMs with other DATs of the
+lot. A sort only writes such a file with the first DAT of the lot that knows it, so the DAT of your collection, even a
+complete one, may differ on these games from the filtered DAT of the catalog.
+
+## Audit of the catalog (no source)...
+
+Shows what your settings do with each game of the **catalog**, without reading the source nor writing any file: the
+same choices as the filtered DAT of the catalog (previous section), but game by game, with their
+reasons. It serves to review your settings before a sort: check the 1G1R choices, see which games a filter leaves out,
+find the duplicates of a pack of DATs. The entry is available as soon as a DAT is chosen at the Collection step,
+without a simulation.
+
+![The audit of the catalog](../images/catalog_audit.png)
+
+The window starts the audit when it opens, with the settings of the moment (filters, languages and countries, 1G1R,
+DATs checked in **Choose DATs…**), without the 1G1R choices made by hand in the table. The footer shows its
+progress, DAT by DAT for a lot; **Stop** interrupts it, and so does closing the window. Once the audit is done:
+
+* **At the top**, the summary: DATs, games, kept, excluded and duplicates; for a lot, the ROMs shared between DATs, the
+  games a sort would put in another DAT and those split between two DATs; then the 1G1R anomalies (winners from
+  several editions, or two winners for the same disk). When no priority language or country is chosen, 1G1R decides
+  nothing, and the line says so.
+* **On the left**, **All DATs**, then each DAT with its games kept out of its games; ⇄ marks a DAT whose games share
+  ROMs with other DATs of the lot, ⚠ a DAT with anomalies. The path of the DAT is in the tooltip.
+* **On the right**, the games of the DAT chosen: their status (in the colors of the simulation table), the reason, the
+  1G1R criterion that decided, the DAT and what the other DATs of the lot do with it. The list on the right of the search (**All games**,
+  **Kept**, **Excluded**, **1G1R duplicates**, **ROMs shared with other DATs**, **Put in another DAT**, **1G1R
+  anomalies**) keeps only those games. The search covers the name of the game, its DAT, its winner, the other DATs and games
+  that hold its ROMs, and the reason, like the search of the table.
+* **At the bottom**, the detail of the game selected: status and full reason, game key (two games of the same key are
+  decided between by 1G1R), number and size of its ROMs, other DATs that know them and DAT a sort would write its files
+  with, other games of the same DAT that hold its ROMs, anomaly.
+
+**Audit again** reads the settings again. **Export the report…** writes the audit shown, without making it again, as
+CSV (one line per game) or JSON (detailed, with the shared ROMs and the anomalies): the same report as the
+`romsieve-cli audit` command, whose [Command line](command-line.md#options-of-audit) page describes each field, the
+rules of the [duplicates between DATs](command-line.md#duplicates-between-dats) and of the
+[anomalies](command-line.md#1g1r-anomalies). The outcome of the export is shown in the footer of the window.
+
+The audit checks neither the identification of the files nor the transfers: for those, run a simulation on your
+collection. It keeps every game in memory: a complete TOSEC pack (more than 4,000 DATs, a million games) takes about a
+minute and 1 GB; uncheck DATs in **Choose DATs…** for a lighter audit.
+
 ## MAME software lists
 
 With [MAME software lists](naming-conventions-and-dats.md#mame-software-lists), one list or a folder of lists, the DAT
@@ -155,4 +199,5 @@ Logiqx XML.
 
 `romsieve-cli run` writes the same exports with `--report`, `--miss-list` and `--fixdat`, and
 `romsieve-cli dat --output <file>` the filtered DAT of the catalog (a folder for a lot or MAME software lists), or the
-list of the names of its games with a `.txt` file (`--names` for a folder): see [Command line](command-line.md).
+list of the names of its games with a `.txt` file (`--names` for a folder), and `romsieve-cli audit --output <file>` the
+audit report of the catalog: see [Command line](command-line.md).

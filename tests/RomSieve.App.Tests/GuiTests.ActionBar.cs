@@ -73,6 +73,7 @@ public sealed partial class GuiTests
                 var dat = window.FindControl<MenuItem>("MenuExportDat")!;
                 var missList = window.FindControl<MenuItem>("MenuExportMissList")!;
                 var catalogDat = window.FindControl<MenuItem>("MenuExportCatalogDat")!;
+                var catalogAudit = window.FindControl<MenuItem>("MenuExportCatalogAudit")!;
 
                 report.Header.Should().Be("Rapport (JSON, CSV)...");
                 dat.Header.Should().Be("DAT de votre collection...");
@@ -80,10 +81,17 @@ public sealed partial class GuiTests
 
                 // The results of the last run first, then, apart, the DAT alone
                 ((MenuFlyout)menuButton.Flyout).Items.Select(i => i is MenuItem m ? m.Name : i?.GetType().Name)
-                    .Should().Equal("MenuExportReport", "MenuExportDat", "MenuExportMissList", nameof(Separator), "MenuExportCatalogDat");
+                    .Should().Equal("MenuExportReport", "MenuExportDat", "MenuExportMissList", nameof(Separator), "MenuExportCatalogDat", "MenuExportCatalogAudit");
                 ToolTip.GetTip(catalogDat).Should().Be(vm.Localization.Tr("panel4.tooltip_export_catalog_dat"));
                 catalogDat.Command.Should().BeSameAs(vm.ExportCatalogDatCommand);
                 catalogDat.IsEffectivelyEnabled.Should().BeFalse("no DAT is chosen");
+
+                // The audit of the catalog, under the filtered DAT of the catalog, on the same condition
+                catalogAudit.Header.Should().Be("Audit du catalogue (sans source)...");
+                ToolTip.GetTip(catalogAudit).Should().Be(vm.Localization.Tr("panel4.tooltip_catalog_audit"));
+                ToolTip.GetShowOnDisabled(catalogAudit).Should().BeTrue();
+                catalogAudit.Command.Should().BeSameAs(vm.Export.OpenCatalogAuditCommand);
+                catalogAudit.IsEffectivelyEnabled.Should().BeFalse("no DAT is chosen");
                 missList.Header.Should().Be("Miss List (TXT, CSV, fixdat)...");
                 ToolTip.GetTip(report).Should().Be(vm.Localization.Tr("panel4.tooltip_export_report"));
                 ToolTip.GetTip(dat).Should().Be(vm.Localization.Tr("panel4.tooltip_export_dat"));

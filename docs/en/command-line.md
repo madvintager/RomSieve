@@ -11,6 +11,7 @@ and only **simulates** unless you add `--execute`.
 | `romsieve-cli run` | Simulates the sort (default) or runs it (`--execute`) |
 | `romsieve-cli undo` | Shows the last real sort; undoes it with `--yes` |
 | `romsieve-cli dat` | Writes the filtered DAT of the catalog (`--output`), or the list of the names of its games (`.txt`), without reading the source |
+| `romsieve-cli audit` | Writes the [audit of the catalog](#options-of-audit) (`--output`): what your settings do with each game of each DAT, and why, without reading the source |
 | `romsieve-cli quarantine` | Shows the quarantine of the purges of the destination; empties it with `--empty --yes` |
 | `romsieve-cli profiles` | Lists the saved profiles |
 | `romsieve-cli patches` | Simulates the sort and lists its [patches](patches.md): not applied, with the ROMs proposed, applied, with their ROM, and set aside; saves your choices (`--link --rom`, `--ignore`, `--auto`, with `--yes`); with `--name-from-notes --yes`, writes the CRC32 in the name of the IPS applied thanks to their readme |
@@ -77,6 +78,10 @@ romsieve-cli dat --profile "Amiga 1G1R" --dat "Commodore - Amiga.dat" -o amiga-1
 romsieve-cli dat --dat /dats/No-Intro -o /dats/No-Intro-1G1R      # a lot: a folder, a DAT per DAT
 romsieve-cli dat --dat "Nintendo - Game Boy.dat" -o "Game Boy (1G1R).txt"   # the names of the games kept, one per line
 romsieve-cli dat --dat /dats/No-Intro -o /lists/No-Intro --names            # a lot: a list of names per DAT
+
+# Audit of the catalog: what the settings do with each game, and the ROMs the DATs of a lot share
+romsieve-cli audit --dat /dats/TOSEC --dat-recursive -o audit-tosec.csv --quiet
+romsieve-cli audit --profile "Amiga 1G1R" --dat /dats/TOSEC --dat-recursive --dat-only "Commodore Amiga - Games - [ADF]" -o amiga.json
 ```
 
 `quarantine` reads the destination of the settings or of the profile (`--profile`), or that of `--destination`.
@@ -96,6 +101,86 @@ romsieve-cli dat --dat /dats/No-Intro -o /lists/No-Intro --names            # a 
 
 `dat` reads neither the source nor the destination: see [Exports](exports.md) for what the filtered DAT holds. When
 the settings keep no game, no file is written and the exit code is 4.
+
+## Options of `audit`
+
+`audit` makes the same choice as the [filtered DAT of the catalog](exports.md): it applies your settings (filters,
+languages and countries, 1G1R, MAME machine filters) to the games of the DAT, as to a complete collection named after
+it, and keeps exactly the same games. Instead of a DAT, it writes a **report** that tells, for each game of each DAT,
+whether it is kept or left out and why, which release 1G1R prefers and which criterion decided. For a
+[lot of DATs](naming-conventions-and-dats.md#several-dats), it also tells which games share ROMs with other DATs of the
+lot, and with which DAT a sort would write their files. It serves to review your settings on a whole catalog, without a
+collection: check the 1G1R choices, spot the games a filter leaves out, find the duplicates of a pack of DATs. In the
+interface, **Export** → **Audit of the catalog (no source)...** shows the same audit in a window (see
+[Exports](exports.md#audit-of-the-catalog-no-source)).
+
+| Option | Role |
+|---|---|
+| `-o`, `--output <file>` | Report to write (required): `.json` (detailed, with the shared ROMs and the anomalies) or `.csv` (one line per game). Another extension is refused before anything is read (code 2) |
+| `-p`, `--profile <name>` | Uses a saved profile instead of the settings of the interface |
+| `--dat <file>` | DAT file of the catalog, or folder or archive (ZIP, 7z, RAR) of DATs: a lot of No-Intro, Redump or TOSEC DATs, or MAME software lists |
+| `--dat-recursive` | Also reads the DATs of the subfolders of the folder of DATs; an archive is always read whole |
+| `--dat-only <name>` | Only audits this DAT of the lot (see `run`). Repeatable |
+| `--categories <file>` | Category file of the MAME machines |
+| `--ratings <file>` | Rating file of the MAME machines |
+
+`audit` reads neither the source nor the destination, and only writes the report: a stopped audit (Ctrl+C) or a report
+that cannot be written (code 4) leaves no file. It therefore checks neither the identification of the files (checksums,
+archives, copier headers) nor the transfers: for those, run a simulation on a collection. On a complete TOSEC pack (more
+than 4,000 DATs, a million games), it takes about a minute, and the JSON report weighs several hundred MB: prefer the
+CSV, or `--dat-only` for a few DATs.
+
+### Content of the report
+
+Each game of each DAT (a set per MAME machine) has a line of the CSV, or an entry of the JSON:
+
+| Field | Content |
+|---|---|
+| `dat`, `game` | The DAT and the name of the game in the DAT |
+| `title`, `game_key` | The title read from the name, and the key that gathers the releases of a same game: two games of the same key are decided between by 1G1R |
+| `roms`, `size_bytes` | The number of its ROMs (those never dumped do not count) and their total size |
+| `version`, `publisher`, `date`, `system`, `country`, `language`, `dump_status` | What the name tells of the release |
+| `status` | `valid` (kept), `excluded` (left out by a filter or by 1G1R) or `duplicate` (another dump of a disk 1G1R keeps) |
+| `status_reason`, `status_reason_key` | The reason, as the simulation table shows it (in the language of `--lang`), and its key, the same in every language, to filter on (`reason.1g1r_discarded`, `reason.crack_excluded`...) |
+| `is_1g1r_winner`, `winner`, `eliminated_by` | Whether the game is the release 1G1R keeps; otherwise the release that left it out and the criterion that decided (`language`, `country`, `good_dump`...; empty for a game a filter leaves out) |
+| `sorted_with`, `also_in`, `duplicate` | For a lot: see [Duplicates between DATs](#duplicates-between-dats) |
+| `same_dat_games` | The other games of the same DAT that hold one of its ROMs (a compilation and its games, for instance) |
+| `anomaly` | See [1G1R anomalies](#1g1r-anomalies) |
+
+In the CSV, the lists are joined by ` | `. The JSON leaves the empty fields out. It also gives, for each DAT, its
+numbers of games kept and left out, by reason (`reasons`) and by 1G1R criterion (`eliminated_by`), then the list of the
+ROMs shared between DATs (`shared_roms`), the anomalies (`anomalies`) and the totals (`summary`). The field
+`settings.one_game_one_rom` tells whether 1G1R actually decided between the releases.
+
+### Duplicates between DATs
+
+In a sort with a lot, each file is written with the **first DAT of the lot** (in the order of their paths) that knows
+it by its size and CRC32 (and its SHA-1, when it is verified); the tracks of a `.cue`, a `.gdi` or a `.ccd` follow
+their descriptor. A game whose ROMs another DAT of the lot also knows therefore does not always reach the folder of its
+DAT. The report tells it for each game:
+
+* `also_in`: the other DATs of the lot that know one of its ROMs;
+* `sorted_with`: the DATs a sort would write its files with, when it is not its own;
+* `duplicate`: `elsewhere` when all its files would go to another DAT (the game never reaches its own), `split` when
+  only part of them would (the game is split between two DATs), `shared` when other DATs know its ROMs without its
+  files changing DAT (a DAT that comes after it, or a track that follows its descriptor).
+
+The JSON details each shared ROM (`shared_roms`): the games of each DAT that hold it, and the DAT a sort would write
+each of their files with. The audit does not read the content of the descriptors: it counts on a descriptor naming all
+the ROMs of its game, which is the case in the Redump and TOSEC DATs.
+
+### 1G1R anomalies
+
+When 1G1R decides between the releases (the box is checked and a
+[priority language or country](languages-regions-1g1r.md#priority-languages-and-countries) is chosen), the audit checks
+its choices: the winners of a game come from a single edition, and each disk (or side of a disk) has a single winner. A
+game that breaks one of these rules is reported by a warning, counted in the summary and marked in the report
+(`anomaly`: `several_editions` or `two_winners_for_one_medium`); the exit code stays 0. Without a priority language or
+country, 1G1R does not act, and the summary says so.
+
+The summary, written even with `--quiet`, gives the numbers of DATs and of games kept and left out, the five most
+frequent reasons (by their key), for a lot the shared ROMs and the games a sort would put in another DAT, the 1G1R
+line, then the path of the report.
 
 ## Options of `patches`
 
@@ -192,6 +277,7 @@ frontend does not read, and the folders that gather several DATs.
   of the folder of the patches.
 * `quarantine --empty` requires `--yes`, and only touches the quarantine of a destination marked by RomSieve: the
   deleted content can no longer be put back by undoing the sorts that purged it.
+* `dat` and `audit` read neither the source nor the destination.
 * **Ctrl+C** stops the run cleanly: the file being written is removed.
 
 ## Exit codes
@@ -200,7 +286,7 @@ frontend does not read, and the folders that gather several DATs.
 |---|---|
 | 0 | Success |
 | 1 | Unexpected error (a crash report is saved in `crashes/` next to the settings, and its path printed) |
-| 2 | Invalid arguments (unknown option, invalid value, incompatible options, `--dat` repeated, `--dat-only` without a lot or of a DAT not in it, `--dir-dat-mirror` without a folder per DAT or with a frontend, `--frontend` of an unknown value, unsupported export format, `dat --names` with an output `.xml` or `.dat`, `dat --output` over the DAT read, `patches --link` without `--rom`, of a UPS or a BPS, or of an unknown, ambiguous or two-form ROM, `patches` of an unknown or ambiguous patch, `--auto` without a saved choice, `--name-from-notes` with a choice, `--no-patches` with `--patches`) |
+| 2 | Invalid arguments (unknown option, invalid value, incompatible options, `--dat` repeated, `--dat-only` without a lot or of a DAT not in it, `--dir-dat-mirror` without a folder per DAT or with a frontend, `--frontend` of an unknown value, unsupported export format (including an `audit` report neither `.json` nor `.csv`), `dat --names` with an output `.xml` or `.dat`, `dat --output` over the DAT read, `patches --link` without `--rom`, of a UPS or a BPS, or of an unknown, ambiguous or two-form ROM, `patches` of an unknown or ambiguous patch, `--auto` without a saved choice, `--name-from-notes` with a choice, `--no-patches` with `--patches`) |
 | 3 | Invalid configuration (settings file or profile missing or unreadable, source, DAT or destination not found, folder or archive of DATs refused, DAT that cannot be read, overlapping folders, pattern that starts with `_purged` or `.romsieve`, folder of the patched versions that would leave the destination) |
 | 4 | Finished, but some files are in error (including a sort stopped by a full destination or a journal that cannot be written), an export failed (or `dat` kept no game), some operations could not be undone or some items of the quarantine could not be deleted |
 | 5 | Cancelled (Ctrl+C) |

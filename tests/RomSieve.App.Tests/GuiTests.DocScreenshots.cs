@@ -250,6 +250,44 @@ public sealed partial class GuiTests
                 window!.Close();
             }
         });
+
+        // The window of the audit of the catalog: the same DAT and options, audited without the source, a game left out
+        // by 1G1R selected
+        await RunOnUiThreadAsync(async () =>
+        {
+            var audit = new CatalogAuditViewModel(core.Processor, vm!.Localization, new HeadlessDialogService(), () => config!);
+            await audit.StartAsync();
+            await audit.FilterTask;
+            try
+            {
+                foreach (var (locale, folder) in new[] { ("en", outputDir), ("fr", Path.Combine(outputDir, "fr")) })
+                {
+                    vm.UiLocale = locale;
+                    audit.RefreshTranslations();
+                    audit.SelectedGame = audit.Games.First(g => g.Status == FileStatus.Excluded && g.CriterionText.Length > 0);
+                    foreach (var theme in new[] { UiTheme.Light, UiTheme.Dark })
+                    {
+                        MainWindow.ApplyTheme(theme);
+                        var suffix = theme == UiTheme.Dark ? "_dark" : string.Empty;
+                        var auditWindow = new CatalogAuditWindow { DataContext = audit, Width = 1180, Height = 700 };
+                        auditWindow.Show();
+                        try
+                        {
+                            Settle(auditWindow);
+                            Save(RenderWindow(auditWindow), null, Path.Combine(folder, $"catalog_audit{suffix}.png"));
+                        }
+                        finally
+                        {
+                            auditWindow.Close();
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                MainWindow.ApplyTheme(UiTheme.Light);
+            }
+        });
     }
 
     /// <summary>Writes the sample collection, a duplicate and a non-conforming file, and the DAT of the collection.</summary>

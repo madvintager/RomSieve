@@ -1040,6 +1040,11 @@
                           ToolTip.Tip="{Binding I18n[panel4.tooltip_export_catalog_dat]}"
                           ToolTip.ShowOnDisabled="True"
                           Command="{Binding Export.ExportCatalogDatCommand}" />
+                <MenuItem x:Name="MenuExportCatalogAudit"
+                          Header="{Binding I18n[panel4.btn_catalog_audit]}"
+                          ToolTip.Tip="{Binding I18n[panel4.tooltip_catalog_audit]}"
+                          ToolTip.ShowOnDisabled="True"
+                          Command="{Binding Export.OpenCatalogAuditCommand}" />
               </MenuFlyout>
             </DropDownButton.Flyout>
           </DropDownButton>

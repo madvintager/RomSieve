@@ -757,14 +757,12 @@ public sealed class EntryClassifier
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // A ROM never dumped has no file in any collection
-            var roms = game.Roms.Where(r => r.Status != DatRomStatus.NoDump).ToList();
-            if (roms.Count == 0)
+            if (CatalogRomsOf(game, _opticalService) is not { } catalogRoms)
             {
                 continue;
             }
 
-            var primary = roms.FirstOrDefault(r => _opticalService.IsDescriptor(Path.GetExtension(r.Name))) ?? roms[0];
+            var (primary, roms) = catalogRoms;
             var item = CreateCatalogItem(game, primary, convention);
             foreach (var rom in roms.Where(r => !ReferenceEquals(r, primary)))
             {
@@ -787,6 +785,22 @@ public sealed class EntryClassifier
         }
 
         return items;
+    }
+
+    /// <summary>
+    /// The ROMs of a game of the DAT that a collection has files for (a ROM never dumped has none), and the one its item
+    /// stands for (<see cref="ClassifyCatalog"/>): its descriptor when it has one, which takes its tracks with it, its first
+    /// ROM otherwise; <c>null</c> for a game without any.
+    /// </summary>
+    internal static (DatRomEntry Primary, List<DatRomEntry> Roms)? CatalogRomsOf(DatGame game, IOpticalCompanionService opticalService)
+    {
+        var roms = game.Roms.Where(r => r.Status != DatRomStatus.NoDump).ToList();
+        if (roms.Count == 0)
+        {
+            return null;
+        }
+
+        return (roms.FirstOrDefault(r => opticalService.IsDescriptor(Path.GetExtension(r.Name))) ?? roms[0], roms);
     }
 
     // Item of a ROM of the DAT, as the file named after it would be identified with its game

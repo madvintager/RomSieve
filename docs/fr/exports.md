@@ -1,8 +1,8 @@
 # Exports
 
 Le menu **Exporter**, à droite de la barre d'actions, est disponible après une simulation ou un tri, et dès qu'un
-fichier DAT est choisi pour le DAT filtré du catalogue. Ses premières entrées exportent les résultats de la dernière
-exécution ; la dernière, sous un trait, n'a besoin que du DAT. Chacune n'est active que si son export est possible, et
+fichier DAT est choisi pour le DAT filtré du catalogue et l'audit du catalogue. Ses premières entrées exportent les
+résultats de la dernière exécution ; les deux dernières, sous un trait, n'ont besoin que du DAT. Chacune n'est active que si son export est possible, et
 le menu lui-même dès que l'une d'elles l'est. Aucun export n'est jamais écrit sur le DAT lu : choisir son fichier
 comme cible est refusé, pour que le DAT reste entier.
 
@@ -118,6 +118,49 @@ aux fichiers d'une collection, pour trouver les jeux qui manquent et ceux qui n'
   fichiers `.txt`, RomSieve les nomme et demande avant d'écrire : chaque liste remplace le fichier de son nom. Les DAT
   du dossier ne sont pas touchés.
 
+Pour savoir pourquoi chaque jeu est gardé ou écarté, l'[audit du catalogue](#audit-du-catalogue-sans-source) fait le
+même choix et le montre jeu par jeu. Avec un lot de DAT, il dit aussi quels jeux partagent leurs ROMs avec d'autres DAT
+du lot. Un tri n'écrit un tel fichier qu'avec le premier DAT du lot qui le connaît, si bien que le DAT de votre
+collection, même complète, peut différer sur ces jeux du DAT filtré du catalogue.
+
+## Audit du catalogue (sans source)...
+
+Montre ce que vos réglages font de chaque jeu du **catalogue**, sans lire la source ni écrire de fichier : les mêmes
+choix que le DAT filtré du catalogue (section précédente), mais jeu par jeu, avec leurs raisons.
+Il sert à relire vos réglages avant un tri : vérifier les choix du 1G1R, voir quels jeux un filtre écarte, trouver les
+doublons d'un pack de DAT. L'entrée est disponible dès qu'un DAT est choisi à l'étape Collection, sans simulation.
+
+![L'audit du catalogue](../images/fr/catalog_audit.png)
+
+La fenêtre lance l'audit à son ouverture, avec les réglages du moment (filtres, langues et pays, 1G1R, DAT cochés dans
+**Choisir les DAT…**), sans les choix 1G1R faits à la main dans la table. Le pied montre sa progression, DAT par DAT
+pour un lot ; **Arrêter** l'interrompt, et fermer la fenêtre aussi. Une fois l'audit fait :
+
+* **En haut**, le résumé : DAT, jeux, gardés, écartés et doublons ; pour un lot, les ROMs partagées entre DAT, les jeux
+  qu'un tri rangerait dans un autre DAT et ceux partagés entre deux DAT ; enfin les anomalies du 1G1R (vainqueurs de
+  plusieurs éditions, ou deux vainqueurs pour un même disque). Quand aucune langue ni aucun pays prioritaire n'est
+  choisi, le 1G1R ne départage rien, et la ligne le dit.
+* **À gauche**, **Tous les DAT**, puis chaque DAT avec ses jeux gardés sur ses jeux ; ⇄ marque un DAT dont des jeux
+  partagent des ROMs avec d'autres DAT du lot, ⚠ un DAT qui a des anomalies. Le chemin du DAT est dans l'infobulle.
+* **À droite**, les jeux du DAT choisi : leur statut (aux couleurs de la table de simulation), la raison, le critère du
+  1G1R qui a décidé, le DAT et ce qu'en font les autres DAT du lot. La liste à droite de la recherche (**Tous les jeux**,
+  **Gardés**, **Écartés**, **Doublons 1G1R**, **ROMs partagées avec d'autres DAT**, **Rangés dans un autre DAT**,
+  **Anomalies du 1G1R**) ne garde que ces jeux. La recherche porte sur le nom du jeu, son DAT, son vainqueur, les autres DAT et jeux qui
+  ont ses ROMs, et la raison, comme celle de la table.
+* **En bas**, le détail du jeu sélectionné : statut et raison complète, clé de jeu (deux jeux de même clé sont
+  départagés par le 1G1R), nombre et taille de ses ROMs, autres DAT qui les connaissent et DAT avec lequel un tri
+  écrirait ses fichiers, autres jeux du même DAT qui ont ses ROMs, anomalie.
+
+**Relancer l'audit** relit les réglages. **Exporter le rapport…** écrit l'audit affiché, sans le refaire, en CSV (une
+ligne par jeu) ou en JSON (détaillé, avec les ROMs partagées et les anomalies) : le même rapport que la commande
+`romsieve-cli audit`, dont la page [Ligne de commande](command-line.md#options-de-audit) décrit chaque champ, les règles
+des [doublons entre DAT](command-line.md#doublons-entre-dat) et des [anomalies](command-line.md#anomalies-du-1g1r). Le
+résultat de l'export s'affiche dans le pied de la fenêtre.
+
+L'audit ne vérifie ni l'identification des fichiers ni les transferts : pour eux, lancez une simulation sur votre
+collection. Il garde tous les jeux en mémoire : un pack TOSEC complet (plus de 4 000 DAT, un million de jeux) demande
+environ une minute et 1 Go ; décochez des DAT dans **Choisir les DAT…** pour un audit plus léger.
+
 ## Listes de logiciels MAME
 
 Avec des [listes de logiciels MAME](naming-conventions-and-dats.md#listes-de-logiciels-mame), une liste ou un dossier
@@ -165,5 +208,5 @@ Logiqx XML.
 
 `romsieve-cli run` produit les mêmes exports avec `--report`, `--miss-list` et `--fixdat`, et
 `romsieve-cli dat --output <fichier>` le DAT filtré du catalogue (un dossier pour un lot ou des listes de logiciels
-MAME), ou la liste des noms de ses jeux avec un fichier `.txt` (`--names` pour un dossier) : voir
-[Ligne de commande](command-line.md).
+MAME), ou la liste des noms de ses jeux avec un fichier `.txt` (`--names` pour un dossier), et
+`romsieve-cli audit --output <fichier>` le rapport d'audit du catalogue : voir [Ligne de commande](command-line.md).

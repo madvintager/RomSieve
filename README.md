@@ -49,7 +49,9 @@ not want (or filter the table) to sort only a part of it, each game with all its
 XML and ClrMamePro DATs, including parent/clone relations, shows how complete the collection is, and exports a miss
 list or a fixdat. A whole No-Intro, Redump or TOSEC pack can be used at once: choose its folder of DATs, or the ZIP, 7z
 or RAR archive it was downloaded as, and each file is sorted with the DAT that knows it, each DAT with its own
-convention, filters, 1G1R and folder in the destination. Only the DATs the source needs are read in full.
+convention, filters, 1G1R and folder in the destination. Only the DATs the source needs are read in full. Without any
+ROM, RomSieve can audit a DAT or a whole pack, in a window or from the command line: what your settings keep of each
+game and why, and which games several DATs of the pack share.
 
 **Several sources in one sort.** A collection spread over several disks, a NAS and a folder of recent downloads is
 sorted in one pass: add each folder as a source, and 1G1R, multi-disk sets, MAME sets and the exports cover them all, as
@@ -92,6 +94,7 @@ romsieve-cli run --dat /dats/No-Intro --dat-recursive --execute
 romsieve-cli run --source /roms/incoming --source /mnt/nas/roms --execute
 romsieve-cli run --patches /roms/patches --patch-only --execute
 romsieve-cli patches --patches /roms/patches --link "Game (T-Fr).ips" --rom "Game (Japan).sfc" --yes
+romsieve-cli audit --dat /dats/TOSEC --dat-recursive --output audit.csv
 romsieve-cli undo --yes
 ```
 

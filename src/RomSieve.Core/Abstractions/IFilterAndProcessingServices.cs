@@ -170,6 +170,43 @@ public interface ISortProcessorService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Audits the catalog of <paramref name="config"/> without source nor destination: the games of every DAT, chosen as
+    /// the filtered DAT of the catalog chooses them, written to a JSON or CSV report (by the extension of
+    /// <paramref name="outputPath"/>, any other refused by an <see cref="ArgumentException"/>) with, for each game, its
+    /// status and why, its 1G1R winner and the criterion that decided, and, in a lot, the other DATs that know its ROMs and
+    /// the DAT a sort of a complete collection would write its files with. The 1G1R winners of each game are checked; an
+    /// anomaly is logged as a warning. The report is written as it goes; a report stopped or in error leaves no file.
+    /// </summary>
+    Task<CatalogAuditResult> AuditCatalogAsync(
+        SortConfig config,
+        string outputPath,
+        IProgress<SortProgress>? progress = null,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The same audit of the catalog, kept in memory for the interface (<see cref="CatalogAuditReport"/>): each game as a
+    /// light line, without the item the selection decided on. A lot reports each DAT to <paramref name="progress"/>
+    /// (<c>progress.auditing_dats</c>).
+    /// </summary>
+    Task<CatalogAuditReport> AuditCatalogAsync(
+        SortConfig config,
+        IProgress<SortProgress>? progress = null,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Writes an audit already made (<paramref name="report"/>) as <see cref="AuditCatalogAsync(SortConfig, string, IProgress{SortProgress}?, IProgress{LogMessage}?, CancellationToken)"/>
+    /// writes it: JSON or CSV by the extension (any other refused by an <see cref="ArgumentException"/>), no file left
+    /// when it fails or is stopped.
+    /// </summary>
+    Task ExportCatalogAuditAsync(
+        CatalogAuditReport report,
+        string outputPath,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Selects again the releases of one game (<paramref name="gameItems"/>), after a manual 1G1R choice.
     /// <paramref name="allItems"/>, every item of the run, lets the MAME sets the game needs (BIOS, devices) be kept.
     /// </summary>

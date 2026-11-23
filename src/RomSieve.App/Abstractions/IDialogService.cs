@@ -76,4 +76,10 @@ public interface IDialogService
     /// shown). The choices, and the simulations they call for, happen in the window.
     /// </summary>
     Task ShowPatchesAsync(PatchesViewModel patches);
+
+    /// <summary>
+    /// Shows the audit of the catalog, which starts once the window is open and stops when it is closed; returns once the
+    /// window is closed (at once for a window that could not be shown).
+    /// </summary>
+    Task ShowCatalogAuditAsync(CatalogAuditViewModel audit);
 }

@@ -1049,5 +1049,7 @@ public sealed class ExportViewModelTests : IDisposable
 
         public Task ShowPatchesAsync(PatchesViewModel patches) =>
             Task.CompletedTask;
+
+        public Task ShowCatalogAuditAsync(CatalogAuditViewModel audit) => Task.CompletedTask;
     }
 }

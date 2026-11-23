@@ -11,7 +11,8 @@ namespace RomSieve.Cli;
 
 /// <summary>
 /// Command line of RomSieve: <c>run</c> (simulation by default, real sort with <c>--execute</c>), <c>undo</c>
-/// (undo of the last real sort), <c>dat</c> (filtered DAT of the catalog alone, without source), <c>quarantine</c> (size of the quarantine of the purges of a destination, emptied
+/// (undo of the last real sort), <c>dat</c> (filtered DAT of the catalog alone, without source), <c>audit</c> (report of
+/// what the options keep of each game of the catalog alone, and of the ROMs several DATs share), <c>quarantine</c> (size of the quarantine of the purges of a destination, emptied
 /// with <c>--empty --yes</c>), <c>profiles</c> (list of the configuration profiles) and <c>patches</c> (the patches of a
 /// simulation, the choices of the user recorded with <c>--link --rom</c>, <c>--ignore</c> and <c>--auto</c> plus
 /// <c>--yes</c>, and the CRC32 of their readme written in the name of the IPS with <c>--name-from-notes --yes</c>). The
@@ -70,6 +71,7 @@ public sealed class CliApplication
     private readonly Option<bool> _emptyOption = new("--empty");
     private readonly Option<string> _outputOption = new("--output", "-o") { Required = true };
     private readonly Option<bool> _namesOption = new("--names");
+    private readonly Option<string> _auditOutputOption = new("--output", "-o") { Required = true };
 
     /// <param name="output">Messages and logs.</param>
     /// <param name="error">Errors that stop a command.</param>
@@ -206,6 +208,8 @@ public sealed class CliApplication
         _outputOption.Description = Tr("cli.option_output_dat");
         _outputOption.HelpName = Tr("cli.help_file");
         _namesOption.Description = Tr("cli.option_names");
+        _auditOutputOption.Description = Tr("cli.option_output_audit");
+        _auditOutputOption.HelpName = Tr("cli.help_file");
 
         var run = new Command("run", Tr("cli.command_run"))
         {
@@ -224,6 +228,12 @@ public sealed class CliApplication
             _profileOption, _datOption, _datRecursiveOption, _datOnlyOption, _categoriesOption, _ratingsOption, _outputOption, _namesOption
         };
         dat.SetAction((parseResult, cancellationToken) => ExportCatalogDatAsync(parseResult, cancellationToken));
+
+        var audit = new Command("audit", Tr("cli.command_audit"))
+        {
+            _profileOption, _datOption, _datRecursiveOption, _datOnlyOption, _categoriesOption, _ratingsOption, _auditOutputOption
+        };
+        audit.SetAction((parseResult, cancellationToken) => AuditCatalogAsync(parseResult, cancellationToken));
 
         var quarantine = new Command("quarantine", Tr("cli.command_quarantine"))
         {
@@ -244,7 +254,7 @@ public sealed class CliApplication
 
         var root = new RootCommand(Tr("cli.description"))
         {
-            _configOption, _langOption, _quietOption, run, undo, dat, quarantine, profiles, patches
+            _configOption, _langOption, _quietOption, run, undo, dat, audit, quarantine, profiles, patches
         };
 
         // System.CommandLine does not translate the description of its help option in every language
@@ -503,34 +513,16 @@ public sealed class CliApplication
         var outputPath = parseResult.GetValue(_outputOption)!;
         var names = parseResult.GetValue(_namesOption);
 
-        var configPath = GetConfigPath(parseResult);
-        var (settings, settingsError) = await LoadSettingsAsync(parseResult, configPath, quiet);
-        if (settings is null)
+        var (prepared, prepareError) = await PrepareCatalogAsync(parseResult, quiet);
+        if (prepared is null)
         {
-            return settingsError;
-        }
-
-        ApplyOverrides(parseResult, settings);
-        if (string.IsNullOrWhiteSpace(settings.DatFile))
-        {
-            return Fail(ExitCodes.InvalidConfiguration, Tr("log.catalog_requires_dat"));
-        }
-
-        var config = SortSettingsSerializer.ToSortConfig(settings);
-        if (!File.Exists(config.DatFile) && !Directory.Exists(config.DatFile))
-        {
-            return Fail(ExitCodes.InvalidConfiguration, Tr("log.dat_file_not_found", ("path", config.DatFile)));
+            return prepareError;
         }
 
         // The DATs of MAME software lists and of a lot are written into a folder, a DAT (or a list of names) per list or
         // per DAT at its root; any other into a file, whose extension gives the format
-        using var services = BuildServices(configPath);
-        if (ChooseLotDats(parseResult, settings, services.GetRequiredService<IDatService>(), out var lot) is { } lotError)
-        {
-            return lotError;
-        }
-
-        config = SortSettingsSerializer.ToSortConfig(settings);
+        using var services = prepared.Services;
+        var (config, lot) = (prepared.Config, prepared.Lot);
         var softwareLists = lot is null && IsSoftwareListDat(config, services.GetRequiredService<IDatService>());
         var inFolder = softwareLists || lot is not null;
         if (inFolder && (File.Exists(outputPath) || HasExtension(outputPath, ".xml", ".dat", ".txt")))
@@ -589,6 +581,140 @@ public sealed class CliApplication
         ReportUntouchedDats(outputPath, existingDats, lot is not null);
         WriteLine(Tr(names ? "cli.catalog_names_written" : "cli.catalog_dat_written", ("kept", result.KeptCount), ("total", result.CandidateCount), ("path", outputPath)));
         return ExitCodes.Success;
+    }
+
+    /// <summary>The catalog of a command that reads the DAT alone (<c>dat</c>, <c>audit</c>), and the DATs of its lot.</summary>
+    private sealed record PreparedCatalog(SortConfig Config, ServiceProvider Services, IReadOnlyList<DatFolderEntry>? Lot);
+
+    /// <summary>
+    /// Prepares a command that reads the DAT alone, neither the source nor the destination: the options of the
+    /// configuration (or of a profile) with those of the command line, a DAT that exists (code 3 otherwise), the DATs of a
+    /// lot chosen by <c>--dat-only</c> (<see cref="ChooseLotDats"/>). The caller disposes of the services.
+    /// </summary>
+    private async Task<(PreparedCatalog? Prepared, int ExitCode)> PrepareCatalogAsync(ParseResult parseResult, bool quiet)
+    {
+        var configPath = GetConfigPath(parseResult);
+        var (settings, settingsError) = await LoadSettingsAsync(parseResult, configPath, quiet);
+        if (settings is null)
+        {
+            return (null, settingsError);
+        }
+
+        ApplyOverrides(parseResult, settings);
+        if (string.IsNullOrWhiteSpace(settings.DatFile))
+        {
+            return (null, Fail(ExitCodes.InvalidConfiguration, Tr("log.catalog_requires_dat")));
+        }
+
+        var datFile = SortSettingsSerializer.ToSortConfig(settings).DatFile;
+        if (!File.Exists(datFile) && !Directory.Exists(datFile))
+        {
+            return (null, Fail(ExitCodes.InvalidConfiguration, Tr("log.dat_file_not_found", ("path", datFile))));
+        }
+
+        var services = BuildServices(configPath);
+        try
+        {
+            if (ChooseLotDats(parseResult, settings, services.GetRequiredService<IDatService>(), out var lot) is { } lotError)
+            {
+                services.Dispose();
+                return (null, lotError);
+            }
+
+            // The DATs chosen by --dat-only
+            return (new PreparedCatalog(SortSettingsSerializer.ToSortConfig(settings), services, lot), ExitCodes.Success);
+        }
+        catch
+        {
+            services.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Audits the catalog of the configuration (or of a profile, or <c>--dat</c>) into a JSON or CSV report: the games of
+    /// every DAT chosen as <c>dat</c> chooses them, why each is kept or left out, and, for a lot, the ROMs several DATs
+    /// share and the DAT a sort writes their files with. Neither the source nor the destination is read; the summary is
+    /// written even with <c>--quiet</c>.
+    /// </summary>
+    private async Task<int> AuditCatalogAsync(ParseResult parseResult, CancellationToken cancellationToken)
+    {
+        var quiet = parseResult.GetValue(_quietOption);
+        var outputPath = parseResult.GetValue(_auditOutputOption)!;
+        if (!HasExtension(outputPath, ".json", ".csv"))
+        {
+            return Fail(ExitCodes.InvalidArguments, Tr("export.audit_extension", ("path", outputPath)));
+        }
+
+        var (prepared, prepareError) = await PrepareCatalogAsync(parseResult, quiet);
+        if (prepared is null)
+        {
+            return prepareError;
+        }
+
+        using var services = prepared.Services;
+        var log = new SynchronousProgress<LogMessage>(message =>
+        {
+            if (!quiet || message.Level is LogLevel.Warn or LogLevel.Error)
+            {
+                WriteLine($"[{message.Level.ToTag()}] {_localization.Format(message.Message)}");
+            }
+        });
+
+        CatalogAuditResult result;
+        try
+        {
+            result = await services.GetRequiredService<ISortProcessorService>().AuditCatalogAsync(
+                prepared.Config, outputPath, logProgress: log, cancellationToken: cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return Fail(ExitCodes.CompletedWithErrors, Tr("cli.export_failed", ("path", outputPath), ("error", ex.Message)));
+        }
+        catch (InvalidOperationException ex)
+        {
+            // A DAT that cannot be read
+            return Fail(ExitCodes.InvalidConfiguration, ex.Message);
+        }
+
+        WriteAuditSummary(result, prepared.Config, isLot: prepared.Lot is not null, outputPath);
+        return ExitCodes.Success;
+    }
+
+    // Most frequent status reasons named in the summary of an audit
+    private const int AuditSummaryReasons = 5;
+
+    private void WriteAuditSummary(CatalogAuditResult result, SortConfig config, bool isLot, string outputPath)
+    {
+        WriteLine(Tr(
+            "cli.audit_summary",
+            ("dats", result.DatCount),
+            ("games", result.GameCount),
+            ("kept", result.KeptCount),
+            ("excluded", result.ExcludedCount),
+            ("duplicates", result.DuplicateCount)));
+        if (result.ReasonCounts.Count > 0)
+        {
+            WriteLine(Tr("cli.audit_summary_reasons"));
+            foreach (var (key, count) in result.ReasonCounts.Take(AuditSummaryReasons))
+            {
+                WriteLine(Tr("cli.audit_summary_reason_line", ("key", key), ("count", count)));
+            }
+        }
+
+        if (isLot)
+        {
+            WriteLine(Tr(
+                "cli.audit_summary_shared",
+                ("shared", result.SharedRomCount),
+                ("elsewhere", result.GamesSortedElsewhere),
+                ("split", result.GamesSplit)));
+        }
+
+        WriteLine(!ReleaseSelector.Is1G1RActive(config.Filters) ? Tr("cli.audit_summary_no_1g1r")
+            : result.AnomalyCount > 0 ? Tr("cli.audit_summary_anomalies", ("count", result.AnomalyCount))
+            : Tr("cli.audit_summary_no_anomaly"));
+        WriteLine(Tr("cli.audit_written", ("path", outputPath)));
     }
 
     private async Task<int> UndoLastSortAsync(ParseResult parseResult)
