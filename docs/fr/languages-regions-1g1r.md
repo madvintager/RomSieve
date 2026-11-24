@@ -42,8 +42,9 @@ Sous les puces de chaque cadre :
 
 Une collection contient souvent de nombreuses versions d'un même jeu : plusieurs régions, révisions, dumps
 alternatifs, versions crackées et propres... Avec **Une seule version par jeu (1G1R)**, la case du titre du cadre du bas, RomSieve regroupe les versions de
-chaque jeu et ne garde que la meilleure ; les autres sont **Exclues**, avec la raison (par exemple *1G1R : Jeu (Europe).zip
-retenu (langue FR préférée à EN)*).
+chaque jeu et ne garde que la meilleure ; les autres sont **Exclues**, avec la raison (par exemple *1G1R : Jeu (Europe).sfc
+retenu (langue FR préférée à EN)*). La version retenue y est nommée comme le tri l'écrit : par son nom dans le DAT,
+ou par son propre nom (celui du fichier dans une archive, jamais celui de l'archive).
 
 Les versions d'un jeu sont regroupées par leur titre (normalisé : articles, accents, chiffres romains...) et leur
 système, et avec un DAT par ses relations parent / clone. Activer le 1G1R active aussi le filtrage par langues, sur
@@ -125,7 +126,10 @@ La raison affichée pour une version exclue nomme le critère décisif (par exem
   *non pris en charge*), que seuls les fichiers hash de MAME donnent.
 * **Pays / région (rang de priorité)** : la version dont un pays figure le plus haut dans vos *Pays & Régions
   prioritaires* l'emporte. Les pays sont ceux du nom (`(France)`, `(Europe)`, `(USA, Europe)`, `(FR)`...) ; `UK` et
-  `GB` sont équivalents. Une version sans pays dans votre liste, ou sans pays du tout, passe après les autres.
+  `GB` sont équivalents. Une version sans pays dans votre liste, ou sans pays du tout, passe après les autres. *(TOSEC)*
+  Une version dont le nom ne donne ni pays ni langue, souvent l'originale d'un éditeur européen, compte comme **Monde**
+  (`WO`) quand votre liste le contient, à sa place : avec FR, EU, WO, US, elle passe après `(FR)` et `(EU)`, mais avant
+  `(US)` ; le tableau le dit (« version sans pays (comptée Monde, WO) préférée à US »).
 * **Standard vidéo préféré** : compare les versions au standard choisi sur la ligne du critère : **Indifférent**
   (sans effet), **PAL (50Hz / Europe)** ou **NTSC (60Hz / USA, Japon)**. Une version du standard choisi l'emporte sur
   une version inconnue, qui l'emporte sur une version de l'autre standard. Le standard vient du nom (`(PAL)`, `(NTSC)`)

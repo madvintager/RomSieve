@@ -378,6 +378,38 @@ public sealed partial class OneGameOneRomResolver
     }
 
     /// <summary>
+    /// Rank of the country of a release in the priority countries. A TOSEC release without a country nor a language,
+    /// most often the original release of a European publisher, ranks as World (<c>WO</c>) when the list holds it: it
+    /// had no rank, so that any listed country beat it, even the last one (the Archipelagos of Logotron lost to the
+    /// <c>(US)</c> one of Fanfare). Without <c>WO</c> in the list, it keeps no rank.
+    /// </summary>
+    private int? CountryRankOf(ParsedRomName sample)
+    {
+        var countries = _config.Filters.PriorityCountries;
+        if (countries.Count == 0)
+        {
+            return null;
+        }
+
+        if (_filterService.GetCountryPriorityRank(sample, countries) is { } rank)
+        {
+            return rank;
+        }
+
+        if (!CountsAsWorld(sample))
+        {
+            return null;
+        }
+
+        var world = countries.FindIndex(c => string.Equals(c?.Trim(), "WO", StringComparison.OrdinalIgnoreCase));
+        return world >= 0 ? world : null;
+    }
+
+    // A TOSEC release whose name gives neither a country nor a language
+    private static bool CountsAsWorld(ParsedRomName sample) =>
+        sample.Convention == NamingConvention.Tosec && sample.CountryCodes.Count == 0 && sample.LanguageCodes.Count == 0;
+
+    /// <summary>
     /// A release as the cascade compares it, from its files (sorted by <see cref="GetDiskSortKey"/>, the first one giving
     /// its tags). With <paramref name="setOf"/>, a single dump of one medium of that release, compared with the other
     /// dumps of the medium: the completeness and the parent / clone status, which belong to the set, are those of the
@@ -411,9 +443,7 @@ public sealed partial class OneGameOneRomResolver
         var r = _config.Filters.PriorityLanguages.Count > 0
             ? _filterService.GetLanguagePriorityRank(sampleParsed, _config.Filters.PriorityLanguages)
             : null;
-        var cRank = _config.Filters.PriorityCountries.Count > 0
-            ? _filterService.GetCountryPriorityRank(sampleParsed, _config.Filters.PriorityCountries)
-            : null;
+        var cRank = CountryRankOf(sampleParsed);
 
         var dumpRank = _filterService.GetDumpQualityRank(sampleParsed);
         var originalScore = _filterService.GetOriginalReleaseScore(sampleParsed);
@@ -789,18 +819,15 @@ public sealed partial class OneGameOneRomResolver
     }
 
     /// <summary>
-    /// The name the discarded releases give as the winner: the first name of the winning release when that file is
-    /// written, otherwise (another dump of its medium kept in its place) the first name of the files kept.
+    /// The name the discarded releases give as the winner, as the sort writes it (<see cref="ProcessItem.WrittenName"/>):
+    /// that of the file of the first name of the winning release when it is written, otherwise (another dump of its
+    /// medium kept in its place) the first of the files kept.
     /// </summary>
     private static string WinningNameOf(RankedRelease winningRelease, List<ProcessItem> keptItems)
     {
         var firstName = winningRelease.FirstName;
-        if (keptItems.Any(it => Path.GetFileName(it.SourcePath) == firstName || it.ArchiveMember == firstName))
-        {
-            return firstName;
-        }
-
-        return keptItems.Select(it => Path.GetFileName(it.SourcePath)).Order(StringComparer.Ordinal).First();
+        var first = keptItems.FirstOrDefault(it => Path.GetFileName(it.SourcePath) == firstName || it.ArchiveMember == firstName);
+        return first?.WrittenName ?? keptItems.Select(it => it.WrittenName).Order(StringComparer.Ordinal).First();
     }
 
     /// <summary>
@@ -841,10 +868,10 @@ public sealed partial class OneGameOneRomResolver
 
             it.Status = FileStatus.Duplicate;
             it.Is1G1RWinner = false;
-            it.WinnerReference = kept.Item.DisplayName;
+            it.WinnerReference = kept.Item.WrittenName;
             it.EliminationDetail = detail;
             it.EliminatedBy = decisive;
-            it.StatusReason = LocalizedMessage.Create("reason.duplicate_1g1r", ("winner", kept.Item.DisplayName), ("reason", detail));
+            it.StatusReason = LocalizedMessage.Create("reason.duplicate_1g1r", ("winner", kept.Item.WrittenName), ("reason", detail));
         }
 
         return kept.Item;
@@ -1040,6 +1067,23 @@ public sealed partial class OneGameOneRomResolver
 
     private LocalizedMessage FormatCountryTiebreak(RankedRelease winner, RankedRelease loser, FilterConfig config)
     {
+        // A release without a country ranks as World: said so, rather than a WO its name does not give
+        if (winner.CountryRank.HasValue && CountsAsWorld(winner.Sample))
+        {
+            // A loser outside the list may give no country at all (a language only, "(de-en)"): it is named as such,
+            // rather than by an empty country
+            var loserCountry = CountryOf(loser, config);
+            return string.IsNullOrEmpty(loserCountry)
+                ? LocalizedMessage.Create("reason.1g1r_reason_world_over_unranked")
+                : LocalizedMessage.Create("reason.1g1r_reason_world_over_country", ("l_country", loserCountry));
+        }
+
+        // The winner of this criterion always holds a rank, hence a priority country: w_country is never empty
+        if (loser.CountryRank.HasValue && CountsAsWorld(loser.Sample))
+        {
+            return LocalizedMessage.Create("reason.1g1r_reason_country_over_world", ("w_country", CountryOf(winner, config)));
+        }
+
         object wCountry = winner.CountryRank.HasValue && winner.CountryRank.Value >= 0 && winner.CountryRank.Value < config.PriorityCountries.Count
             ? config.PriorityCountries[winner.CountryRank.Value].ToUpperInvariant()
             : (!string.IsNullOrEmpty(winner.Sample.Country) ? winner.Sample.Country : LocalizedMessage.Create("desc.main_region"));
@@ -1051,6 +1095,12 @@ public sealed partial class OneGameOneRomResolver
             ? LocalizedMessage.Create("reason.1g1r_reason_country_priority", ("w_country", wCountry), ("l_country", lCountry))
             : LocalizedMessage.Create("reason.1g1r_reason_region", ("region", wCountry));
     }
+
+    // The priority country a release matched, otherwise its own
+    private static string CountryOf(RankedRelease release, FilterConfig config) =>
+        release.CountryRank is { } rank && rank >= 0 && rank < config.PriorityCountries.Count
+            ? config.PriorityCountries[rank].ToUpperInvariant()
+            : release.Sample.Country ?? string.Empty;
 
     private LocalizedMessage FormatLanguageTiebreak(RankedRelease winner, RankedRelease loser, FilterConfig config)
     {

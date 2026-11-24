@@ -305,5 +305,12 @@ public sealed class ProcessItem
         ? ArchiveMember
         : Path.GetFileName(SourcePath);
 
+    /// <summary>
+    /// Name the sort writes the file under, which names it as the winner of its game: its name in the DAT when it is
+    /// identified, otherwise its own (the member of an archive, never the archive). It was named by its source, so that
+    /// a member of <c>Game (Europe).zip</c> won as the archive, and a file the DAT names otherwise by its source name.
+    /// </summary>
+    public string WrittenName => !string.IsNullOrEmpty(TargetFilename) ? TargetFilename : Path.GetFileName(DisplayName);
+
     public bool IsMultiMedia => IsMultidisk ?? Parsed.IsMultiMedia;
 }

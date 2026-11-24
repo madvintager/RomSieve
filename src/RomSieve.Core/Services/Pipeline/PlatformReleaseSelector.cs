@@ -116,7 +116,7 @@ internal sealed class PlatformReleaseSelector
             var winnerName = kept
                 .OrderBy(it => MultiDiskEvaluator.ExtractDiskNumber(it.Parsed))
                 .ThenBy(it => MultiDiskEvaluator.ExtractSide(it.Parsed) ?? string.Empty, StringComparer.Ordinal)
-                .First().DisplayName;
+                .First().WrittenName;
             for (var index = 0; index < datGames.Count; index++)
             {
                 if (index == winner)

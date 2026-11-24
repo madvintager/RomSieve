@@ -147,6 +147,35 @@ public sealed class TiebreakExplanationTests : IDisposable
             ],
             f => f.PriorityLanguages = ["en"]
         ),
+        // A TOSEC release without a country ranks as World (WO) when the list holds it: any listed country beat it, even
+        // the US one of a list that puts WO before the US (Archipelagos of Logotron and of Fanfare)
+        ["world_over_country"] = (["Archipelagos (1989)(Logotron).st", "Archipelagos (1989)(Fanfare)(US).st"], f =>
+        {
+            f.PriorityLanguages = ["en"];
+            f.PriorityCountries = ["FR", "EU", "WO", "US", "GB"];
+        }
+        ),
+        ["country_over_world"] = (["Teenage Mutant Hero Turtles (1990)(Image Works)(EU).adf", "Teenage Mutant Hero Turtles (1990)(Image Works).adf"], f =>
+        {
+            f.PriorityLanguages = ["en"];
+            f.PriorityCountries = ["FR", "EU", "WO", "US", "GB"];
+        }
+        ),
+        // A loser that gives a language but no country neither counts as World nor holds a rank: it was said to be
+        // "preferred over )" (Pirates! Gold of MicroProse, without a country and in German and English)
+        ["world_over_unranked"] = (["Pirates! Gold (1993)(MicroProse).adf", "Pirates! Gold (1993)(MicroProse)(de-en).adf"], f =>
+        {
+            f.PriorityLanguages = ["en"];
+            f.PriorityCountries = ["FR", "EU", "WO", "US"];
+        }
+        ),
+        // Without WO in the list, a release without a country keeps no rank
+        ["country_over_none_without_world"] = (["Archipelagos (1989)(Fanfare)(US).st", "Archipelagos (1989)(Logotron).st"], f =>
+        {
+            f.PriorityLanguages = ["en"];
+            f.PriorityCountries = ["US", "GB"];
+        }
+        ),
         ["name"] = (["Game (1990)(Pub)(FR).adf", "Game (1990)(Publisher)(FR).adf"], f => f.PriorityLanguages = ["fr"]),
         ["name_order"] = (["Game (1990)(PubA)(FR).adf", "Game (1990)(PubB)(FR).adf"], f => f.PriorityLanguages = ["fr"]),
         // For an AGA Amiga, the AGA and OCS versions of a game are one game, and the AGA one wins
@@ -227,6 +256,12 @@ public sealed class TiebreakExplanationTests : IDisposable
         { "single_over_incomplete_set", "fr", "Sim City (1989)(Infogrames)(FR)(Disk 1 of 2).dsk", "Set multi-disquettes incomplet (1/2 disques trouvés)" },
         { "complete_and_cleaner_set", "fr", "Zak (1988)(Lucas)(FR)(Disk 1 of 2)[cr X].adf", "version originale vs modifiée" },
         { "more_disks", "fr", "Kristal, The (1990)(Addictive)(Disk 2 of 2)[2 Disks Version].st", "set complet de 4 disques préféré à un set complet de 2 disques" },
+        { "world_over_country", "fr", "Archipelagos (1989)(Fanfare)(US).st", "version sans pays (comptée Monde, WO) préférée à US" },
+        { "world_over_country", "en", "Archipelagos (1989)(Fanfare)(US).st", "release without a country (counted as World, WO) preferred over US" },
+        { "world_over_unranked", "fr", "Pirates! Gold (1993)(MicroProse)(de-en).adf", "version sans pays (comptée Monde, WO) préférée à une version hors de votre liste" },
+        { "world_over_unranked", "en", "Pirates! Gold (1993)(MicroProse)(de-en).adf", "release without a country (counted as World, WO) preferred over a release outside your list" },
+        { "country_over_world", "fr", "Teenage Mutant Hero Turtles (1990)(Image Works).adf", "pays/région EU préféré(e) à une version sans pays (comptée Monde, WO)" },
+        { "country_over_none_without_world", "fr", "Archipelagos (1989)(Logotron).st", "région US préférée" },
         { "more_disks", "en", "Kristal, The (1990)(Addictive)(Disk 1 of 2)[2 Disks Version].st", "complete set of 4 disks preferred to a complete set of 2 disks" },
         // The last tiebreak, on the name: it was said to be the "clean/official" release, which nothing had compared
         { "name", "fr", "Game (1990)(Publisher)(FR).adf", "nom de fichier le plus court" },

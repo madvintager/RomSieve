@@ -41,8 +41,9 @@ Under the chips of each frame:
 
 A collection often holds many releases of the same game: several regions, revisions, alternate dumps, cracked and
 clean versions... With **One version per game (1G1R)**, the box in the title of the bottom frame, RomSieve groups the releases of each game and keeps only the
-best one; the others are **Excluded**, with the reason (for instance *1G1R: Game (Europe).zip retained (FR preferred
-over EN)*).
+best one; the others are **Excluded**, with the reason (for instance *1G1R: Game (Europe).sfc retained (FR preferred
+over EN)*). The release retained is named there as the sort writes it: by its name in the DAT, or by its own name (that
+of the file in an archive, never that of the archive).
 
 The releases of a game are grouped by their title (normalized: articles, accents, roman numerals...) and their system,
 and with a DAT by its parent / clone relations. Enabling 1G1R also enables the language filter, on which it relies.
@@ -120,7 +121,10 @@ v1.0 > no version* against a name without a version number, which comes after al
   it is its support by MAME (*supported*, then *partially*, then *unsupported*), which only the hash files of MAME give.
 * **Country / region (priority rank)**: the release with a country ranked highest in your *Priority Countries &
   Regions* wins. The countries are those of the name (`(France)`, `(Europe)`, `(USA, Europe)`, `(FR)`...); `UK` and
-  `GB` are equivalent. A release with no country in your list, or no country at all, comes after the others.
+  `GB` are equivalent. A release with no country in your list, or no country at all, comes after the others. *(TOSEC)*
+  A release whose name gives neither a country nor a language, often the original release of a European publisher,
+  counts as **World** (`WO`) when your list holds it, at its place: with FR, EU, WO, US, it comes after `(FR)` and
+  `(EU)`, but before `(US)`; the table says so ("release without a country (counted as World, WO) preferred over US").
 * **Preferred video standard**: compares the releases to the standard chosen on the line of the criterion: **Any**
   (no effect), **PAL (50Hz / Europe)** or **NTSC (60Hz / USA, Japan)**. A release of the chosen standard wins over an
   unknown one, which wins over one of the other standard. The standard comes from the name (`(PAL)`, `(NTSC)`) or,

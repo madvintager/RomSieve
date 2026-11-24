@@ -113,10 +113,10 @@ public sealed class PlatformReleaseSelectionTests : IDisposable
             item.Status.Should().Be(FileStatus.Excluded, loser);
             item.StatusReason!.Key.Should().Be("reason.1g1r_other_dat");
             item.StatusReason.Args["dat"].Should().Be(Rom);
-            item.WinnerReference.Should().Be("tetris.rom");
+            item.WinnerReference.Should().Be("Tetris (1987)(Mirrorsoft)(GB).rom");
             item.EliminatedBy.Should().Be(TiebreakCriterion.PreferredMediaType);
             _services.I18n.Format(item.StatusReason).Should().Be(
-                $"1G1R : tetris.rom retenu avec le DAT {Rom} (format Cartouches préféré)");
+                $"1G1R : Tetris (1987)(Mirrorsoft)(GB).rom retenu avec le DAT {Rom} (format Cartouches préféré)");
         }
 
         ItemOf(result, "tetris.rom").Is1G1RWinner.Should().BeTrue();

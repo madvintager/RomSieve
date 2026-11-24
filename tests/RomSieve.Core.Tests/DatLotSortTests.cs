@@ -170,8 +170,9 @@ public sealed class DatLotSortTests : IDisposable
             .Should().BeEquivalentTo("tetris_gb_world.gb", "tetris_gbc_world.gbc");
         ItemOf(result, "tetris_gb_japan.gb").DatName.Should().Be(GameBoy);
         ItemOf(result, "tetris_gbc_japan.gbc").DatName.Should().Be(GameBoyColor);
-        ItemOf(result, "tetris_gb_world.gb").WinnerReference.Should().Be("tetris_gb_japan.gb");
-        ItemOf(result, "tetris_gbc_world.gbc").WinnerReference.Should().Be("tetris_gbc_japan.gbc");
+        // The winner is named as the sort writes it, by its DAT name
+        ItemOf(result, "tetris_gb_world.gb").WinnerReference.Should().Be("Tetris (Japan).gb");
+        ItemOf(result, "tetris_gbc_world.gbc").WinnerReference.Should().Be("Tetris (Japan).gbc");
 
         // Each item says its DAT in its game key
         _services.FilterService.SerializeCanonicalGameKey(ItemOf(result, "tetris_gb_japan.gb").Parsed)
@@ -257,6 +258,36 @@ public sealed class DatLotSortTests : IDisposable
 
         ItemOf(result, "same_size.bin").Crc32.Should().NotBeEmpty();
         ItemOf(result, "other_size.bin").Crc32.Should().BeEmpty("no DAT of the lot has a ROM of this size");
+    }
+
+    [Fact]
+    public async Task Winner_ShouldBeNamedAsTheSortWritesIt_NeverByItsArchiveNorItsSourceName()
+    {
+        // A member of an archive won as the archive ("007 - The World Is Not Enough (Europe) (En,Fr,De).zip retenu"), and
+        // a file the DAT names otherwise as its source ("Tric Trac (1995)(Nemesis Productions)[a2].d64 retenu", written
+        // as "Card Land (1995)(Nemesis Productions).d64")
+        WriteGameBoy();
+        using (var zip = System.IO.Compression.ZipFile.Open(_tmp.GetFilePath(Path.Combine("src", "Tetris (Japan).zip")), System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using var stream = zip.CreateEntry("Tetris (Japan).gb").Open();
+            stream.Write(TetrisGbJapan);
+        }
+
+        WriteSource("renamed_world.gb", TetrisGbWorld);
+        var config = Config(c =>
+        {
+            c.Filters.OneGameOneRom = true;
+            c.Filters.PriorityLanguages = ["ja"];
+        });
+
+        var japan = await SimulateAsync(config);
+        ItemOf(japan, "renamed_world.gb").WinnerReference.Should().Be("Tetris (Japan).gb", "the member, not its archive");
+        _services.I18n.Format(ItemOf(japan, "renamed_world.gb").StatusReason!).Should().StartWith("1G1R : Tetris (Japan).gb retenu");
+
+        config.Filters.PriorityLanguages = ["en"];
+        var world = await SimulateAsync(config);
+        world.Items.Single(it => it.ArchiveMember == "Tetris (Japan).gb").WinnerReference
+            .Should().Be("Tetris (World) (Rev 1).gb", "the DAT name of renamed_world.gb, which the sort writes");
     }
 
     [Theory]
