@@ -102,6 +102,7 @@ public sealed partial class OneGameOneRomResolver
 
             return release;
         }).ToList();
+        MarkLaterLabelRereleases(releases);
 
         var winner = forced ?? 0;
         if (forced is null)
@@ -176,7 +177,10 @@ public sealed partial class OneGameOneRomResolver
             [TiebreakCriterion.AmigaChipset] = (a, b) => isAgaTarget ? a.AmigaRank.CompareTo(b.AmigaRank) : 0,
             [TiebreakCriterion.SpectrumMachine] = (a, b) => a.SpectrumRank.CompareTo(b.SpectrumRank),
             [TiebreakCriterion.GoodDump] = (a, b) => b.DumpRank.CompareTo(a.DumpRank),
-            [TiebreakCriterion.OriginalRelease] = (a, b) => b.OriginalScore.CompareTo(a.OriginalScore),
+            [TiebreakCriterion.OriginalRelease] = (a, b) =>
+                b.OriginalScore.CompareTo(a.OriginalScore) is var byScore and not 0
+                    ? byScore
+                    : a.IsLaterLabelRerelease.CompareTo(b.IsLaterLabelRerelease),
             [TiebreakCriterion.DriverStatus] = (a, b) => a.DriverRank.CompareTo(b.DriverRank),
             [TiebreakCriterion.CountryRank] = (a, b) => (a.CountryRank ?? UnrankedValue).CompareTo(b.CountryRank ?? UnrankedValue),
             [TiebreakCriterion.VideoStandard] = (a, b) => GetVideoMatchScore(b.VideoStd, prefVideo).CompareTo(GetVideoMatchScore(a.VideoStd, prefVideo)),
@@ -544,6 +548,8 @@ public sealed partial class OneGameOneRomResolver
         MultiDiskEvaluationResult multiDiskResult,
         bool isNoIntroGame)
     {
+        MarkLaterLabelRereleases(rankedReleases);
+
         // Only floppies: a tape image holds the whole tape, whose sides are another way of dumping it (TOSEC ZX Spectrum:
         // the rule kept the sides of a re-release or of a Timex version in place of 480 original tapes)
         var multidiskMediaCats = rankedReleases
@@ -1052,8 +1058,42 @@ public sealed partial class OneGameOneRomResolver
             ? LocalizedMessage.Create("reason.1g1r_reason_good_dump")
             : LocalizedMessage.Create("reason.1g1r_reason_verified_dump");
 
+    /// <summary>
+    /// Marks the TOSEC releases of a label that only re-released the games of others
+    /// (<see cref="TosecWorkSplitter.ReissueOnlyLabels"/>) later than the first dated release of another known publisher
+    /// (<see cref="RankedRelease.IsLaterLabelRerelease"/>), among the releases ranked together: a value of each release,
+    /// so that the cascade compares the same way whatever the order of the releases. A release of the same year as the
+    /// original keeps its rank, as every release of the labels that also published games of their own.
+    /// </summary>
+    private static void MarkLaterLabelRereleases(IReadOnlyList<RankedRelease> releases)
+    {
+        static bool IsTosec(RankedRelease release) => release.Sample.Convention == NamingConvention.Tosec;
+        static bool IsKnown(RankedRelease release) => release.Sample.Publisher.Trim() is { Length: > 0 } publisher && publisher != "-";
+
+        var originalYears = releases
+            .Where(release => IsTosec(release) && IsKnown(release) && release.DateTuple.Year > 0
+                              && !TosecWorkSplitter.IsReissueOnlyLabel(release.Sample.Publisher))
+            .Select(release => release.DateTuple.Year)
+            .ToList();
+        var firstOriginal = originalYears.Count > 0 ? originalYears.Min() : (int?)null;
+
+        foreach (var release in releases)
+        {
+            release.IsLaterLabelRerelease = firstOriginal is { } year
+                && IsTosec(release)
+                && release.DateTuple.Year > year
+                && TosecWorkSplitter.IsReissueOnlyLabel(release.Sample.Publisher);
+        }
+    }
+
     private LocalizedMessage FormatOriginalReleaseTiebreak(RankedRelease winner, RankedRelease loser)
     {
+        // The original of a game over a label's later re-release: the label is named
+        if (winner.OriginalScore == loser.OriginalScore && loser.IsLaterLabelRerelease && !winner.IsLaterLabelRerelease)
+        {
+            return LocalizedMessage.Create("reason.1g1r_reason_original_over_rerelease", ("tag", loser.Sample.Publisher.Trim()));
+        }
+
         var isOriginal = _filterService.IsUnmodifiedRelease(winner.Sample);
         if (!winner.Sample.IsRerelease && loser.Sample.IsRerelease && isOriginal)
         {

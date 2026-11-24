@@ -169,6 +169,12 @@ public sealed partial class GameKeyService(IReleaseScoringService scoring) : IGa
             systemNorm = $"{systemNorm}{DatKeySeparator}{parsed.DatKey.Trim().ToLowerInvariant()}";
         }
 
+        // Another game of the same title in its DAT (TosecWorkSplitter); without it, the key stays what it was
+        if (!string.IsNullOrEmpty(parsed.WorkKey))
+        {
+            systemNorm = $"{systemNorm}{WorkKeySeparator}{parsed.WorkKey}";
+        }
+
         return (titleNorm, systemNorm);
     }
 
@@ -177,6 +183,9 @@ public sealed partial class GameKeyService(IReleaseScoringService scoring) : IGa
     /// file names and DAT names, and already the separator of the edition and release keys.
     /// </summary>
     private const char DatKeySeparator = '\u001F';
+
+    /// <summary>Separator of the work segment of the canonical key (<see cref="ParsedRomName.WorkKey"/>).</summary>
+    private const char WorkKeySeparator = '\u001D';
 
     public string SerializeCanonicalGameKey(ParsedRomName parsed)
     {

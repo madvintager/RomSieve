@@ -622,6 +622,10 @@ public sealed class SortProcessorService : ISortProcessorService
         Func<string, IReadOnlyDictionary<string, HashSet<string>>?>? gameMatchedRomsOfDat = null)
     {
         ReportStep(progress, LocalizedMessage.Create("progress.selecting_releases"));
+
+        // The different TOSEC games that share a title in a DAT become games of their own before anything compares them
+        new TosecWorkSplitter(_filterService).Apply(items);
+
         var releaseSelector = new ReleaseSelector(config, _filterService, _i18n);
         if (datCatalog?.Dats is not null)
         {

@@ -43,6 +43,15 @@ public sealed class RankedRelease
     public int Completeness { get; set; }
 
     /// <summary>
+    /// Whether the release is a TOSEC release of a label that only re-released the games of others
+    /// (<see cref="TosecWorkSplitter.ReissueOnlyLabels"/>) later than the release of another known publisher among the
+    /// releases it is ranked with: the original
+    /// wins over it at the original release criterion, before the date (the Encore Dragon's Lair of 1990 won over the
+    /// Software Projects one of 1986 as the most recent).
+    /// </summary>
+    public bool IsLaterLabelRerelease { get; set; }
+
+    /// <summary>
     /// What a set holds of the sides its edition names (<see cref="EditionSides.Count"/>); <c>null</c> for any other
     /// release, or one of a dump of one medium.
     /// </summary>

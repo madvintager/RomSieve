@@ -141,6 +141,15 @@ public sealed partial record ParsedRomName
     public string? DatKey { get; init; }
 
     /// <summary>
+    /// Work of a TOSEC release among the different games that share its title in its DAT, set by the pipeline
+    /// (<see cref="Services.TosecWorkSplitter"/>) only for the games it tells apart from the main one (another publisher,
+    /// years apart, no mark of a re-release: the <c>Kalah</c> of Cursor Magazine in 1980 and that of RUN in 1989). It
+    /// takes part in the canonical game key, so that the 1G1R never compares two of these games. Null otherwise: the keys
+    /// stay what they were.
+    /// </summary>
+    public string? WorkKey { get; init; }
+
+    /// <summary>
     /// Set by the pipeline for a collection sorted for the AGA Amigas (<see cref="FilterConfig.AmigaTarget"/>): the
     /// chipset mark of the system field (<c>(AGA)</c>, <c>(OCS-AGA)</c>...) leaves the canonical game key, so that the AGA
     /// and OCS versions of a game are one game for the 1G1R, which prefers the AGA one.

@@ -48,6 +48,18 @@ of the file in an archive, never that of the archive).
 The releases of a game are grouped by their title (normalized: articles, accents, roman numerals...) and their system,
 and with a DAT by its parent / clone relations. Enabling 1G1R also enables the language filter, on which it relies.
 
+*(TOSEC)* One title may name different games (Atari's `Defender` and that of a 1994 magazine). Two publishers whose
+names share no word are two games when three years or more separate their releases, or when the year of one of them is
+unknown (`19xx`): `Kalah (1980)(Cursor Magazine)` and `Kalah (1989)(RUN-IDG Communications)` are both kept. A re-release
+(`[re-release]`), a re-release label (Kixx, Erbe, Hit Squad...), a localized edition (in another language than English:
+`(de)`, `(ES)` without a language...) or an unknown publisher (`-`) stay releases of the nearest game; `Moon Patrol
+(1983)(Atari)` and `Moon Patrol (1984)(Atarisoft)`, one year apart, stay one game. A re-release that nothing marks,
+years later, is therefore kept apart. A game in English from a non-English-speaking country is not a localized edition:
+`Keycode (1993)(LeCount, Darryl)(DE)(en)`, the game of a German author, and `Keycode (1983)(CCS)` are both kept. As a
+translation never comes before its original, a localized edition three years older or more than every game of its title
+is a game of its own: `Tank (1984)(Hebdogiciel)(fr)`, the listing of a French magazine, and `Tank (1987)(Ocean)` are
+both kept.
+
 ### Quick presets
 
 | Preset | Languages | Countries | Video |
@@ -109,7 +121,7 @@ v1.0 > no version* against a name without a version number, which comes after al
   `[T-En]`), alternate dumps (`[a]`), cracks (`[cr]`), trainers (`[t]`, `[t +2]`), modified releases (`[m]`), hacks
   (`[h]`, `(Hack)`), pirate releases (`[p]`, `(Pirate)`), development versions (`(alpha)`, `(beta)`, `(proto)`,
   `(preview)`...), demos (`(demo)`, `(demo-playable)`, `(Demo)`, `(Kiosk)`...) and extended ADFs; each additional flag
-  costs more, and `[a2]`, `[cr3]`... come after `[a]`, `[cr]`. For MAME, a bootleg or a
+  costs more, and `[a2]`, `[cr3]`... come after `[a]`, `[cr]`. In TOSEC, with the same flags, the original edition of a game also comes before its later re-release by a label that only re-released (Kixx, Encore, Hit Squad, 2.99 Classics, G.I. Games, Blue Ribbon...): `Dragon's Lair (1986)(Software Projects)` rather than `(1990)(Encore)`. For MAME, a bootleg or a
   hack loses to the original set; for a software of a MAME list, a pirate release, a hack, a crack, a trained release
   or a prototype loses to the retail release.
 * **ZX Spectrum machine**: no effect while the *ZX Spectrum machine* option of the Filters page is set to **Every

@@ -50,6 +50,18 @@ Les versions d'un jeu sont regroupées par leur titre (normalisé : articles, ac
 système, et avec un DAT par ses relations parent / clone. Activer le 1G1R active aussi le filtrage par langues, sur
 lequel il s'appuie.
 
+*(TOSEC)* Un même titre peut désigner des jeux différents (le `Defender` d'Atari et celui d'un magazine de 1994). Deux
+éditeurs dont les noms n'ont aucun mot commun sont deux jeux quand leurs versions sont séparées par trois ans ou plus,
+ou que l'année de l'un est inconnue (`19xx`) : `Kalah (1980)(Cursor Magazine)` et `Kalah (1989)(RUN-IDG Communications)`
+sont gardés tous les deux. Une réédition (`[re-release]`), un label de réédition (Kixx, Erbe, Hit Squad...), une édition
+localisée (dans une autre langue que l'anglais : `(de)`, `(ES)` sans langue...) ou un éditeur inconnu (`-`) restent des
+versions du jeu le plus proche ; `Moon Patrol (1983)(Atari)` et `Moon Patrol (1984)(Atarisoft)`, à un an d'écart,
+restent un seul jeu. Une réédition qu'aucune marque ne signale, des années plus tard, est donc gardée à part. Un jeu en
+anglais d'un pays non anglophone n'est pas une édition localisée : `Keycode (1993)(LeCount, Darryl)(DE)(en)`, jeu d'un
+auteur allemand, et `Keycode (1983)(CCS)` sont gardés tous les deux. Une traduction ne précédant jamais son original,
+une édition localisée plus ancienne de trois ans ou plus que tous les jeux de son titre est un jeu à part : `Tank
+(1984)(Hebdogiciel)(fr)`, listing d'un magazine français, et `Tank (1987)(Ocean)` sont gardés tous les deux.
+
 ### Profils rapides
 
 | Profil | Langues | Pays | Vidéo |
@@ -112,7 +124,7 @@ La raison affichée pour une version exclue nomme le critère décisif (par exem
   les traductions (`[tr]`, `[T-Fr]`), les dumps alternatifs (`[a]`), les cracks (`[cr]`), les trainers (`[t]`,
   `[t +2]`), les versions modifiées (`[m]`), les hacks (`[h]`, `(Hack)`), les versions pirates (`[p]`, `(Pirate)`), les
   versions de développement (`(alpha)`, `(beta)`, `(proto)`, `(preview)`...), les démos (`(demo)`, `(demo-playable)`,
-  `(Demo)`, `(Kiosk)`...) et les ADF étendus ; chaque marqueur supplémentaire pénalise encore, et `[a2]`, `[cr3]`... passent après `[a]`, `[cr]`. Pour MAME, un bootleg ou un hack perd face au
+  `(Demo)`, `(Kiosk)`...) et les ADF étendus ; chaque marqueur supplémentaire pénalise encore, et `[a2]`, `[cr3]`... passent après `[a]`, `[cr]`. En TOSEC, à marqueurs égaux, l'édition originale d'un jeu passe aussi devant sa réédition plus tardive par un label qui ne faisait que rééditer (Kixx, Encore, Hit Squad, 2.99 Classics, G.I. Games, Blue Ribbon...) : `Dragon's Lair (1986)(Software Projects)` plutôt que `(1990)(Encore)`. Pour MAME, un bootleg ou un hack perd face au
   set original ; pour un logiciel d'une liste MAME, une version pirate, un hack, un crack, une version avec trainer ou
   un prototype perd face à la version commerciale.
 * **Machine ZX Spectrum** : sans effet tant que l'option *Machine ZX Spectrum* de la page Filtres vaut **Toutes les
