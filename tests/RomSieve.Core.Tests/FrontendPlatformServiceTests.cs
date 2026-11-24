@@ -74,6 +74,39 @@ public sealed class FrontendPlatformServiceTests
     }
 
     [Fact]
+    public void Formats_ShouldBeLowerCaseExtensions_OfAFrontendThatHasAFolder()
+    {
+        Service.Platforms.Should().Contain(p => p.Formats.Count > 0);
+        foreach (var platform in Service.Platforms)
+        {
+            foreach (var (frontend, formats) in platform.Formats)
+            {
+                platform.Folders.Should().ContainKey(frontend, $"{platform.Id} has formats for {frontend}");
+                formats.Should().NotBeEmpty(platform.Id).And.OnlyHaveUniqueItems(platform.Id);
+                formats.Should().OnlyContain(f => f.Length > 0 && f.All(c => char.IsAsciiDigit(c) || char.IsAsciiLetterLower(c)),
+                    $"formats of {platform.Id} for {frontend} are extensions without the dot, in lower case");
+            }
+        }
+    }
+
+    // The file entries of the MiSTer cores: a format the core loads, one it does not, and one the table does not know
+    [Theory]
+    [InlineData("Commodore C64 - Games - [D64]", FrontendTarget.MiSTer, ".d64", true)]
+    [InlineData("Commodore C64 - Games - [P00]", FrontendTarget.MiSTer, ".p00", false)]
+    [InlineData("Commodore C64 - Games - [Z64]", FrontendTarget.MiSTer, "Z64", false)]
+    [InlineData("Sinclair ZX Spectrum - Games - [SCL]", FrontendTarget.MiSTer, ".scl", true)]
+    [InlineData("Sinclair ZX Spectrum - Games - [SP]", FrontendTarget.MiSTer, ".sp", false)]
+    [InlineData("Apple II - Games - [A2R]", FrontendTarget.MiSTer, ".a2r", false)]
+    [InlineData("Nintendo Famicom Disk System - Games - [FDS]", FrontendTarget.MiSTer, ".fds", true)]
+    [InlineData("Atari ST - Games - [STX]", FrontendTarget.MiSTer, ".stx", null)]
+    [InlineData("Commodore C64 - Games - [P00]", FrontendTarget.Batocera, ".p00", null)]
+    [InlineData("Tandy Radio Shack TRS-80 Model I - Various", FrontendTarget.MiSTer, "", null)]
+    public void Formats_ShouldSayWhatTheFrontendLoads(string datName, FrontendTarget frontend, string extension, bool? loads)
+    {
+        Service.FindFolder(datName, NamingConvention.Tosec, frontend)!.AcceptsFormat(extension).Should().Be(loads);
+    }
+
+    [Fact]
     public void MiSTer_ShouldNeverTakeAnArchiveOfACdPlatform_NorA7z()
     {
         foreach (var id in new[] { "psx", "saturn", "megacd", "pcenginecd", "neogeocd", "3do", "cdi", "amigacd32" })
@@ -140,6 +173,15 @@ public sealed class FrontendPlatformServiceTests
     [InlineData("Bandai - WonderSwan Color", "wonderswancolor")]
     [InlineData("Sony - PlayStation Portable (Decrypted)", "psp")]
     [InlineData("FinalBurn Neo - Arcade Games", "fbneo")]
+    [InlineData("Apple II - Games - [WOZ]", "apple2")]
+    [InlineData("Dragon Data Dragon - Games - [CAS] (TOSEC-v2024-06-21_CM)", "dragon")]
+    [InlineData("Nintendo Famicom Disk System - Games - [FDS]", "fds")]
+    [InlineData("Acorn - Archimedes (20231029-220453)", "archimedes")]
+    [InlineData("Acorn Archimedes - Games - [ADF]", "archimedes")]
+    [InlineData("MSX MSX2+ - Games", "msx2plus")]
+    [InlineData("Sharp MZ-800 & MZ-1500 - Games - [MZF]", "sharpmz")]
+    [InlineData("Creatronic Mega Duck & Cougar Boy - Homebrew - Games", "megaduck")]
+    [InlineData("TimeTop GameKing - Games", "gameking")]
     public void RealDatNames_ShouldFindTheirPlatform(string datName, string platform)
     {
         Service.FindPlatform(datName)!.Id.Should().Be(platform);
@@ -202,6 +244,49 @@ public sealed class FrontendPlatformServiceTests
         Folder("Bandai - WonderSwan", FrontendTarget.RetroPie).Should().Be("wonderswan");
         Folder("Commodore - Amiga CD32", FrontendTarget.RetroPie).Should().Be("amiga");
         Folder("Nintendo - GameCube", FrontendTarget.RetroPie).Should().Be("gc");
+    }
+
+    // Folders of the games/ of a MiSTer card, read with the docs/ of its cores: one core runs several systems (the
+    // CoCo2 core the Dragon, the NES core the Famicom Disk System, the MSX core every MSX), and the formats of a system
+    // (Apple II DSK and WOZ) share its folder, where the 1G1R across the DATs of a platform keeps one of them
+    [Theory]
+    [InlineData("Apple II - Games - [DSK]", "Apple-II")]
+    [InlineData("Apple II - Games - [WOZ]", "Apple-II")]
+    [InlineData("Acorn BBC - Games - [SSD]", "BBCMicro")]
+    [InlineData("Acorn Archimedes - Games - [ADF]", "ARCHIE")]
+    [InlineData("NEC PC-8801 - Games - [D88]", "PC8801")]
+    [InlineData("Commodore C16, C116 & Plus-4 - Games - [PRG]", "C16")]
+    [InlineData("Tandy Radio Shack TRS-80 Color Computer - Games - [DSK]", "CoCo2")]
+    [InlineData("Dragon Data Dragon - Games - [CAS]", "CoCo2")]
+    [InlineData("IBM PC Compatibles - Games - [IMG]", "AO486")]
+    [InlineData("Fujitsu FM77-AV - Games - [D77]", "FM-7")]
+    [InlineData("Sord M5 - Games - [CAS]", "Sord M5")]
+    [InlineData("Amstrad PCW - Games", "Amstrad PCW")]
+    [InlineData("Nintendo - Family Computer Disk System", "NES")]
+    [InlineData("Nintendo Famicom Disk System - Games - [FDS]", "NES")]
+    [InlineData("SNK - NeoGeo Pocket", "NGPC")]
+    [InlineData("MSX MSX - Games - [ROM]", "MSX")]
+    [InlineData("MSX MSX2 - Games - [DSK]", "MSX")]
+    [InlineData("MSX TurboR - Games", "MSX")]
+    [InlineData("Microsoft - MSX", "MSX")]
+    [InlineData("Fairchild VES & Channel F - Games", "ChannelF")]
+    public void MiSTer_ShouldHaveTheFolderOfTheCoreOfEachComputer_AndOfTheSmallConsoles(string datName, string folder)
+    {
+        var found = Service.FindFolder(datName, NamingConvention.Auto, FrontendTarget.MiSTer)!;
+
+        found.Name.Should().Be(folder);
+        found.AcceptsArchive(".zip").Should().BeTrue();
+        found.AcceptsArchive(".7z").Should().BeFalse();
+    }
+
+    [Fact]
+    public void PlatformsKnownToMiSTerAlone_ShouldStillFallBackOnTheNameOfTheDat_ForTheOtherFrontends()
+    {
+        Folder("Apple II - Games - [DSK]", FrontendTarget.MiSTer).Should().Be("Apple-II");
+        Folder("Apple II - Games - [DSK]", FrontendTarget.Batocera).Should().BeNull();
+        Service.Destination("Apple II - Games - [DSK]", NamingConvention.Tosec, FrontendTarget.RetroPie)
+            .Should().Be(new FrontendDestination("Apple II - Games - [DSK]", null, FrontendFallback.NoFolderForPlatform));
+        Folder("Nintendo - Family Computer Disk System", FrontendTarget.Batocera).Should().Be("fds");
     }
 
     [Fact]

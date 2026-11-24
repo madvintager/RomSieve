@@ -38,6 +38,15 @@ public sealed class SortConfig
     /// </summary>
     public FrontendTarget Frontend { get; set; }
 
+    /// <summary>
+    /// With a frontend and a lot of DATs, whether the 1G1R also decides between the DATs of one convention that the
+    /// frontend gathers in the folder of a platform (the CAS, DSK and ROM DATs of the MSX, the genre DATs of the C64):
+    /// each DAT keeps its own 1G1R, then a game several of them kept is only written with the best of them, by the
+    /// cascade of the convention (<see cref="FilterConfig.PreferredMediaType"/> choosing a format). Off by default: each
+    /// DAT keeps its games (<see cref="PlatformReleaseSelector"/>).
+    /// </summary>
+    public bool OneGameOneRomPerPlatform { get; set; }
+
     public FilterConfig Filters { get; set; } = new();
     public bool PurgeDestination { get; set; } = false;
     public bool AppendToDestination { get; set; } = false;

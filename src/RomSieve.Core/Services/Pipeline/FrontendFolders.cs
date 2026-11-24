@@ -12,8 +12,9 @@ namespace RomSieve.Core.Services;
 /// with a warning once per DAT. A MAME software list gets no folder: its software already goes in the folder of its list.</item>
 /// <item>A folder of the destination root whose name only differs by case is taken as it is (<c>GAMEBOY</c> for
 /// <c>Gameboy</c>): the root is listed once per run, at the first file.</item>
-/// <item>An archive the frontend does not read in the folder of its platform gets a warning once per DAT and extension
-/// (<see cref="NoteWritten"/>); nothing is refused, the emulator may be set up otherwise.</item>
+/// <item>An archive the frontend does not read in the folder of its platform, or a file of a format its core does not
+/// load, gets a warning once per DAT and extension (<see cref="NoteWritten"/>); nothing is refused, the emulator may be
+/// set up otherwise.</item>
 /// <item>A folder that receives the files of several DATs (<c>Nintendo - Game Boy</c> and its <c>(Private)</c> DAT, a
 /// No-Intro and a TOSEC DAT of a system) is reported once at the end (<see cref="ReportSharedFolders"/>): the 1G1R being
 /// computed DAT by DAT, a game of two of them may be written twice there.</item>
@@ -84,7 +85,9 @@ internal sealed class FrontendFolders
     /// Notes a kept file of <paramref name="dat"/> written to <paramref name="target"/> (or that would be, in a
     /// simulation): its DAT for the folder of its platform (<see cref="ReportSharedFolders"/>), and a warning, once per
     /// DAT and extension, when the target is an archive (<c>.zip</c>, <c>.7z</c>, <c>.rar</c>) the frontend does not
-    /// read in that folder. An archive the table does not know about, or a DAT without a known platform, gives no warning.
+    /// read in that folder, or when its format (the extension of the file, or of its first file inside an archive) is not
+    /// one the frontend loads there (a <c>.p00</c> or <c>.z64</c> in the <c>C64</c> folder of MiSTer). An archive or a
+    /// format the table does not know about, or a DAT without a known platform, gives no warning.
     /// </summary>
     public void NoteWritten(DatPlacement dat, ParsedRomName parsed, string target)
     {
@@ -104,20 +107,34 @@ internal sealed class FrontendFolders
             }
         }
 
-        var extension = Path.GetExtension(target);
-        if (!ArchiveExtensions.Contains(extension)
-            || _platforms.FindFolder(dat.Name, parsed.Convention, _frontend, parsed) is not { } known
-            || known.AcceptsArchive(extension) != false)
+        if (_platforms.FindFolder(dat.Name, parsed.Convention, _frontend, parsed) is not { } known)
         {
             return;
         }
 
-        ReportOnce($"archive|{dat.Name}|{known.Name}|{extension}", () => LocalizedMessage.Create(
-            "log.frontend_archive_unsupported",
-            ("frontend", _frontend.DisplayName()),
-            ("extension", extension.ToLowerInvariant()),
-            ("folder", known.Name),
-            ("dat", dat.Name)));
+        var extension = Path.GetExtension(target);
+        var isArchive = ArchiveExtensions.Contains(extension);
+        if (isArchive && known.AcceptsArchive(extension) == false)
+        {
+            ReportOnce($"archive|{dat.Name}|{known.Name}|{extension}", () => LocalizedMessage.Create(
+                "log.frontend_archive_unsupported",
+                ("frontend", _frontend.DisplayName()),
+                ("extension", extension.ToLowerInvariant()),
+                ("folder", known.Name),
+                ("dat", dat.Name)));
+        }
+
+        // The format of the file, inside its archive when the target is one: an image the frontend cannot load there
+        var format = isArchive ? parsed.Extension : extension;
+        if (known.AcceptsFormat(format) == false)
+        {
+            ReportOnce($"format|{dat.Name}|{known.Name}|{format}", () => LocalizedMessage.Create(
+                "log.frontend_format_unsupported",
+                ("frontend", _frontend.DisplayName()),
+                ("extension", format.ToLowerInvariant()),
+                ("folder", known.Name),
+                ("dat", dat.Name)));
+        }
     }
 
     /// <summary>

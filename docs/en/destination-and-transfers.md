@@ -165,10 +165,14 @@ in one pass thus gives that folder directly.
 | **Recalbox** | `gb` | `megadrive` | `segacd` | `psx` | `amiga600` / `amiga1200` |
 | **MiSTer** | `GAMEBOY` | `MegaDrive` | `MegaCD` | `PSX` | `Amiga500` |
 
-* RomSieve knows about sixty platforms, read from the files of each frontend (and, for MiSTer, from the folders its
-  update scripts create). It recognizes a No-Intro or Redump DAT by its header name, variants included
-  (`Nintendo - Game Boy (Private)`, `(Headered)`, `(Parent-Clone)`...), and a TOSEC DAT by its system
-  (`Commodore Amiga - Games - [ADF]` is an Amiga DAT).
+* RomSieve knows more than a hundred platforms, read from the files of each frontend (and, for MiSTer, from the folders
+  its update scripts create and the documentation of its cores). It recognizes a No-Intro or Redump DAT by its header
+  name, variants included (`Nintendo - Game Boy (Private)`, `(Headered)`, `(Parent-Clone)`...), and a TOSEC DAT by its
+  system (`Commodore Amiga - Games - [ADF]` is an Amiga DAT).
+* For MiSTer, RomSieve also knows the computers and the small consoles that have a core (`Apple-II`, `BBCMicro`, `C16`,
+  `PC8801`, `ChannelF`...). A core that runs several systems gets all their DATs: the Dragon goes into `CoCo2`, the
+  Famicom Disk System into `NES`, every MSX (MSX, MSX2, MSX2+, turbo R) into `MSX`. The other frontends keep the
+  [name of the DAT](#falling-back-on-the-name-of-the-dat) for these systems.
 * An Amiga release that needs an AGA Amiga (`(AGA)`, `(A1200)`) goes into the folder of the AGA Amigas of the frontend,
   the others into that of the OCS / ECS Amigas.
 * A DAT of MAME machines goes into `mame` (`arcade` for RetroPie), a FinalBurn Neo arcade DAT into `fbneo` (`fba` for
@@ -213,7 +217,17 @@ With a [lot of DATs](naming-conventions-and-dats.md#several-dats), each DAT goes
 place of its own folder: **A folder per DAT** and **Mirror the folders of the DATs** are greyed out. Several DATs of one
 platform (`Nintendo - Game Boy` and `Nintendo - Game Boy (Private)`, or a No-Intro and a TOSEC DAT of one system) share
 its folder: two files that aim at the same target follow the [conflict](#conflicts) rule. The 1G1R is still computed DAT
-by DAT: a game present in two of these DATs may be written twice. The log names, once per folder, the DATs it gathers.
+by DAT: a game present in two of these DATs may be written twice, unless **1G1R across the DATs of a platform** is
+checked, beside the **Frontend** list (active with a lot of DATs and a frontend). Each DAT then keeps its 1G1R, and a game
+that several DATs of one platform and one convention keep is written once, with the best version by the order of the
+1G1R criteria: the CAS, DSK and ROM DATs of the MSX, or the genre DATs of the C64, no longer write a game two or three
+times in `MSX` or `C64`. The **Preferred media type** criterion chooses between the formats (*Cartridges* to keep the ROM
+version), a winner forced by hand wins, and the versions set aside say so in the table ("retained with the DAT …"). DATs
+of different conventions (a No-Intro and a TOSEC DAT of one system) each keep their games. The filtered DAT of the
+catalog and the audit of the catalog still describe each DAT for itself. Two different games of the same title never share
+the folder of a game (multi-disk, or disc game): each takes its year and its publisher there, or else its country
+(`Boom (1991)(Brainstorm)/` and `Boom (1996)(Comgame)/`), then a number if they are not enough, and the log names these
+folders. The versions of one game, kept without 1G1R, stay together. The log names, once per folder, the DATs it gathers.
 In the **DATs of the lot** window, each line shows on the right the folder of its DAT (`→ gb`); a DAT that keeps its
 name is in a warning colour, and its tooltip says why.
 
@@ -223,6 +237,11 @@ A frontend does not read archives everywhere: Batocera and RetroPie read no `.zi
 reads a CD image in an archive, nor any `.7z`. In **ZIP** mode, or with **Preserve single-game archives**, the
 simulation warns once per DAT when the frontend does not read the archives written into the folder of its platform.
 Nothing is refused: your emulator may be set up otherwise.
+
+Likewise, for MiSTer, RomSieve knows the formats the core of each computer (and of a few consoles) loads: the
+simulation warns once per DAT and extension when a file written is not one of them, for instance a `.p00` or a `.z64`
+in `C64`, an `.a2r` in `Apple-II`, an `.sp` in `Spectrum`. In **ZIP** mode, the format of the file inside the archive
+counts. Leave these DATs out in the window of the DATs of the lot, or convert their files.
 
 ### What the frontend does not do
 

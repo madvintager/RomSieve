@@ -95,6 +95,12 @@ public sealed class SortSettings
     /// <summary>Frontend the destination is organized for (<c>frontend</c>, <see cref="SortConfig.Frontend"/>).</summary>
     public FrontendTarget Frontend { get; set; }
 
+    /// <summary>
+    /// 1G1R across the DATs of a lot that a frontend gathers in the folder of a platform (<c>one_game_one_rom_per_platform</c>,
+    /// <see cref="SortConfig.OneGameOneRomPerPlatform"/>).
+    /// </summary>
+    public bool OneGameOneRomPerPlatform { get; set; }
+
     // Filters of every convention
 
     /// <summary>

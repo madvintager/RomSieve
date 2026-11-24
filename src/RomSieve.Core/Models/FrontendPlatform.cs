@@ -30,6 +30,13 @@ public sealed class FrontendPlatform
     /// </summary>
     public IReadOnlyDictionary<FrontendTarget, IReadOnlyList<string>> Archives { get; init; } =
         new Dictionary<FrontendTarget, IReadOnlyList<string>>();
+
+    /// <summary>
+    /// File extensions (<c>d64</c>, <c>tzx</c>, without the dot) each frontend reads in the folder of the platform: for
+    /// MiSTer, those of the file entries of its core; a frontend absent from it has a folder whose formats are not known.
+    /// </summary>
+    public IReadOnlyDictionary<FrontendTarget, IReadOnlyList<string>> Formats { get; init; } =
+        new Dictionary<FrontendTarget, IReadOnlyList<string>>();
 }
 
 /// <summary>Why the files of a DAT do not go into the folder of a platform of the table (<see cref="FrontendDestination"/>).</summary>
@@ -72,5 +79,19 @@ public sealed record FrontendFolder(FrontendPlatform Platform, string Name, IRea
     {
         ArgumentNullException.ThrowIfNull(extension);
         return Archives?.Contains(extension.TrimStart('.'), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>File extensions the frontend reads there (without the dot); <c>null</c> when not known.</summary>
+    public IReadOnlyList<string>? Formats { get; init; }
+
+    /// <summary>
+    /// Whether the frontend reads a file of this extension (<c>.d64</c> or <c>d64</c>) in the folder; <c>null</c> when the
+    /// table does not know, or for a file without an extension.
+    /// </summary>
+    public bool? AcceptsFormat(string extension)
+    {
+        ArgumentNullException.ThrowIfNull(extension);
+        var bare = extension.TrimStart('.');
+        return Formats is null || bare.Length == 0 ? null : Formats.Contains(bare, StringComparer.OrdinalIgnoreCase);
     }
 }

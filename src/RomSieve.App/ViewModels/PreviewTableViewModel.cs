@@ -856,17 +856,22 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
             return;
         }
 
-        // The MAME sets the game needs (BIOS, devices) may be kept by the recalculation: their rows are refreshed too
+        // The recalculation may change other rows: the MAME sets the game needs (BIOS, devices), and, with the 1G1R across
+        // the DATs of a platform, the same game in the other DATs of its platform. Those whose status changed are refreshed
         var gameItems = matchingRows.Select(r => r.Item).ToList();
         var allItems = AllPreviewItems.Select(r => r.Item).ToList();
-        var otherMameRows = AllPreviewItems
-            .Where(r => r.Item.MameSet is not null && !matchingRows.Contains(r))
-            .Select(r => (Row: r, r.Item.Status))
+        var matching = matchingRows.ToHashSet();
+        var otherRows = AllPreviewItems
+            .Where(r => !matching.Contains(r))
+            .Select(r => (Row: r, r.Item.Status, r.Item.StatusReason))
             .ToList();
         var datCatalog = _getDatCatalog();
         _processorService.RecalculateGameItems(gameItems, config, datCatalog, allItems);
 
-        foreach (var row in matchingRows.Concat(otherMameRows.Where(o => o.Row.Item.Status != o.Status).Select(o => o.Row)))
+        var changed = otherRows
+            .Where(o => o.Row.Item.Status != o.Status || !ReferenceEquals(o.Row.Item.StatusReason, o.StatusReason))
+            .Select(o => o.Row);
+        foreach (var row in matchingRows.Concat(changed))
         {
             row.RefreshFromItem(config.DestinationDir);
         }

@@ -30,6 +30,12 @@ public sealed partial class FileTransferExecutor
     /// </summary>
     private readonly Dictionary<ProcessItem, (string Candidate, TargetSet Set)> _reservedTargets = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>
+    /// Suffix of the folder of its game for the items of two games or more that would share it
+    /// (<see cref="PlanGameFolders"/>); the other items keep the folder of their title.
+    /// </summary>
+    private readonly Dictionary<ProcessItem, string> _gameFolderSuffixes = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Whether the log already said that the patched versions are copies in a link mode.</summary>
     private bool _patchedCopiesNoted;
     private const int CopyBufferSize = 1024 * 1024;
@@ -747,7 +753,108 @@ public sealed partial class FileTransferExecutor
             }
         }
 
-        return _organizer.BuildTargetPath(item.Parsed, targetFilename, _config, item.IsMultiMedia, PlacementOf(item), patched: item.Patch is not null);
+        return _organizer.BuildTargetPath(
+            item.Parsed,
+            targetFilename,
+            _config,
+            item.IsMultiMedia,
+            PlacementOf(item),
+            patched: item.Patch is not null,
+            gameFolderSuffix: _gameFolderSuffixes.GetValueOrDefault(item));
+    }
+
+    /// <summary>
+    /// Gives a folder of its own to each game the sort writes into the folder of its title (a multi-disc set, a disc
+    /// image), before any target is computed: two games of the same title would otherwise share it, as two DATs of a lot
+    /// that a frontend gathers in the folder of their platform do (the C64 genre DATs of TOSEC: two different "Boom",
+    /// one per DAT, in <c>C64/Boom</c>), and a frontend that takes a folder for a game would show one game, made of the
+    /// disks of both. Two games are two game keys (<see cref="IRomFilterService.SerializeCanonicalGameKey"/>, the DAT of
+    /// a lot included): the versions of one game, kept without 1G1R, still share its folder. Each game of a shared folder
+    /// takes its year and its publisher (or its country) after its title, then a number when they do not tell it apart.
+    /// </summary>
+    /// <returns>The folders given to several games, by their first name.</returns>
+    public IReadOnlyList<string> PlanGameFolders(IEnumerable<ProcessItem> items)
+    {
+        _gameFolderSuffixes.Clear();
+
+        // The items of each folder of a game, by its full path, then by game in the order of the items
+        var folders = new Dictionary<string, (string Name, List<(string Key, List<ProcessItem> Items)> Games)>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>();
+        foreach (var item in items)
+        {
+            if (item.Status != FileStatus.Valid || FindUnsafeName(item) is not null)
+            {
+                continue;
+            }
+
+            var targetFilename = !string.IsNullOrEmpty(item.TargetFilename) ? item.TargetFilename : item.DisplayName;
+            if (_organizer.GameFolderOf(item.Parsed, targetFilename, _config, item.IsMultiMedia) is not { } folderName)
+            {
+                continue;
+            }
+
+            var folder = Path.GetDirectoryName(_organizer.BuildTargetPath(
+                item.Parsed, targetFilename, _config, item.IsMultiMedia, PlacementOf(item), patched: item.Patch is not null));
+            if (folder is null)
+            {
+                continue;
+            }
+
+            if (!folders.TryGetValue(folder, out var entry))
+            {
+                entry = (folderName, []);
+                folders[folder] = entry;
+                order.Add(folder);
+            }
+
+            var key = _filterService.SerializeCanonicalGameKey(item.Parsed);
+            var game = entry.Games.FindIndex(g => string.Equals(g.Key, key, StringComparison.Ordinal));
+            if (game < 0)
+            {
+                entry.Games.Add((key, [item]));
+            }
+            else
+            {
+                entry.Games[game].Items.Add(item);
+            }
+        }
+
+        var shared = new List<string>();
+        foreach (var folder in order)
+        {
+            var (name, games) = folders[folder];
+            if (games.Count < 2)
+            {
+                continue;
+            }
+
+            shared.Add(name);
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (_, gameItems) in games)
+            {
+                var suffix = _organizer.GameFolderSuffix(gameItems[0].Parsed);
+                var numbered = suffix;
+                for (var number = 2; !taken.Add(numbered); number++)
+                {
+                    numbered = $"{suffix} ({number})";
+                }
+
+                foreach (var item in gameItems)
+                {
+                    _gameFolderSuffixes[item] = numbered;
+                }
+            }
+        }
+
+        if (shared.Count > 0)
+        {
+            _log(LogLevel.Info, LocalizedMessage.Create(
+                "log.game_folders_separated",
+                ("count", shared.Count),
+                ("folders", string.Join(", ", shared.Take(5)) + (shared.Count > 5 ? ", …" : string.Empty))));
+        }
+
+        return shared;
     }
 
     /// <summary>

@@ -258,6 +258,12 @@ public sealed class SortProcessorService : ISortProcessorService
             ? null
             : name => lotIdentifier.ClassifierFor(name)?.GameMatchedRoms);
 
+        // With the option, a game several DATs of a platform kept is only written with the best of them
+        if (PlatformReleaseSelector.Applies(config, datCatalog))
+        {
+            new PlatformReleaseSelector(config, _filterService, _i18n, _frontends, datCatalog!).Apply(itemsToProcess);
+        }
+
         // The patched versions join the files once the releases are chosen: they stay outside the 1G1R and the filters
         var (unappliedPatches, ignoredPatches) = await MatchPatchesAsync(config, scanner, itemsToProcess, datCatalog, sortsMameSets, progress, Log, cancellationToken)
             .ConfigureAwait(false);
@@ -340,6 +346,9 @@ public sealed class SortProcessorService : ISortProcessorService
             {
                 ReportStep(progress, LocalizedMessage.Create("progress.computing_targets"));
             }
+
+            // Two games of the same title never share the folder of a game (two DATs of a lot in one frontend folder)
+            transferExecutor.PlanGameFolders(itemsToProcess);
 
             var claimedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var sw = Stopwatch.StartNew();
@@ -1705,11 +1714,37 @@ public sealed class SortProcessorService : ISortProcessorService
         // A lot: each DAT is recalculated with its catalog, as the run selected its releases (a game is of one DAT)
         if (datCatalog?.Dats is not null)
         {
-            foreach (var (datItems, datName) in GroupByDat(gameItems))
+            // With the 1G1R across the DATs of a platform, the game is recalculated in each DAT of its platform, then
+            // decided between them, as the run did
+            PlatformReleaseSelector? platform = null;
+            var recalculated = gameItems;
+            if (PlatformReleaseSelector.Applies(config, datCatalog) && allItems is not null)
+            {
+                platform = new PlatformReleaseSelector(config, _filterService, _i18n, _frontends, datCatalog);
+                var keys = gameItems.Select(platform.KeyOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+                // The titles first, cheap to compare, then the key of the platform of the files of those titles only
+                var titles = gameItems
+                    .Where(it => it.Parsed.IsConform)
+                    .Select(it => _filterService.GetCanonicalGameKey(it.Parsed).NormalizedTitle)
+                    .ToHashSet(StringComparer.Ordinal);
+                var gameKeys = allItems
+                    .Where(it => it.Parsed.IsConform && titles.Contains(_filterService.GetCanonicalGameKey(it.Parsed).NormalizedTitle))
+                    .Where(it => platform.KeyOf(it) is { } key && keys.Contains(key))
+                    .Select(it => (it.DatName, Key: _filterService.SerializeCanonicalGameKey(it.Parsed)))
+                    .ToHashSet();
+                recalculated = [.. gameItems.Concat(allItems.Where(it =>
+                        gameKeys.Contains((it.DatName, _filterService.SerializeCanonicalGameKey(it.Parsed)))))
+                    .Distinct(ReferenceEqualityComparer.Instance)
+                    .Cast<ProcessItem>()];
+            }
+
+            foreach (var (datItems, datName) in GroupByDat(recalculated))
             {
                 RecalculateGameItems(datItems, config, datName is null ? null : datCatalog.DatFor(datName), allItems);
             }
 
+            platform?.Apply(recalculated);
             return;
         }
 

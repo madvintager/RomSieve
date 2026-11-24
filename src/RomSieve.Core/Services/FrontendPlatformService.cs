@@ -110,6 +110,9 @@ public sealed partial class FrontendPlatformService : IFrontendPlatformService
 
         return platform.Folders.TryGetValue(frontend, out var folder)
             ? new FrontendFolder(platform, folder, platform.Archives.GetValueOrDefault(frontend))
+            {
+                Formats = platform.Formats.GetValueOrDefault(frontend)
+            }
             : null;
     }
 
@@ -185,7 +188,8 @@ public sealed partial class FrontendPlatformService : IFrontendPlatformService
                 Conventions = [.. Strings(entry, "conventions").Select(Convention)],
                 AgaPlatformId = entry.TryGetProperty("aga", out var aga) ? aga.GetString() : null,
                 Folders = ByFrontend(entry, "folders", value => value.GetString() ?? string.Empty),
-                Archives = ByFrontend(entry, "archives", value => (IReadOnlyList<string>)[.. value.EnumerateArray().Select(a => a.GetString() ?? string.Empty)])
+                Archives = ByFrontend(entry, "archives", value => (IReadOnlyList<string>)[.. value.EnumerateArray().Select(a => a.GetString() ?? string.Empty)]),
+                Formats = ByFrontend(entry, "formats", value => (IReadOnlyList<string>)[.. value.EnumerateArray().Select(f => f.GetString() ?? string.Empty)])
             });
         }
 

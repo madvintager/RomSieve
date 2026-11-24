@@ -213,6 +213,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDatFolderMirrorEnabled))]
     [NotifyPropertyChangedFor(nameof(IsFolderPerDatEnabled))]
+    [NotifyPropertyChangedFor(nameof(IsOneGameOneRomPerPlatformEnabled))]
     private bool _holdsSeveralDats;
 
     /// <summary>Raised when the user changes the source directory (not while a configuration is being loaded).</summary>
@@ -952,6 +953,10 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
     [ObservableProperty]
     private FrontendTarget _frontend;
 
+    /// <summary>1G1R across the DATs of a lot that the frontend gathers in the folder of a platform (<see cref="SortConfig.OneGameOneRomPerPlatform"/>).</summary>
+    [ObservableProperty]
+    private bool _oneGameOneRomPerPlatform;
+
     public bool IsPatternEditingEnabled => !IsRunning && !FlatDestination;
     public bool IsM3uPlacementEnabled => !IsRunning && GenerateM3u && SubfolderMultidisk;
 
@@ -997,6 +1002,9 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
     /// <summary>Whether each DAT of a lot may have a folder of its own: a lot, without a frontend.</summary>
     public bool IsFolderPerDatEnabled => HoldsSeveralDats && Frontend == FrontendTarget.None;
 
+    /// <summary>Whether the 1G1R may decide between the DATs of a platform: a lot, with a frontend that gathers them.</summary>
+    public bool IsOneGameOneRomPerPlatformEnabled => HoldsSeveralDats && Frontend != FrontendTarget.None;
+
     /// <summary>Tooltip of « A folder per DAT », which says why it has no effect with a frontend.</summary>
     public string FolderPerDatTooltip => _localization.Tr(Frontend == FrontendTarget.None
         ? "tab1.tooltip_folder_per_dat"
@@ -1013,6 +1021,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
     {
         OnPropertyChanged(nameof(IsFolderPerDatEnabled));
         OnPropertyChanged(nameof(IsDatFolderMirrorEnabled));
+        OnPropertyChanged(nameof(IsOneGameOneRomPerPlatformEnabled));
         OnPropertyChanged(nameof(FolderPerDatTooltip));
         OnPropertyChanged(nameof(DatFolderMirrorTooltip));
         UpdatePatternVariables();
@@ -2001,6 +2010,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
         settings.M3uPlacement = SelectedM3uPlacement;
         settings.FolderPerDiscGame = FolderPerDiscGame;
         settings.Frontend = Frontend;
+        settings.OneGameOneRomPerPlatform = OneGameOneRomPerPlatform;
     }
 
     public override void ReadFrom(SortSettings settings)
@@ -2068,6 +2078,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
         SelectedM3uPlacement = settings.M3uPlacement;
         FolderPerDiscGame = settings.FolderPerDiscGame;
         Frontend = settings.Frontend;
+        OneGameOneRomPerPlatform = settings.OneGameOneRomPerPlatform;
     }
 
     public override void RefreshTranslations()

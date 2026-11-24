@@ -235,7 +235,8 @@ public sealed partial class PathOrganizerService : IPathOrganizerService
         SortConfig config,
         bool? isMultiMediaOverride = null,
         DatPlacement? dat = null,
-        bool patched = false)
+        bool patched = false,
+        string? gameFolderSuffix = null)
     {
         ArgumentNullException.ThrowIfNull(config);
 
@@ -250,7 +251,7 @@ public sealed partial class PathOrganizerService : IPathOrganizerService
         var unmatched = relTargetDir == UnmatchedFolderName;
         List<string> patternFolders = relTargetDir == "." ? [] : [.. relTargetDir.Split(Path.DirectorySeparatorChar)];
         if (!unmatched
-            && GameFolder(parsed, fileName, config, isMultiMediaOverride ?? parsed.IsMultiMedia) is { } gameFolder
+            && GameFolder(parsed, fileName, config, isMultiMediaOverride ?? parsed.IsMultiMedia, gameFolderSuffix) is { } gameFolder
             && (patternFolders.Count == 0 || !string.Equals(patternFolders[^1], gameFolder, StringComparison.OrdinalIgnoreCase)))
         {
             patternFolders.Add(gameFolder);
@@ -304,9 +305,10 @@ public sealed partial class PathOrganizerService : IPathOrganizerService
     /// <see cref="FileTransferExecutor.GenerateM3uPlaylistsAsync"/> takes from this folder;</item>
     /// <item>any other disc image with <see cref="SortConfig.FolderPerDiscGame"/>: the title, never hidden.</item>
     /// </list>
-    /// A MAME set and its disks keep the folders of their set.
+    /// A MAME set and its disks keep the folders of their set. <paramref name="suffix"/> follows the name (before the
+    /// extension of a playlist), when two games would share the folder.
     /// </summary>
-    private string? GameFolder(ParsedRomName parsed, string fileName, SortConfig config, bool isMultiMedia)
+    private string? GameFolder(ParsedRomName parsed, string fileName, SortConfig config, bool isMultiMedia, string? suffix = null)
     {
         if (parsed.Convention.IsMameSets())
         {
@@ -314,23 +316,41 @@ public sealed partial class PathOrganizerService : IPathOrganizerService
         }
 
         var name = Path.GetFileName(fileName);
+        suffix ??= string.Empty;
         string TitleFolder()
         {
             var title = FolderTitle(parsed, config.RestoreArticles);
-            return SanitizePathSegment(string.IsNullOrEmpty(title) ? "Unknown" : title);
+            return SanitizePathSegment((string.IsNullOrEmpty(title) ? "Unknown" : title) + suffix);
         }
 
         if (config.SubfolderMultidisk && isMultiMedia)
         {
             return (config.GenerateM3u, config.M3uPlacement) switch
             {
-                (true, M3uPlacementMode.GameFolder) => SanitizePathSegment(GenerateM3uFilename(WithoutDiscLabel(name, parsed))),
+                (true, M3uPlacementMode.GameFolder) => SanitizePathSegment(WithSuffix(GenerateM3uFilename(WithoutDiscLabel(name, parsed)), suffix)),
                 (true, M3uPlacementMode.ParentHidden) => $".{TitleFolder()}",
                 _ => TitleFolder()
             };
         }
 
         return config.FolderPerDiscGame && DiscImageExtensions.Contains(Path.GetExtension(name)) ? TitleFolder() : null;
+    }
+
+    // A playlist name with a suffix before its extension
+    private static string WithSuffix(string playlist, string suffix) =>
+        suffix.Length == 0 ? playlist : Path.GetFileNameWithoutExtension(playlist) + suffix + Path.GetExtension(playlist);
+
+    public string? GameFolderOf(ParsedRomName parsed, string fileName, SortConfig config, bool isMultiMedia) =>
+        parsed.IsTosecConform ? GameFolder(parsed, fileName, config, isMultiMedia) : null;
+
+    public string GameFolderSuffix(ParsedRomName parsed)
+    {
+        if (!string.IsNullOrEmpty(parsed.Year) || !string.IsNullOrEmpty(parsed.Publisher))
+        {
+            return $" ({(string.IsNullOrEmpty(parsed.Year) ? "-" : parsed.Year)})({(string.IsNullOrEmpty(parsed.Publisher) ? "-" : parsed.Publisher)})";
+        }
+
+        return string.IsNullOrEmpty(parsed.Country) ? string.Empty : $" ({parsed.Country})";
     }
 
     /// <summary>

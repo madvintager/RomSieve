@@ -3333,6 +3333,18 @@
                                 DisplayMemberBinding="{Binding Label}"
                                 SelectedValue="{Binding Directories.Frontend, Mode=TwoWay}" />
                     </StackPanel>
+                    <!-- The 1G1R across the DATs the frontend gathers in the folder of a platform, after its list: a child
+                         of the line of its own, which goes to the next line alone in a narrow window. Greyed out without a
+                         lot or without a frontend -->
+                    <CheckBox x:Name="ChkOneGameOneRomPerPlatform"
+                              Margin="8,0,0,0"
+                              FontSize="11"
+                              VerticalAlignment="Center"
+                              Content="{Binding I18n[tab1.chk_one_game_one_rom_per_platform]}"
+                              ToolTip.Tip="{Binding I18n[tab1.tooltip_one_game_one_rom_per_platform]}"
+                              ToolTip.ShowOnDisabled="True"
+                              IsEnabled="{Binding Directories.IsOneGameOneRomPerPlatformEnabled}"
+                              IsChecked="{Binding Directories.OneGameOneRomPerPlatform, Mode=TwoWay}" />
                   </WrapPanel>
                   <TextBlock x:Name="LblFlatDestinationNote"
                              Grid.Row="2"

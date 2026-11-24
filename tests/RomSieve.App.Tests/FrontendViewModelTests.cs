@@ -150,6 +150,43 @@ public sealed class FrontendViewModelTests : IDisposable
         settings.FolderPerDiscGame.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task OneGameOneRomPerPlatform_ShouldOnlyBeOffered_ForALotWithAFrontend_AndBeSaved()
+    {
+        var vm = TestMainViewModel.Create(_dialogs, _tmp.WriteText("config.json",
+            """{ "frontend": "mister", "one_game_one_rom_per_platform": true }"""));
+        await vm.Directories.RecommendationTask;
+        var directories = vm.Directories;
+
+        // Read from the configuration, greyed out while the DAT is not a lot
+        directories.OneGameOneRomPerPlatform.Should().BeTrue();
+        directories.IsOneGameOneRomPerPlatformEnabled.Should().BeFalse("a single DAT has no other DAT to decide with");
+
+        var lot = _tmp.CreateSubdirectory("lot");
+        _tmp.WriteText(Path.Combine("lot", "gb.dat"), File.ReadAllText(WriteGameBoyDat()));
+        _tmp.WriteText(Path.Combine("lot", "gbc.dat"), File.ReadAllText(WriteGameBoyDat()).Replace("Nintendo - Game Boy", "Nintendo - Game Boy Color", StringComparison.Ordinal));
+        directories.DatFilePath = lot;
+        directories.IsOneGameOneRomPerPlatformEnabled.Should().BeTrue();
+
+        // Without a frontend, the folders of the platforms no longer gather the DATs
+        var changes = new List<string?>();
+        directories.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        directories.Frontend = FrontendTarget.None;
+        await directories.RecommendationTask;
+        directories.IsOneGameOneRomPerPlatformEnabled.Should().BeFalse();
+        changes.Should().Contain(nameof(DirectoriesViewModel.IsOneGameOneRomPerPlatformEnabled));
+
+        // Saved as any option, and given to the sort
+        var settings = new SortSettings();
+        directories.WriteTo(settings);
+        settings.OneGameOneRomPerPlatform.Should().BeTrue();
+        var data = new Dictionary<string, object?>();
+        SortSettingsSerializer.Write(settings, data);
+        data["one_game_one_rom_per_platform"].Should().Be(true);
+        SortSettingsSerializer.ToSortConfig(SortSettingsSerializer.Read(data)).OneGameOneRomPerPlatform.Should().BeTrue();
+        SortSettingsSerializer.Read(new Dictionary<string, object?>()).OneGameOneRomPerPlatform.Should().BeFalse("off by default");
+    }
+
     [Theory]
     [InlineData(FrontendTarget.Batocera, "gb")]
     [InlineData(FrontendTarget.MiSTer, "GAMEBOY")]

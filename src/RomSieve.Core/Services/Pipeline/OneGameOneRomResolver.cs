@@ -77,6 +77,67 @@ public sealed partial class OneGameOneRomResolver
         }
     }
 
+    /// <summary>
+    /// The game to keep among the games several DATs of a platform kept (<see cref="PlatformReleaseSelector"/>), each the
+    /// files the 1G1R of its DAT kept, in the order of the lot: the best by the cascade, each game ranked as one release
+    /// of all its files (a set may hold the disks of several dumps, which its DAT chose together), the first DAT on a
+    /// tie; <paramref name="forced"/>, when given, the game of a winner chosen by hand.
+    /// </summary>
+    /// <returns>The index of the game kept, and, for each game (none for the one kept), the criterion that decided and why.</returns>
+    internal (int Winner, (TiebreakCriterion Criterion, LocalizedMessage Detail)[] Losers) RankGamesOfDats(
+        IReadOnlyList<IReadOnlyList<ProcessItem>> games,
+        int? forced)
+    {
+        var releases = games.Select(game =>
+        {
+            var files = game.ToList();
+            files.Sort((x, y) => GetDiskSortKey(x).CompareTo(GetDiskSortKey(y)));
+            var release = BuildRankedRelease(string.Empty, string.Empty, files);
+
+            // Each game is complete in its DAT: a set of more disks is told apart from it, not said to lack them
+            if (release.Completeness > 1)
+            {
+                release.ExpectedTotal = release.Completeness;
+            }
+
+            return release;
+        }).ToList();
+
+        var winner = forced ?? 0;
+        if (forced is null)
+        {
+            for (var index = 1; index < releases.Count; index++)
+            {
+                if (CompareReleaseOrder(releases[index], releases[winner]) < 0)
+                {
+                    winner = index;
+                }
+            }
+        }
+
+        var losers = new (TiebreakCriterion, LocalizedMessage)[releases.Count];
+        for (var index = 0; index < releases.Count; index++)
+        {
+            if (index == winner)
+            {
+                continue;
+            }
+
+            if (forced is not null)
+            {
+                losers[index] = (TiebreakCriterion.None, LocalizedMessage.Create("reason.1g1r_reason_manual"));
+                continue;
+            }
+
+            var criterion = FindDecisiveCriterion(releases[winner], releases[index]);
+            losers[index] = (criterion, criterion == TiebreakCriterion.None
+                ? LocalizedMessage.Create("reason.1g1r_reason_first_dat")
+                : FormatTiebreak(criterion, releases[winner], releases[index]));
+        }
+
+        return (winner, losers);
+    }
+
     // Order of the files of a release: by disk, then by side (side A first), then the cleanest dump first
     private (int DiskNum, string Side, int NegCleanScore, int NegVerified, int NameLen, string Name) GetDiskSortKey(ProcessItem it)
     {

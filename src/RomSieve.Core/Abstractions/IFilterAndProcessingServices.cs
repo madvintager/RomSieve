@@ -98,8 +98,29 @@ public interface IPathOrganizerService
     /// live preview of the pattern. A patched version (<paramref name="patched"/>, with the name, the parsed name and the
     /// DAT of its original ROM) goes, with a pattern of the patched versions (<see cref="SortConfig.PatchedPattern"/>),
     /// into the folders it gives from the root of the destination instead of those of its original ROM.
+    /// <paramref name="gameFolderSuffix"/> follows the name of the folder of its game, when a sort gives one to two games
+    /// that would share it (<see cref="GameFolderSuffix"/>).
     /// </summary>
-    string BuildTargetPath(ParsedRomName parsed, string fileName, SortConfig config, bool? isMultiMediaOverride = null, DatPlacement? dat = null, bool patched = false);
+    string BuildTargetPath(
+        ParsedRomName parsed,
+        string fileName,
+        SortConfig config,
+        bool? isMultiMediaOverride = null,
+        DatPlacement? dat = null,
+        bool patched = false,
+        string? gameFolderSuffix = null);
+
+    /// <summary>
+    /// Name of the folder of its game a file goes into (a disc of a multi-disc set, a disc image), without any suffix;
+    /// <c>null</c> when it goes into none.
+    /// </summary>
+    string? GameFolderOf(ParsedRomName parsed, string fileName, SortConfig config, bool isMultiMedia);
+
+    /// <summary>
+    /// What tells a game apart in the name of its folder, when two games of the same title would share one: its year
+    /// and its publisher (<c> (1991)(Brainstorm)</c>), otherwise its country; empty when its name gives none.
+    /// </summary>
+    string GameFolderSuffix(ParsedRomName parsed);
 
     /// <summary>
     /// Unknown variables and unbalanced braces of a directory pattern, which the sort would drop or keep as text. The

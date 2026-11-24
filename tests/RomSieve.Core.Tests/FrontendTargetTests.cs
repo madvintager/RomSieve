@@ -296,6 +296,95 @@ public sealed class FrontendTargetTests : IDisposable
         arguments["dats"].Should().Be("Nintendo - Game Boy, Nintendo - Game Boy (Private)");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GamesOfOneTitleFromTwoDatsOfAPlatform_ShouldEachHaveAGameFolder(bool isDryRun)
+    {
+        // The TOSEC C64 genre DATs a user sorted for MiSTer: one "Boom" in the arcade DAT, another in the misc DAT, both
+        // kept by the 1G1R of their DAT, and their four sides written into C64/Boom, which MiSTer showed as one game
+        const string arcade = "Commodore C64 - Games - Arcade - [D64]";
+        const string misc = "Commodore C64 - Games - Misc - [D64]";
+        byte[] Data(string text) => Encoding.ASCII.GetBytes(text);
+        WriteDat("c64-arcade.dat", arcade,
+            ("Boom (1991)(Brainstorm)(Side A)", Rom("Boom (1991)(Brainstorm)(Side A).d64", Data("BOOM BRAINSTORM A"))),
+            ("Boom (1991)(Brainstorm)(Side B)", Rom("Boom (1991)(Brainstorm)(Side B).d64", Data("BOOM BRAINSTORM B"))),
+            ("Baby Blues (1990)(Virgin)(Side A)[cr 3AD]", Rom("Baby Blues (1990)(Virgin)(Side A)[cr 3AD].d64", Data("BABY BLUES 3AD A"))),
+            ("Baby Blues (1990)(Virgin)(Side B)[cr 3AD]", Rom("Baby Blues (1990)(Virgin)(Side B)[cr 3AD].d64", Data("BABY BLUES 3AD B"))),
+            ("Hover (1988)(New Masters)(Side A)", Rom("Hover (1988)(New Masters)(Side A).d64", Data("HOVER SIDE A"))),
+            ("Hover (1988)(New Masters)(Side B)", Rom("Hover (1988)(New Masters)(Side B).d64", Data("HOVER SIDE B"))));
+        WriteDat("c64-misc.dat", misc,
+            ("Boom (1996)(Comgame)(Side A)", Rom("Boom (1996)(Comgame)(Side A).d64", Data("BOOM COMGAME A"))),
+            ("Boom (1996)(Comgame)(Side B)", Rom("Boom (1996)(Comgame)(Side B).d64", Data("BOOM COMGAME B"))),
+            ("Baby Blues (1990)(Virgin)(Side A)[cr Shadow]", Rom("Baby Blues (1990)(Virgin)(Side A)[cr Shadow].d64", Data("BABY BLUES SHADOW A"))),
+            ("Baby Blues (1990)(Virgin)(Side B)[cr Shadow]", Rom("Baby Blues (1990)(Virgin)(Side B)[cr Shadow].d64", Data("BABY BLUES SHADOW B"))));
+        foreach (var (name, text) in new[]
+        {
+            ("brainstorm_a.d64", "BOOM BRAINSTORM A"), ("brainstorm_b.d64", "BOOM BRAINSTORM B"),
+            ("comgame_a.d64", "BOOM COMGAME A"), ("comgame_b.d64", "BOOM COMGAME B"),
+            ("3ad_a.d64", "BABY BLUES 3AD A"), ("3ad_b.d64", "BABY BLUES 3AD B"),
+            ("shadow_a.d64", "BABY BLUES SHADOW A"), ("shadow_b.d64", "BABY BLUES SHADOW B"),
+            ("hover_a.d64", "HOVER SIDE A"), ("hover_b.d64", "HOVER SIDE B")
+        })
+        {
+            WriteSource(name, Data(text));
+        }
+
+        var (result, logs) = await RunAsync(
+            Config(_dats, FrontendTarget.MiSTer, c =>
+            {
+                c.Pattern = string.Empty;
+                c.Filters.ExcludeModifications = false;
+            }),
+            isDryRun);
+
+        // Each game its folder, told apart by its year and its publisher, then by a number
+        TargetOf(result, "brainstorm_a.d64").Should().Be("C64/Boom (1991)(Brainstorm)/Boom (1991)(Brainstorm)(Side A).d64");
+        TargetOf(result, "brainstorm_b.d64").Should().Be("C64/Boom (1991)(Brainstorm)/Boom (1991)(Brainstorm)(Side B).d64");
+        TargetOf(result, "comgame_a.d64").Should().Be("C64/Boom (1996)(Comgame)/Boom (1996)(Comgame)(Side A).d64");
+        TargetOf(result, "comgame_b.d64").Should().Be("C64/Boom (1996)(Comgame)/Boom (1996)(Comgame)(Side B).d64");
+        TargetOf(result, "3ad_b.d64").Should().Be("C64/Baby Blues (1990)(Virgin)/Baby Blues (1990)(Virgin)(Side B)[cr 3AD].d64");
+        TargetOf(result, "shadow_b.d64").Should().Be("C64/Baby Blues (1990)(Virgin) (2)/Baby Blues (1990)(Virgin)(Side B)[cr Shadow].d64");
+
+        // A game alone in the folder of its title keeps it
+        TargetOf(result, "hover_a.d64").Should().Be("C64/Hover/Hover (1988)(New Masters)(Side A).d64");
+
+        var separated = logs.Where(l => l.Message.Key == "log.game_folders_separated").ToList();
+        separated.Should().ContainSingle();
+        separated[0].Message.Args["count"].Should().Be(2);
+        separated[0].Message.Args["folders"].Should().Be("Baby Blues, Boom");
+
+        if (!isDryRun)
+        {
+            File.Exists(Path.Combine(_dst, "C64", "Boom (1996)(Comgame)", "Boom (1996)(Comgame)(Side B).d64")).Should().BeTrue();
+            Directory.Exists(Path.Combine(_dst, "C64", "Boom")).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task VersionsOfOneGameKeptWithout1G1R_ShouldStillShareItsFolder()
+    {
+        WriteDat("c64.dat", "Commodore C64 - Games - Arcade - [D64]",
+            ("Boom (1991)(Brainstorm)(Side A)", Rom("Boom (1991)(Brainstorm)(Side A).d64", Tetris)),
+            ("Boom (1991)(Brainstorm)(Side B)", Rom("Boom (1991)(Brainstorm)(Side B).d64", TetrisColor)),
+            ("Boom (1991)(Brainstorm)(Side A)[a]", Rom("Boom (1991)(Brainstorm)(Side A)[a].d64", Lemmings)),
+            ("Boom (1991)(Brainstorm)(Side B)[a]", Rom("Boom (1991)(Brainstorm)(Side B)[a].d64", Banshee)));
+        WriteSource("a.d64", Tetris);
+        WriteSource("b.d64", TetrisColor);
+        WriteSource("a2.d64", Lemmings);
+        WriteSource("b2.d64", Banshee);
+
+        var (result, logs) = await RunAsync(Config(_dats, FrontendTarget.MiSTer, c =>
+        {
+            c.Pattern = string.Empty;
+            c.Filters.OneGameOneRom = false;
+        }));
+
+        result.Items.Select(it => Path.GetDirectoryName(TargetOf(result, Path.GetFileName(it.SourcePath)))!.Replace('\\', '/'))
+            .Should().AllBe("C64/Boom", "the versions of one game are one game: a sort without 1G1R keeps them together");
+        Count(logs, "log.game_folders_separated").Should().Be(0);
+    }
+
     [Fact]
     public async Task DatsOfTwoPlatforms_ShouldNotBeReportedAsShared()
     {
@@ -342,6 +431,51 @@ public sealed class FrontendTargetTests : IDisposable
 
         result.Items.Where(it => it.Status == FileStatus.Valid).Should().HaveCount(2);
         Count(logs, "log.frontend_archive_unsupported").Should().Be(warnings);
+    }
+
+    // =========================================================================
+    // Formats
+    // =========================================================================
+
+    private static readonly byte[] AlienP00 = Encoding.ASCII.GetBytes("ALIEN PC64 FILE");
+    private static readonly byte[] AlienD64 = Encoding.ASCII.GetBytes("ALIEN DISK IMAGE");
+    private static readonly byte[] JackP00 = Encoding.ASCII.GetBytes("JACK PC64 FILE");
+
+    private string WriteC64(string format, params (string Game, string File, byte[] Data)[] games) =>
+        WriteDat($"c64-{format}.dat", $"Commodore C64 - Games - [{format.ToUpperInvariant()}]",
+            [.. games.Select(g => (g.Game, Rom(g.File, g.Data)))]);
+
+    [Theory]
+    [InlineData(TransferMode.Copy)]
+    [InlineData(TransferMode.Zip)]
+    public async Task FormatTheCoreDoesNotLoad_ShouldBeReportedOncePerDat(TransferMode mode)
+    {
+        // The MiSTer C64 core loads D64, G64, T64, D81, PRG, CRT, REU and TAP, not the PC64 files of the [P00] DATs; in
+        // ZIP mode, the format is that of the file inside the archive
+        var dat = WriteC64("p00",
+            ("Alien (1984)(Argus Press)", "Alien (1984)(Argus Press).p00", AlienP00),
+            ("Jack (1985)(Pub)", "Jack (1985)(Pub).p00", JackP00));
+        WriteSource("alien.p00", AlienP00);
+        WriteSource("jack.p00", JackP00);
+
+        var (result, logs) = await RunAsync(Config(dat, FrontendTarget.MiSTer, c => c.TransferMode = mode));
+
+        result.Items.Where(it => it.Status == FileStatus.Valid).Should().HaveCount(2, "nothing is refused");
+        var warning = logs.Should().ContainSingle(l => l.Message.Key == "log.frontend_format_unsupported").Subject;
+        (warning.Message.Args["extension"], warning.Message.Args["folder"]).Should().Be((".p00", "C64"));
+    }
+
+    [Theory]
+    [InlineData(FrontendTarget.MiSTer)]
+    [InlineData(FrontendTarget.Batocera)]
+    public async Task FormatTheCoreLoads_OrAFormatTheTableDoesNotKnow_ShouldNotBeReported(FrontendTarget frontend)
+    {
+        var d64 = WriteC64("d64", ("Alien (1984)(Argus Press)", "Alien (1984)(Argus Press).d64", AlienD64));
+        WriteSource("alien.d64", AlienD64);
+
+        var (_, logs) = await RunAsync(Config(d64, frontend));
+
+        Count(logs, "log.frontend_format_unsupported").Should().Be(0, "MiSTer loads a D64; Batocera's formats are not known");
     }
 
     [Fact]

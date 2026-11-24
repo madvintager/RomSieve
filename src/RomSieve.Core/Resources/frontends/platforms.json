@@ -1,5 +1,5 @@
 {
-  "comment": ["Folder of each platform for each frontend, and the archives it accepts there (absent: unknown).", "Read by FrontendPlatformService; the tests check that every folder is a safe single segment.", "dats: header names of the No-Intro and Redump DATs, and TOSEC systems (text before the first ' - ').", "Sources (2026-11-13): Batocera es_systems.yml and its *.emulator.yml / *.core.yml; RetroPie-Setup platforms.cfg", "and helpers.sh; ES-DE resources/systems/linux/es_systems.xml; Recalbox package/recalbox-romfs2/systems/*/system.ini;", "MiSTer: the root folders of games/ on a card set up by its update scripts, and its documentation."],
+  "comment": ["Folder of each platform for each frontend, and the archives it accepts there (absent: unknown).", "Read by FrontendPlatformService; the tests check that every folder is a safe single segment.", "dats: header names of the No-Intro and Redump DATs, and TOSEC systems (text before the first ' - ').", "Sources (2026-11-13): Batocera es_systems.yml and its *.emulator.yml / *.core.yml; RetroPie-Setup platforms.cfg", "and helpers.sh; ES-DE resources/systems/linux/es_systems.xml; Recalbox package/recalbox-romfs2/systems/*/system.ini;", "MiSTer: the root folders of games/ on a card set up by its update scripts, and its documentation; the computers and", "the small consoles added on 2026-11-25 from the games/ folders and the docs/ of the cores of a card updated that month.", "formats: file extensions the frontend loads there (absent: unknown); MiSTer: those of the file entries of each core,", "read in the CONF_STR of its top-level .sv and the docs/ of the cores of that card (2026-11-26), only for the cores checked."],
   "frontends": ["batocera", "retropie", "es-de", "recalbox", "mister"],
   "platforms": [
     {
@@ -18,6 +18,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["nes", "fds", "nsf"]
       }
     },
     {
@@ -27,13 +30,18 @@
         "batocera": "fds",
         "retropie": "fds",
         "es-de": "fds",
-        "recalbox": "fds"
+        "recalbox": "fds",
+        "mister": "NES"
       },
       "archives": {
         "batocera": ["zip", "7z"],
         "retropie": ["zip", "7z"],
         "es-de": ["zip", "7z"],
-        "recalbox": ["zip", "7z"]
+        "recalbox": ["zip", "7z"],
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["nes", "fds", "nsf"]
       }
     },
     {
@@ -395,13 +403,15 @@
         "batocera": "ngp",
         "retropie": "ngp",
         "es-de": "ngp",
-        "recalbox": "ngp"
+        "recalbox": "ngp",
+        "mister": "NGPC"
       },
       "archives": {
         "batocera": ["zip", "7z"],
         "retropie": ["zip", "7z"],
         "es-de": ["zip", "7z"],
-        "recalbox": ["zip", "7z"]
+        "recalbox": ["zip", "7z"],
+        "mister": ["zip"]
       }
     },
     {
@@ -526,6 +536,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["a78", "a26", "bin"]
       }
     },
     {
@@ -544,6 +557,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["atr", "xex", "xfd", "atx", "com", "exe", "car", "rom", "bin", "cas", "img"]
       }
     },
     {
@@ -562,6 +578,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["lnx", "lyx"]
       }
     },
     {
@@ -616,6 +635,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["col", "bin", "rom", "sg"]
       }
     },
     {
@@ -674,7 +696,7 @@
     },
     {
       "id": "megaduck",
-      "dats": ["Welback - Mega Duck"],
+      "dats": ["Welback - Mega Duck", "Creatronic Mega Duck & Cougar Boy"],
       "folders": {
         "batocera": "megaduck",
         "es-de": "megaduck",
@@ -685,6 +707,146 @@
         "batocera": ["zip", "7z"],
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "channelf",
+      "dats": ["Fairchild VES & Channel F"],
+      "folders": {
+        "mister": "ChannelF"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "arcadia",
+      "dats": ["Emerson Arcadia 2001"],
+      "folders": {
+        "mister": "Arcadia"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "advision",
+      "dats": ["Entex Adventure Vision"],
+      "folders": {
+        "mister": "AVision"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "gamate",
+      "dats": ["Bit Corporation Gamate"],
+      "folders": {
+        "mister": "Gamate"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "gamecom",
+      "dats": ["Tiger Electronics Game.com"],
+      "folders": {
+        "mister": "GameCom"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "gameking",
+      "dats": ["TimeTop GameKing"],
+      "folders": {
+        "mister": "GameKing"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "supervision",
+      "dats": ["Watara Supervision"],
+      "folders": {
+        "mister": "SuperVision"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "creativision",
+      "dats": ["VTech Laser 2001 & CreatiVision"],
+      "folders": {
+        "mister": "CreatiVision"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "scv",
+      "dats": ["Epoch Super Cassette Vision"],
+      "folders": {
+        "mister": "SCV"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "myvision",
+      "dats": ["Nichibutsu My Vision"],
+      "folders": {
+        "mister": "MyVision"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "studio2",
+      "dats": ["RCA Studio II"],
+      "folders": {
+        "mister": "Studio-II"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "superacan",
+      "dats": ["Funtech Super A'can"],
+      "folders": {
+        "mister": "SuperAcan"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "supervision8000",
+      "dats": ["Bandai Super Vision 8000"],
+      "folders": {
+        "mister": "SuperVision8000"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "pv1000",
+      "dats": ["Casio PV-1000"],
+      "folders": {
+        "mister": "Casio_PV-1000"
+      },
+      "archives": {
         "mister": ["zip"]
       }
     },
@@ -789,6 +951,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["adf", "hdf", "ipf", "scp"]
       }
     },
     {
@@ -806,6 +971,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["adf", "hdf", "ipf", "scp"]
       }
     },
     {
@@ -842,6 +1010,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["dsk", "cdt", "sna", "rom"]
       }
     },
     {
@@ -860,6 +1031,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["d64", "g64", "t64", "d81", "prg", "crt", "reu", "tap"]
       }
     },
     {
@@ -876,6 +1050,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["d64", "g64", "prg", "crt", "tap", "ct2", "ct3", "ct4", "ct5", "ct6", "ct7", "ct8", "ct9", "cta", "ctb"]
       }
     },
     {
@@ -894,6 +1071,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["trd", "img", "dsk", "mgt", "tap", "csw", "tzx", "pzx", "z80", "sna", "scl", "rom", "mld", "vhd"]
       }
     },
     {
@@ -912,6 +1092,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["p", "o"]
       }
     },
     {
@@ -922,7 +1105,7 @@
         "retropie": "msx",
         "es-de": "msx",
         "recalbox": "msx1",
-        "mister": "MSX1"
+        "mister": "MSX"
       },
       "archives": {
         "batocera": ["zip", "7z"],
@@ -930,6 +1113,9 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["rom", "dsk", "cas", "msx", "vhd"]
       }
     },
     {
@@ -939,13 +1125,18 @@
         "batocera": "msx2",
         "retropie": "msx",
         "es-de": "msx2",
-        "recalbox": "msx2"
+        "recalbox": "msx2",
+        "mister": "MSX"
       },
       "archives": {
         "batocera": ["zip", "7z"],
         "retropie": ["zip"],
         "es-de": ["zip", "7z"],
-        "recalbox": ["zip", "7z"]
+        "recalbox": ["zip", "7z"],
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["rom", "dsk", "cas", "msx", "vhd"]
       }
     },
     {
@@ -964,6 +1155,666 @@
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],
         "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["d88", "xdf", "dim", "hdm", "hdf", "hds"]
+      }
+    },
+    {
+      "id": "msx2plus",
+      "dats": ["MSX MSX2+"],
+      "folders": {
+        "mister": "MSX"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["rom", "dsk", "cas", "msx", "vhd"]
+      }
+    },
+    {
+      "id": "msxturbor",
+      "dats": ["MSX TurboR"],
+      "folders": {
+        "mister": "MSX"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["rom", "dsk", "cas", "msx", "vhd"]
+      }
+    },
+    {
+      "id": "apple2",
+      "dats": ["Apple II"],
+      "folders": {
+        "mister": "Apple-II"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["nib", "dsk", "do", "po", "woz", "hdv"]
+      }
+    },
+    {
+      "id": "apple2gs",
+      "dats": ["Apple IIGS"],
+      "folders": {
+        "mister": "Apple-IIgs"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["2mg", "woz", "po", "dsk", "do", "nib", "hdv"]
+      }
+    },
+    {
+      "id": "apple3",
+      "dats": ["Apple III"],
+      "folders": {
+        "mister": "Apple-III"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["woz", "dsk", "do", "po", "nib", "2mg", "hdv"]
+      }
+    },
+    {
+      "id": "macintosh",
+      "dats": ["Apple Macintosh"],
+      "folders": {
+        "mister": "MACPLUS"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["dsk", "img", "vhd"]
+      }
+    },
+    {
+      "id": "bbcmicro",
+      "dats": ["Acorn BBC"],
+      "folders": {
+        "mister": "BBCMicro"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["ssd", "dsd", "vhd"]
+      }
+    },
+    {
+      "id": "electron",
+      "dats": ["Acorn Electron"],
+      "folders": {
+        "mister": "AcornElectron"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["adf", "adm", "adl", "ssd", "dsd", "uef", "cas", "rom", "bin", "vhd"]
+      }
+    },
+    {
+      "id": "atom",
+      "dats": ["Acorn Atom"],
+      "folders": {
+        "mister": "AcornAtom"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["uef", "csw"]
+      }
+    },
+    {
+      "id": "archimedes",
+      "dats": ["Acorn - Archimedes", "Acorn Archimedes"],
+      "folders": {
+        "mister": "ARCHIE"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["adf", "hdf"]
+      }
+    },
+    {
+      "id": "c16",
+      "dats": ["Commodore C16, C116 & Plus-4"],
+      "folders": {
+        "mister": "C16"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["d64", "g64", "prg", "tap", "bin"]
+      }
+    },
+    {
+      "id": "c128",
+      "dats": ["Commodore C128"],
+      "folders": {
+        "mister": "C128"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["d64", "g64", "d71", "g71", "d81", "prg", "crt"]
+      }
+    },
+    {
+      "id": "pet",
+      "dats": ["Commodore PET"],
+      "folders": {
+        "mister": "PET2001"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["prg", "tap", "d64", "d80", "d82"]
+      }
+    },
+    {
+      "id": "oric",
+      "dats": ["Tangerine Oric-1 & Oric Atmos"],
+      "folders": {
+        "mister": "Oric"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["tap", "sna", "dsk", "nib", "do"]
+      }
+    },
+    {
+      "id": "samcoupe",
+      "dats": ["MGT Sam Coupe"],
+      "folders": {
+        "mister": "SAMCOUPE"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["dsk", "mgt", "img"]
+      }
+    },
+    {
+      "id": "coco",
+      "dats": ["Tandy Radio Shack TRS-80 Color Computer"],
+      "folders": {
+        "mister": "CoCo2"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["ccc", "rom", "dsk", "cas"]
+      }
+    },
+    {
+      "id": "dragon",
+      "dats": ["Dragon Data Dragon"],
+      "folders": {
+        "mister": "CoCo2"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["ccc", "rom", "dsk", "cas"]
+      }
+    },
+    {
+      "id": "mc10",
+      "dats": ["Tandy Radio Shack TRS-80 MC-10"],
+      "folders": {
+        "mister": "AliceMC10"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["c10"]
+      }
+    },
+    {
+      "id": "trs80",
+      "dats": ["Tandy Radio Shack TRS-80 Model I"],
+      "folders": {
+        "mister": "TRS-80"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["cmd", "bas", "cas", "dsk", "jv1"]
+      }
+    },
+    {
+      "id": "colourgenie",
+      "dats": ["EACA EG2000 Colour Genie"],
+      "folders": {
+        "mister": "eg2000"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["cas"]
+      }
+    },
+    {
+      "id": "jupiterace",
+      "dats": ["Jupiter Cantab Jupiter Ace"],
+      "folders": {
+        "mister": "Jupiter"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["ace"]
+      }
+    },
+    {
+      "id": "camputerslynx",
+      "dats": ["Camputers Lynx"],
+      "folders": {
+        "mister": "Lynx48"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["tap", "tzx", "wav", "ldf"]
+      }
+    },
+    {
+      "id": "laser200",
+      "dats": ["VTech Laser 200"],
+      "folders": {
+        "mister": "Laser"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["vz", "dsk", "wav", "cas", "rom"]
+      }
+    },
+    {
+      "id": "mtx",
+      "dats": ["Memotech MTX"],
+      "folders": {
+        "mister": "MTX512"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["mtx", "wav"]
+      }
+    },
+    {
+      "id": "aquarius",
+      "dats": ["Mattel Aquarius"],
+      "folders": {
+        "mister": "AQUARIUS"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["caq", "bin"]
+      }
+    },
+    {
+      "id": "interact",
+      "dats": ["Interact Family Computer"],
+      "folders": {
+        "mister": "Interact"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["cin", "k7"]
+      }
+    },
+    {
+      "id": "galaksija",
+      "dats": ["Galaksija Galaksija"],
+      "folders": {
+        "mister": "Galaksija"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["gtp", "tap"]
+      }
+    },
+    {
+      "id": "orao",
+      "dats": ["PEL Varazdin Orao"],
+      "folders": {
+        "mister": "ORAO"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["tap"]
+      }
+    },
+    {
+      "id": "homelab",
+      "dats": ["HomeLab HomeLab"],
+      "folders": {
+        "mister": "Homelab"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["htp"]
+      }
+    },
+    {
+      "id": "enterprise",
+      "dats": ["Enterprise 64 & 128"],
+      "folders": {
+        "mister": "Enterprise"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["img", "dsk", "rom", "vhd"]
+      }
+    },
+    {
+      "id": "pc",
+      "dats": ["IBM PC Compatibles"],
+      "folders": {
+        "mister": "AO486"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["img", "ima", "vfd", "vhd", "iso", "cue", "chd"]
+      }
+    },
+    {
+      "id": "pcjr",
+      "dats": ["IBM PCjr"],
+      "folders": {
+        "mister": "PCjr"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["jrc", "img", "ima", "vfd"]
+      }
+    },
+    {
+      "id": "ti99",
+      "dats": ["Texas Instruments TI-99 4A"],
+      "folders": {
+        "mister": "TI-99_4A"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["m99", "bin", "dsk"]
+      }
+    },
+    {
+      "id": "sordm5",
+      "dats": ["Sord M5"],
+      "folders": {
+        "mister": "Sord M5"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["cas", "bin", "rom"]
+      }
+    },
+    {
+      "id": "svi",
+      "dats": ["Spectravideo SVI-318 & SVI-328"],
+      "folders": {
+        "mister": "SVI328"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["bin", "rom", "cas", "dsk", "imd"]
+      }
+    },
+    {
+      "id": "einstein",
+      "dats": ["Tatung Einstein TC-01"],
+      "folders": {
+        "mister": "TatungEinstein"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["dsk"]
+      }
+    },
+    {
+      "id": "adam",
+      "dats": ["Coleco ColecoVision ADAM"],
+      "folders": {
+        "mister": "Adam"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["col", "ddp", "dsk"]
+      }
+    },
+    {
+      "id": "pc6001",
+      "dats": ["NEC PC-6001"],
+      "folders": {
+        "mister": "PC6001"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["cas", "p6", "p6t", "bin", "rom", "d88"]
+      }
+    },
+    {
+      "id": "pc8001",
+      "dats": ["NEC PC-8001"],
+      "folders": {
+        "mister": "PC8001"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["cmt", "n80", "d88"]
+      }
+    },
+    {
+      "id": "pc8801",
+      "dats": ["NEC PC-8801"],
+      "folders": {
+        "mister": "PC8801"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["d88", "cmt", "t88"]
+      }
+    },
+    {
+      "id": "fm7",
+      "dats": ["Fujitsu FM-7", "Fujitsu FM77-AV"],
+      "folders": {
+        "mister": "FM-7"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["d77", "d88", "t77"]
+      }
+    },
+    {
+      "id": "x1",
+      "dats": ["Sharp X1"],
+      "folders": {
+        "mister": "SharpX1"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["d88", "2d", "tap"]
+      }
+    },
+    {
+      "id": "sharpmz",
+      "dats": ["Sharp MZ-700", "Sharp MZ-800 & MZ-1500", "Sharp MZ-80B", "Sharp MZ-2000 & MZ-2200"],
+      "folders": {
+        "mister": "SharpMZ"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["mzf", "mzt", "mzq", "qdf", "dsk", "rom", "wav"]
+      }
+    },
+    {
+      "id": "mz2500",
+      "dats": ["Sharp MZ-2500"],
+      "folders": {
+        "mister": "SharpMZ2500"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["d88", "dsk", "hdm", "mzt", "bin"]
+      }
+    },
+    {
+      "id": "amstradpcw",
+      "dats": ["Amstrad PCW"],
+      "folders": {
+        "mister": "Amstrad PCW"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["dsk"]
+      }
+    },
+    {
+      "id": "astrocade",
+      "dats": ["Bally Professional Arcade & Astrocade"],
+      "folders": {
+        "mister": "Astrocade"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["bin"]
+      }
+    },
+    {
+      "id": "pv2000",
+      "dats": ["Casio PV-2000"],
+      "folders": {
+        "mister": "Casio_PV-2000"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "rx78",
+      "dats": ["Bandai Gundam RX-78"],
+      "folders": {
+        "mister": "RX78"
+      },
+      "archives": {
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "tomytutor",
+      "dats": ["Tomy Tutor & Pyuuta"],
+      "folders": {
+        "mister": "TomyTutor"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["cas", "rom"]
+      }
+    },
+    {
+      "id": "altair",
+      "dats": ["MITS Altair 8800"],
+      "folders": {
+        "mister": "Altair8800"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["rom"]
+      }
+    },
+    {
+      "id": "vector06c",
+      "dats": ["USSR Vector-06C"],
+      "folders": {
+        "mister": "VECTOR06"
+      },
+      "archives": {
+        "mister": ["zip"]
+      },
+      "formats": {
+        "mister": ["rom", "fdd", "edd"]
       }
     },
     {

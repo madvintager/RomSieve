@@ -84,6 +84,7 @@ public static class SortSettingsSerializer
         data["m3u_placement"] = s.M3uPlacement.ToConfigString();
         data["folder_per_disc_game"] = s.FolderPerDiscGame;
         data["frontend"] = s.Frontend.ToConfigString();
+        data["one_game_one_rom_per_platform"] = s.OneGameOneRomPerPlatform;
 
         // Filters of every convention
         data[ConfigSchema.FilterNotInDatKey] = s.FilterNotInDat;
@@ -191,6 +192,7 @@ public static class SortSettingsSerializer
             M3uPlacement = s.M3uPlacement,
             FolderPerDiscGame = s.FolderPerDiscGame,
             Frontend = s.Frontend,
+            OneGameOneRomPerPlatform = s.OneGameOneRomPerPlatform,
             AppendToDestination = s.AppendToDestination,
             DatFile = string.IsNullOrWhiteSpace(s.DatFile) ? null : s.DatFile.Trim(),
             DatRecursive = s.DatRecursive,
@@ -333,6 +335,7 @@ public static class SortSettingsSerializer
         if (TryGetString(data, "m3u_placement", out var placement)) s.M3uPlacement = EnumExtensions.ParseM3uPlacementMode(placement);
         if (TryGetBool(data, "folder_per_disc_game", out var folderPerDiscGame)) s.FolderPerDiscGame = folderPerDiscGame;
         if (TryGetString(data, "frontend", out var frontend)) s.Frontend = EnumExtensions.ParseFrontendTarget(frontend);
+        if (TryGetBool(data, "one_game_one_rom_per_platform", out var perPlatform)) s.OneGameOneRomPerPlatform = perPlatform;
     }
 
     private static void ReadTosecFilters(IReadOnlyDictionary<string, object?> data, SortSettings s)
