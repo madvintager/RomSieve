@@ -137,6 +137,16 @@ public sealed class TiebreakExplanationTests : IDisposable
                 f.PriorityLanguages = ["fr"];
             }
         ),
+        // A complete set that loses to a complete set of more disks lacks nothing: it was said to be an "Incomplete
+        // multi-disk set (2/2 disks found)" (The Kristal on the Atari ST, in four disks or in two)
+        ["more_disks"] = (
+            [
+                "Kristal, The (1990)(Addictive)(Disk 1 of 4).st", "Kristal, The (1990)(Addictive)(Disk 2 of 4).st",
+                "Kristal, The (1990)(Addictive)(Disk 3 of 4).st", "Kristal, The (1990)(Addictive)(Disk 4 of 4).st",
+                "Kristal, The (1990)(Addictive)(Disk 1 of 2)[2 Disks Version].st", "Kristal, The (1990)(Addictive)(Disk 2 of 2)[2 Disks Version].st"
+            ],
+            f => f.PriorityLanguages = ["en"]
+        ),
         ["name"] = (["Game (1990)(Pub)(FR).adf", "Game (1990)(Publisher)(FR).adf"], f => f.PriorityLanguages = ["fr"]),
         ["name_order"] = (["Game (1990)(PubA)(FR).adf", "Game (1990)(PubB)(FR).adf"], f => f.PriorityLanguages = ["fr"]),
         // For an AGA Amiga, the AGA and OCS versions of a game are one game, and the AGA one wins
@@ -216,6 +226,8 @@ public sealed class TiebreakExplanationTests : IDisposable
         { "set_over_single", "en", "Sim City (1989)(Infogrames)(FR).dsk", "complete set of 2 disks preferred to a single-disk release" },
         { "single_over_incomplete_set", "fr", "Sim City (1989)(Infogrames)(FR)(Disk 1 of 2).dsk", "Set multi-disquettes incomplet (1/2 disques trouvés)" },
         { "complete_and_cleaner_set", "fr", "Zak (1988)(Lucas)(FR)(Disk 1 of 2)[cr X].adf", "version originale vs modifiée" },
+        { "more_disks", "fr", "Kristal, The (1990)(Addictive)(Disk 2 of 2)[2 Disks Version].st", "set complet de 4 disques préféré à un set complet de 2 disques" },
+        { "more_disks", "en", "Kristal, The (1990)(Addictive)(Disk 1 of 2)[2 Disks Version].st", "complete set of 4 disks preferred to a complete set of 2 disks" },
         // The last tiebreak, on the name: it was said to be the "clean/official" release, which nothing had compared
         { "name", "fr", "Game (1990)(Publisher)(FR).adf", "nom de fichier le plus court" },
         { "name", "en", "Game (1990)(Publisher)(FR).adf", "shorter file name" },

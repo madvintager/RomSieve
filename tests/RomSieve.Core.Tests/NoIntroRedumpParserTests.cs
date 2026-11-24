@@ -235,13 +235,18 @@ public sealed class NoIntroRedumpParserTests
             "Elite (Europe) (Demo 1) (Game).md",
             "Tomoyasu Hotei - Stolen Song (Japan) (Taikenban 2).bin",
             "Turok - Dinosaur Hunter (USA) (Demo) (Kiosk, E3 1997).z64",
-            "Astronoka (Japan) (Demo Movie).bin"
+            "Astronoka (Japan) (Demo Movie).bin",
+            // A word before it tells its kind: 23 "(Auto Demo)" of the real Nintendo and Sega DATs were kept as games
+            "Superman (USA) (Auto Demo).sfc",
+            "Jikkyou Powerful Pro Yakyuu (Japan) (Kiosk Demo).sfc"
         })
         {
             _parser.ParseFilename(demo).Demo.Should().Be("demo", demo);
         }
 
         _parser.ParseFilename("Demolition Man (Europe) (Demolition).md").Demo.Should().BeNull();
+        _parser.ParseFilename("Pandemonium (USA) (Pandemonium Edition).bin").Demo.Should().BeNull();
+        _parser.ParseFilename("Game (USA) (Free Sample Pack).bin").Demo.Should().BeNull("a sample is only a sample alone or first");
 
         var pBad = _parser.ParseFilename("Super Mario Bros. (USA) [b].nes");
         pBad.IsBadDump.Should().BeTrue();
@@ -301,6 +306,17 @@ public sealed class NoIntroRedumpParserTests
     [InlineData("Super Mario 64 (USA) (LodgeNet).z64", true, "LodgeNet")]
     [InlineData("Castlevania (USA) (Castlevania Anniversary Collection).nes", true, "Castlevania Anniversary Collection")]
     [InlineData("Shantae (USA) (Limited Run Games).gbc", true, "Limited Run Games")]
+    // Tags of the real Nintendo DATs a sort kept, the first three even in place of the original cartridge
+    [InlineData("Jackal (World) (Konami Collector's Series).nes", true, "Konami Collector's Series")]
+    [InlineData("Stone Protectors (World) (Steam).sfc", true, "Steam")]
+    [InlineData("Dig Dug II (USA, Europe) (Namco Museum Archives Vol 2).nes", true, "Namco Museum Archives Vol 2")]
+    [InlineData("Mappy-Land (Japan) (Namcot Collection, Namco Museum Archives Vol 1).nes", true, "Namcot Collection, Namco Museum Archives Vol 1")]
+    [InlineData("Mega Man 2 (USA) (Mega Man Legacy Collection).nes", true, "Mega Man Legacy Collection")]
+    [InlineData("DuckTales (USA) (The Disney Afternoon Collection).nes", true, "The Disney Afternoon Collection")]
+    [InlineData("Shatterhand (USA) (Switch).nes", true, "Switch")]
+    [InlineData("Ninja Gaiden (USA) (Retro-Bit Generations).nes", true, "Retro-Bit Generations")]
+    // A collector's edition is a re-release, a collector alone is no tag of one
+    [InlineData("Game (USA) (Collector).nes", false, null)]
     public void NoIntroRereleaseTagsParsing_ShouldDetectModernRereleases(
         string filename,
         bool expectedIsRerelease,

@@ -280,9 +280,10 @@ public sealed class CatalogAuditTests : IDisposable
     }
 
     [Fact]
-    public async Task CrcAloneInAnEarlierDat_ShouldCount_WhenThatDatHasASingleEntryOfIt()
+    public async Task CrcAloneInAnEarlierDat_ShouldNotCount_WhenTheDatOfTheRomKnowsItsSize()
     {
-        // An earlier DAT with a single entry of the CRC32, of another size, knows the file by its CRC32 alone
+        // An earlier DAT with a single entry of the CRC32, of another size, does not take the file its own DAT knows by
+        // its size and CRC32 (an Atari ST and a C64 image of the real TOSEC DATs share a CRC32)
         WriteDat("A.dat", AtariSt, "TOSEC",
             ("Other Size (1990)(Pub)", $"""<rom name="Other Size (1990)(Pub).st" size="{SharedData.Length + 100}" crc="{Crc(SharedData)}"/>"""));
         WriteDat("B.dat", Amiga, "TOSEC",
@@ -297,8 +298,13 @@ public sealed class CatalogAuditTests : IDisposable
         var (_, report) = await AuditAsync(config);
         var simulation = await _services.Processor.ExecuteAsync(config);
 
-        Names(Game(report, Amiga, "Shared (1990)(Pub)"), "sorted_with").Should().Equal(AtariSt);
-        simulation.Items.Single().DatName.Should().Be(AtariSt);
+        var game = Game(report, Amiga, "Shared (1990)(Pub)");
+        Names(game, "sorted_with").Should().BeEmpty("a sort writes it with its own DAT");
+        Names(game, "also_in").Should().BeEmpty();
+        var item = simulation.Items.Single();
+        item.DatName.Should().Be(Amiga);
+        item.OtherDats.Should().BeEmpty();
+        item.Status.Should().Be(FileStatus.Valid);
     }
 
     [Fact]

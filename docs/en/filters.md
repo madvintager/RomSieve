@@ -73,10 +73,10 @@ differently, save a [profile](settings-and-profiles.md#named-profiles) for each 
 | **Pirate versions** *(No-Intro / Redump, MAME)* | - | Bootlegs `(Pirate)` | Bootlegs `(bootleg)` | **No** |
 | **Translations** | Fan translations `[tr]` | Unofficial translation patches `(Translated)` | - | Yes |
 | **Development versions** | alpha, beta, proto, preview | Beta, Proto, Sample, Pre-Release | prototype, beta, alpha, preview, location test | Yes |
-| **Demos** | Demos `(demo)` | Demo, Kiosk, Taikenban, numbered or described too (`(Demo 2)`, `(Taikenban 1)`) | `(demo)` | Yes |
+| **Demos** | Demos `(demo)` | Demo, Kiosk, Taikenban, numbered or described too (`(Demo 2)`, `(Taikenban 1)`, `(Auto Demo)`) | `(demo)` | Yes |
 | **Public domain and freeware** *(TOSEC)* | PD, freeware, shareware... | - | - | Yes |
 | **Unofficial releases** *(No-Intro / Redump)* | - | Unl, Homebrew, Aftermarket | - | Yes |
-| **Modern re-releases** *(No-Intro / Redump)* | - | Virtual Console, Switch Online, Classic Mini, LodgeNet... | - | Yes |
+| **Modern re-releases** *(No-Intro / Redump)* | - | Virtual Console, Switch Online, Classic Mini, LodgeNet, Steam, Switch, compilations (`(Namco Museum Archives Vol 1)`, `(... Collection)`)... | - | Yes |
 | **BIOS** *(No-Intro / Redump)* | - | Name that starts with `[BIOS]` | - | Yes |
 
 With the MAME convention, the categories are read in the description of the machine, and the boxes a MAME set never

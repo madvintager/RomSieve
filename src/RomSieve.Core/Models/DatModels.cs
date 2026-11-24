@@ -509,7 +509,8 @@ public sealed partial class DatCatalog
 
     /// <summary>
     /// The DATs of a lot that know a file, in the order of the lot, each with its matches
-    /// (<see cref="FindAllMatches"/> of its catalog); empty for a catalog of a single DAT. Only the DATs the index names are
+    /// (<see cref="FindAllMatches"/> of its catalog); empty for a catalog of a single DAT. When one of them knows it by
+    /// its size and CRC32, the DATs that only know its CRC32 (an entry of another size) are left out. Only the DATs the index names are
     /// queried (and read when they are read on demand): those with the CRC32 (<see cref="DatsWithCrc"/>), and, for a
     /// lookup by SHA-1, those with a disk of it (<see cref="DatsWithDisk"/>: a SHA-1 only finds disks in a lot); every DAT
     /// for a lookup by MD5 alone, which nothing in a run makes.
@@ -539,13 +540,26 @@ public sealed partial class DatCatalog
             candidates = DatsWithCrc(crc);
         }
 
-        var found = new List<(DatLotMember, IReadOnlyList<DatRomEntry>)>();
+        var found = new List<(DatLotMember Dat, IReadOnlyList<DatRomEntry> Matches)>();
         foreach (var index in candidates)
         {
             var matches = Dats[index].Catalog.FindAllMatches(fileSize, crc, md5, sha1);
             if (matches.Count > 0)
             {
                 found.Add((Dats[index], matches));
+            }
+        }
+
+        // A DAT that knows the file by its size and CRC32 outranks those that only know its CRC32, the single entry of
+        // it they have being of another size: two files of two machines can share a CRC32 (a C64 disk image and an Atari
+        // ST one), and the first DAT of the lot would otherwise take a file of a later one. With no DAT of its size, the
+        // CRC32 alone still decides (a ROM with a copier header the DAT does not count)
+        if (!string.IsNullOrEmpty(crc) && found.Count > 1)
+        {
+            var bySize = found.Where(f => f.Matches.Any(m => !m.IsDisk && m.Size == fileSize)).ToList();
+            if (bySize.Count > 0 && bySize.Count < found.Count)
+            {
+                return bySize;
             }
         }
 

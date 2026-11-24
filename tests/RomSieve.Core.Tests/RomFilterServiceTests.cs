@@ -165,7 +165,7 @@ public sealed class RomFilterServiceTests
         okDev.Should().BeFalse();
         _services.I18n.Format(reasonDev).Should().Contain("développement");
 
-        // 2. Ignore modifications in priority
+        // 2. Ignore modifications in priority: the modified releases only, the development version stays excluded
         var cfgIgnore = new FilterConfig
         {
             OneGameOneRom = true,
@@ -175,7 +175,47 @@ public sealed class RomFilterServiceTests
         };
         Filter.EvaluateFilter(pCrack, cfgIgnore).IsKept.Should().BeTrue();
         Filter.EvaluateFilter(pHack, cfgIgnore).IsKept.Should().BeTrue();
-        Filter.EvaluateFilter(pDev, cfgIgnore).IsKept.Should().BeTrue();
+        Filter.EvaluateFilter(pDev, cfgIgnore).Reason!.Key.Should().Be("reason.dev_version_excluded");
+    }
+
+    [Theory]
+    [InlineData("77a (World) (Presence of Mind '98) (Unl).z64", "Parution non officielle exclue (Unlicensed)")]
+    [InlineData("Flappy Bird (World) (Homebrew).nes", "Parution non officielle exclue (Unlicensed)")]
+    public void NoIntroUnofficialRelease_ShouldBeExcludedAsAnUnofficialReleaseNotAsFreeSoftware(string name, string expected)
+    {
+        // It was said "Version libre / PD exclue (Unlicensed)", the reason of the TOSEC free software
+        var (isKept, reason) = Filter.EvaluateFilter(NoIntro.ParseFilename(name), new FilterConfig { NoIntroExcludeUnlicensed = true });
+
+        isKept.Should().BeFalse();
+        reason!.Key.Should().Be("reason.unofficial_excluded");
+        _services.I18n.Format(reason).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("Krabat-Schach v0.0a (1986-03-22)(Schmidt, Ulf-E.)(PD)[tr en].st", "reason.translation_excluded")]
+    [InlineData("Operation Jupiter (1988)(Infogrames)(FR)[tr en-de partial].st", "reason.translation_excluded")]
+    [InlineData("Azarian v0.87b (1987)(Synergy)(beta).st", "reason.dev_version_excluded")]
+    [InlineData("V2 (1988)(Ubisoft)(fr)(Disk 1 of 2)(proto).dsk", "reason.dev_version_excluded")]
+    [InlineData("Firestone, The (1990)(Simon Avery)(PD).dsk", "reason.free_pd_excluded")]
+    [InlineData("Paintball Training (2022-12-28)(Altarenus-DOG)(FW).dsk", "reason.free_pd_excluded")]
+    [InlineData("4-7-11 v1.04 (1992)(EasyPill)(SW).st", "reason.free_pd_excluded")]
+    public void IgnoreModificationsInPriority_ShouldStillExcludeTranslationsDevelopmentVersionsAndFreeSoftware(string name, string reason)
+    {
+        // Real TOSEC names a sort with this option kept although their exclusions were checked
+        var config = new FilterConfig
+        {
+            OneGameOneRom = true,
+            IgnoreModificationsInPriority = true,
+            ExcludeModifications = true,
+            ExcludeTranslations = true,
+            ExcludeDevVersions = true,
+            ExcludeFreePd = true
+        };
+
+        var (isKept, why) = Filter.EvaluateFilter(Tosec.ParseFilename(name), config);
+
+        isKept.Should().BeFalse();
+        why!.Key.Should().Be(reason);
     }
 
     [Fact]

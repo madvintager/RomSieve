@@ -259,6 +259,51 @@ public sealed class DatLotSortTests : IDisposable
         ItemOf(result, "other_size.bin").Crc32.Should().BeEmpty("no DAT of the lot has a ROM of this size");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FileOfALaterDat_ShouldNotBeTakenByAnEarlierDatThatOnlyHasItsCrc32(bool withItsDat)
+    {
+        // The real TOSEC DATs: "Amoeba Wars (1990)(Too Hip).st" (368,640 bytes) and "California Driver (1990)(-)[cr
+        // Legend][t +2 Legend][a].d64" (174,848 bytes) share the CRC32 5bdb53b1. The Atari ST DAT comes first in the lot
+        // and has a single entry of that CRC32: it took the C64 disk, which then lost to the Atari ST game
+        const string atariSt = "Atari ST - Games - [ST]";
+        const string c64 = "Commodore C64 - Games - Racing - [D64]";
+        var disk = Encoding.ASCII.GetBytes("CALIFORNIA DRIVER C64 DISK IMAGE");
+        WriteDat("Atari ST - Games - [ST] (TOSEC-v2025-01-15_CM).dat", atariSt, "TOSEC",
+            ("Amoeba Wars (1990)(Too Hip)", null,
+                $"""<rom name="Amoeba Wars (1990)(Too Hip).st" size="{disk.Length + 100}" crc="{Crc(disk)}"/>"""));
+        // Without its entry, the C64 DAT still has a disk of its size (a file is only hashed for a size of the lot)
+        var otherDisk = Encoding.ASCII.GetBytes("ANOTHER C64 GAME OF THE SAME SIZE");
+        otherDisk = otherDisk[..disk.Length];
+        WriteDat("Commodore C64 - Games - Racing - [D64] (TOSEC-v2025-02-16_CM).dat", c64, "TOSEC",
+            withItsDat
+                ? ("California Driver (1990)(-)[a]", null, Rom("California Driver (1990)(-)[a].d64", disk))
+                : ("Other Game (1990)(-)", null, Rom("Other Game (1990)(-).d64", otherDisk)));
+
+        WriteSource("California Driver (1990)(-)[a].d64", disk);
+        var logs = new List<LogMessage>();
+
+        var result = await SimulateAsync(Config(c => c.FolderPerDat = true), logs);
+
+        var item = result.Items.Single();
+        item.Status.Should().Be(FileStatus.Valid);
+        if (withItsDat)
+        {
+            item.DatName.Should().Be(c64, "its own DAT knows it by its size and CRC32");
+            item.DatGameName.Should().Be("California Driver (1990)(-)[a]");
+            item.OtherDats.Should().BeEmpty("a CRC32 of another size does not make the Atari ST DAT know it");
+            logs.Should().NotContain(log => log.Message.Key == "log.dat_lot_other_dats");
+        }
+        else
+        {
+            // No entry of its size and CRC32: the CRC32 alone still decides, as with a single DAT (a ROM with a copier
+            // header the DAT does not count)
+            item.DatName.Should().Be(atariSt);
+            item.DatGameName.Should().Be("Amoeba Wars (1990)(Too Hip)");
+        }
+    }
+
     [Fact]
     public async Task MixedLot_ShouldSortEachFileWithTheConventionAndTheFiltersOfItsDat()
     {

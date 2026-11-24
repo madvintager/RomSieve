@@ -75,7 +75,7 @@ public sealed class FilterEvaluator : IFilterEvaluator
             if (config.NoIntroExcludeDevVersions && !string.IsNullOrEmpty(item.DevStatus))
                 return (false, LocalizedMessage.Create("reason.dev_version_excluded", ("status", item.DevStatus)));
             if (config.NoIntroExcludeUnlicensed && !string.IsNullOrEmpty(item.Copyright))
-                return (false, LocalizedMessage.Create("reason.free_pd_excluded", ("copyright", item.Copyright)));
+                return (false, LocalizedMessage.Create("reason.unofficial_excluded", ("copyright", item.Copyright)));
             if (config.NoIntroExcludeDemos && !string.IsNullOrEmpty(item.Demo))
                 return (false, LocalizedMessage.Create("reason.demo_excluded"));
             if (config.NoIntroExcludeRereleases && item.IsRerelease)
@@ -225,29 +225,28 @@ public sealed class FilterEvaluator : IFilterEvaluator
                 return (false, LocalizedMessage.Create("reason.virus_excluded"));
         }
 
+        // "Allow modified releases if no clean version exists" only lets the modified releases through, the 1G1R then
+        // ranking them after the clean ones: translations, development versions and free software stay excluded
         var skipModifications = config.OneGameOneRom && config.IgnoreModificationsInPriority;
-        if (!skipModifications)
+        if (!skipModifications && config.ExcludeModifications &&
+            (item.IsCrack || item.IsTrainer || item.IsHack || item.IsPirate || item.IsFix || item.IsModified))
         {
-            if (config.ExcludeModifications &&
-                (item.IsCrack || item.IsTrainer || item.IsHack || item.IsPirate || item.IsFix || item.IsModified))
-            {
-                if (item.IsCrack) return (false, LocalizedMessage.Create("reason.crack_excluded"));
-                if (item.IsTrainer) return (false, LocalizedMessage.Create("reason.trainer_excluded"));
-                if (item.IsHack) return (false, LocalizedMessage.Create("reason.hack_excluded"));
-                if (item.IsPirate) return (false, LocalizedMessage.Create("reason.pirate_excluded"));
-                if (item.IsFix) return (false, LocalizedMessage.Create("reason.fix_excluded"));
-                return (false, LocalizedMessage.Create("reason.modified_excluded"));
-            }
-
-            if (config.ExcludeTranslations && item.IsTranslation)
-                return (false, LocalizedMessage.Create("reason.translation_excluded"));
-
-            if (config.ExcludeDevVersions && !string.IsNullOrEmpty(item.DevStatus))
-                return (false, LocalizedMessage.Create("reason.dev_version_excluded", ("status", item.DevStatus)));
-
-            if (config.ExcludeFreePd && !string.IsNullOrEmpty(item.Copyright))
-                return (false, LocalizedMessage.Create("reason.free_pd_excluded", ("copyright", item.Copyright)));
+            if (item.IsCrack) return (false, LocalizedMessage.Create("reason.crack_excluded"));
+            if (item.IsTrainer) return (false, LocalizedMessage.Create("reason.trainer_excluded"));
+            if (item.IsHack) return (false, LocalizedMessage.Create("reason.hack_excluded"));
+            if (item.IsPirate) return (false, LocalizedMessage.Create("reason.pirate_excluded"));
+            if (item.IsFix) return (false, LocalizedMessage.Create("reason.fix_excluded"));
+            return (false, LocalizedMessage.Create("reason.modified_excluded"));
         }
+
+        if (config.ExcludeTranslations && item.IsTranslation)
+            return (false, LocalizedMessage.Create("reason.translation_excluded"));
+
+        if (config.ExcludeDevVersions && !string.IsNullOrEmpty(item.DevStatus))
+            return (false, LocalizedMessage.Create("reason.dev_version_excluded", ("status", item.DevStatus)));
+
+        if (config.ExcludeFreePd && !string.IsNullOrEmpty(item.Copyright))
+            return (false, LocalizedMessage.Create("reason.free_pd_excluded", ("copyright", item.Copyright)));
 
         if (config.ExcludeDemos && !string.IsNullOrEmpty(item.Demo))
             return (false, LocalizedMessage.Create("reason.demo_excluded"));

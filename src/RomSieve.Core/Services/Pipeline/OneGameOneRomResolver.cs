@@ -940,6 +940,16 @@ public sealed partial class OneGameOneRomResolver
             return LocalizedMessage.Create("reason.1g1r_reason_complete_set_over_single", ("total", winner.Completeness));
         }
 
+        // A complete set that lost to a complete set of more disks (the completeness criterion): it lacks nothing (it
+        // was said "Incomplete multi-disk set (2/2 disks found)", a 2-disk version of The Kristal against the 4 disks)
+        if (loser.ExpectedTotal > 1 && loser.Completeness >= loser.ExpectedTotal)
+        {
+            return LocalizedMessage.Create(
+                "reason.1g1r_reason_more_disks",
+                ("w_total", winner.Completeness),
+                ("l_total", loser.Completeness));
+        }
+
         // The disks the loser lacks out of its own set: the winner may hold another number of disks, or one only (an
         // incomplete set that loses to a single disk was said to hold "1/1" disks). A set whose total is unknown is
         // measured against the winner

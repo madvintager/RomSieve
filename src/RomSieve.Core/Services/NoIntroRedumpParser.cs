@@ -48,8 +48,9 @@ public sealed partial class NoIntroRedumpParser : INoIntroRedumpParser
     [GeneratedRegex(@"^Dis[ck]\s*(\d+)(?:\s*of\s*(\d+))?(?:(?:\s*[,:-]|\s+(?=[a-z]))\s*\S.*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DiscSegmentRegex();
 
-    // A demo, alone or followed by its number or description; not a word that only starts like it ("Demolition")
-    [GeneratedRegex(@"^(?:demo|kiosk|sample|taikenban)(?![a-z])", RegexOptions.CultureInvariant)]
+    // A demo, alone, followed by its number or description, or after a word that tells its kind ("Auto Demo", "Kiosk
+    // Demo"); not a word that only starts or ends like it ("Demolition", "Pandemonium"). A sample only alone or first
+    [GeneratedRegex(@"(?<![a-z])(?:demo|kiosk|taikenban)(?![a-z])|^sample(?![a-z])", RegexOptions.CultureInvariant)]
     private static partial Regex DemoSegmentRegex();
 
     // The date of a build, given to development versions: "(1999-10-07)", an unknown day "(1999-10-xx)", or with the
@@ -264,7 +265,26 @@ public sealed partial class NoIntroRedumpParser : INoIntroRedumpParser
         "strictly limited games",
         "piko interactive",
         "super fighter team",
-        "columbus circle"
+        "columbus circle",
+
+        // Digital storefronts and later machines a game was dumped from
+        "steam",
+        "gog",
+        "digital",
+        "switch",
+        "ps vita",
+        "ps4",
+        "ps5",
+        "xbox",
+        "nintendo classics",
+        "modretro chromatic",
+
+        // Modern compilations of older games
+        "konami collector's series",
+        "namcot collection",
+        "qubyte classics",
+        "toaplan arcade garage",
+        "sega 3d classics"
     };
 
     private static readonly string[] NoIntroRereleaseSubstrings =
@@ -278,7 +298,13 @@ public sealed partial class NoIntroRedumpParser : INoIntroRedumpParser
         "collection of mana",
         "collection of saga",
         "seiken densetsu collection",
-        "classic games collection"
+        "classic games collection",
+
+        // "Namco Museum Archives Vol 1", "Retro-Bit Generations", and every "... Collection" a game was extracted from
+        // ("Mega Man Legacy Collection", "Disney Afternoon Collection", "Marvel MaXimum Collection")
+        "namco museum",
+        "retro-bit",
+        "collection"
     ];
 
     private static readonly HashSet<string> PalCountries = new(StringComparer.OrdinalIgnoreCase)

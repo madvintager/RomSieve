@@ -262,8 +262,9 @@ internal sealed class CatalogAuditor
 
     /// <summary>
     /// The DATs of the lot, by index and in its order, that know the file of a ROM of the DAT <paramref name="own"/>, as
-    /// a sort compares a file with each DAT: by its size and CRC32 (or its CRC32 alone, when a DAT has a single entry of
-    /// it), the SHA-1 compared when it is verified; a disk by its SHA-1. The DAT of the ROM is always one of them.
+    /// a sort compares a file with each DAT: by its size and CRC32, the SHA-1 compared when it is verified (a DAT with
+    /// the CRC32 alone, of another size, never counts, the DAT of the ROM knowing its file by its size); a disk by its
+    /// SHA-1. The DAT of the ROM is always one of them.
     /// </summary>
     private List<int> KnownBy(
         int own,
@@ -293,9 +294,16 @@ internal sealed class CatalogAuditor
                 continue;
             }
 
-            // Same size and CRC32 without a SHA-1 to compare: the DAT knows the file; otherwise its entries decide
+            // The DAT of the ROM knows its file by its size: a DAT with the CRC32 alone, of another size, does not count
+            // (DatCatalog.FindMatchesByDat). Same size and CRC32 without a SHA-1 to compare: the DAT knows the file;
+            // otherwise its entries decide
             var exact = keys.Where(key => key.Dat == dat && key.Size == rom.Size).ToList();
-            var knows = exact.Count > 0 && (sha1 is null || !exact[0].HasSha1)
+            if (exact.Count == 0)
+            {
+                continue;
+            }
+
+            var knows = sha1 is null || !exact[0].HasSha1
                 || Lookup(dat, lookups, cancellationToken).Knows(new ScanEntry(rom.Name, rom.Size), new EntryClassifier.Fingerprint(rom.Crc, 0, sha1));
             if (knows)
             {
