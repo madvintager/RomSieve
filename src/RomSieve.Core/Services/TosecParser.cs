@@ -13,12 +13,47 @@ namespace RomSieve.Core.Services;
 /// </summary>
 public sealed partial class TosecParser : ITosecParser
 {
+    /// <summary>
+    /// The extension that ends a TOSEC name: letters and digits, or a Hobeta extension of the ZX Spectrum, <c>$</c> and
+    /// one character (<c>.$b</c>, <c>.$c</c>, <c>.$0</c>, <c>.$!</c>), the type of a file taken out of a TR-DOS disk.
+    /// Without it, the names of the <c>[$B]</c> and <c>[Multipart]</c> DATs, which follow the convention, were
+    /// non-conforming: 3,005 ROMs and 1,922 games of the TOSEC pack.
+    /// </summary>
+    private const string ExtensionPattern = @"(?<extension>\.(?:[a-zA-Z0-9]+|\$[^\s.\\/]))";
 
     // Level 1 Macro Structural Regex according to TNC specification
     [GeneratedRegex(
-        @"^(?<base_title>.+?)(?:\s+\((?<demo>demo(?:-[a-z]+)?)\))?\s+\((?<date>(?:19|20|xx|\d{2})[0-9x\-]{2,8})\)\s*\((?<publisher>[^)]+)\)(?<opt_parens>(?:\s*\([^)]+\))*)(?<brackets>(?:\s*\[[^\]]+\])*)(?<extension>\.[a-zA-Z0-9]+)$",
+        @"^(?<base_title>.+?)(?:\s+\((?<demo>demo(?:-[a-z]+)?)\))?\s+\((?<date>(?:19|20|xx|\d{2})[0-9x\-]{2,8})\)\s*\((?<publisher>[^)]+)\)(?<opt_parens>(?:\s*\([^)]+\))*)(?<brackets>(?:\s*\[[^\]]+\])*)" + ExtensionPattern + "$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MacroTncRegex();
+
+    // An extension alone, as a TOSEC name ends (IsNameExtension)
+    [GeneratedRegex("^" + ExtensionPattern + "$", RegexOptions.CultureInvariant)]
+    private static partial Regex ExtensionOnlyRegex();
+
+    /// <summary>
+    /// Whether an extension (<c>.adf</c>, <c>.$b</c>) is one that ends a TOSEC name: <c>.NO_</c> or <c>.0-f</c> is not,
+    /// and a name ending with it follows no convention.
+    /// </summary>
+    public static bool IsNameExtension(string extension) => ExtensionOnlyRegex().IsMatch(extension);
+
+    // A name and its extension, as the minimal form ends
+    [GeneratedRegex(@"^(?<name>.+?)" + ExtensionPattern + "$", RegexOptions.CultureInvariant)]
+    private static partial Regex NameAndExtensionRegex();
+
+    // A parenthesis or a bracket that ends a name, after a space
+    [GeneratedRegex(@"\s+(?<group>\([^()]*\)|\[[^\[\]]*\])$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrailingGroupRegex();
+
+    // A compilation whose last title is followed by a dash and the flags of the whole image ("…(Elite)-[m Fuzion].st")
+    [GeneratedRegex(
+        @"^(?<body>.+[)\]])-(?<global>(?:\s*(?:\([^()]+\)|\[[^\[\]]+\]))+)" + ExtensionPattern + "$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex CompilationGlobalRegex();
+
+    // The " & " that separates two titles of a compilation, right after the parenthesis or bracket that ends the first
+    [GeneratedRegex(@"(?<=[)\]]) & ", RegexOptions.CultureInvariant)]
+    private static partial Regex CompilationSeparatorRegex();
 
     // Level 2.1 Title and Version Regex. A version starts with "v" followed by a digit, possibly after a dot or a
     // letter (v1.0, v.2, vP1.00), with a lowercase "r" followed by a digit (r59), or with "Rev " / "build ": a title
@@ -80,6 +115,15 @@ public sealed partial class TosecParser : ITosecParser
 
     [GeneratedRegex(@"^(?:Disk|Disc|Tape|Part)\s+(\d+)(?:\s+Side\s+[A-Z0-9])?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MediaSingleNumberRegex();
+
+    // The other numberings of a medium in the TOSEC names: a file of a program in several files ("File 1 of 3"), a disk
+    // of an unknown total ("Disk 1 of y"), a disk numbered by a letter ("Disk A", "Disk B Side 1": A is disk 1; not I, V
+    // nor X, which number disks in Roman numerals), a side numbered among the sides of a tape ("Side 1 of 2"). Without
+    // them, the files of a set shared one release, and the 1G1R kept one of them
+    [GeneratedRegex(
+        @"^(?:File\s+(?<num>\d+)(?:\s+of\s+(?<total>\d+))?(?:\s+Side\s+[A-Z0-9])?|(?:Disk|Disc|Tape|Part)\s+(?<num>\d+)\s+of\s+y(?:\s+Side\s+[A-Z0-9])?|(?:Disk|Disc)\s+(?<letter>[A-HJ-UWYZ])(?:\s+Side\s+[A-Z0-9])?|Side\s+(?<num>\d+)\s+of\s+(?<total>\d+))$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OtherMediaRegex();
 
     // Language regex (ISO 639-1 lowercase or M / M1-M9)
     [GeneratedRegex(@"^(?:[a-z]{2}(?:-[a-z]{2})*|[Mm]\d*)$", RegexOptions.CultureInvariant)]
@@ -194,11 +238,24 @@ public sealed partial class TosecParser : ITosecParser
         "CPC464", "CPC664", "CPC6128", "GX4000"
     };
 
+    // The copyright statuses of the TOSEC naming convention, the registered ("-R") ones and licenceware included, and
+    // their long forms
     private static readonly HashSet<string> CopyrightStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
-        "PD", "CW", "SW", "FW", "GW",
+        "PD", "CW", "CW-R", "SW", "SW-R", "FW", "GW", "GW-R", "LW",
         "Freeware", "Shareware", "Public Domain", "Cardware", "Giftware"
     };
+
+    // A free software licence, which TOSEC writes in the copyright field of recent homebrews: "(MIT)", "(GPLv3)",
+    // "(LGPL-3.0)", "(BSD-2)", "(Zlib)", "(MPL 2.0)", "(Apache 2.0)", "(CC BY-NC-SA 4.0)", "(CC0)", "(Unlicense)", "(ISC)".
+    // A name of its own ("BSD Compatibility Package 1", the label of a disk) is none
+    [GeneratedRegex(
+        @"^(?:L?GPL(?:v?\d(?:\.\d)?|-\d\.\d)?|MIT|BSD-?[234]|Zlib|MPL[ -]?\d\.\d|Apache[ -]\d\.\d|CC0(?: \d\.\d)?|CC[ -](?:BY|SA)(?:-(?:NC|ND|SA))*(?: \d\.\d)?|Unlicense|ISC)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FreeLicenceRegex();
+
+    /// <summary>Whether a copyright field names a free software licence (<c>MIT</c>, <c>GPLv3</c>, <c>CC0</c>...).</summary>
+    public static bool IsFreeLicence(string? copyright) => copyright is not null && FreeLicenceRegex().IsMatch(copyright);
 
     public string RestoreTitleArticles(string title) => RestoreTitleArticlesStatic(title);
 
@@ -301,20 +358,36 @@ public sealed partial class TosecParser : ITosecParser
 
     public static ParsedRomName ParseTosecFilenameStatic(string filename, string? filePath = null, long fileSize = 0)
     {
-        var match = MacroTncRegex().Match(filename);
-        if (!match.Success)
+        var isUnknown = IsUnknownName(filename);
+        if (!isUnknown && TryParseCompilation(filename, filePath, fileSize) is { } compilation)
         {
-            return new ParsedRomName
-            {
-                RawFilename = filename,
-                FilePath = filePath,
-                FileSize = fileSize,
-                IsTosecConform = false,
-                Title = Path.GetFileNameWithoutExtension(filename),
-                Extension = Path.GetExtension(filename)
-            };
+            return compilation;
         }
 
+        var match = MacroTncRegex().Match(filename);
+        if (match.Success)
+        {
+            return ParseMatch(match, filename, filePath, fileSize);
+        }
+
+        if (isUnknown && TryParseUnknown(filename, filePath, fileSize) is { } unknown)
+        {
+            return unknown;
+        }
+
+        return new ParsedRomName
+        {
+            RawFilename = filename,
+            FilePath = filePath,
+            FileSize = fileSize,
+            IsTosecConform = false,
+            Title = Path.GetFileNameWithoutExtension(filename),
+            Extension = Path.GetExtension(filename)
+        };
+    }
+
+    private static ParsedRomName ParseMatch(Match match, string filename, string? filePath, long fileSize)
+    {
         var baseTitle = match.Groups["base_title"].Value.Trim();
         var demo = match.Groups["demo"].Success ? match.Groups["demo"].Value : null;
         var date = match.Groups["date"].Value.Trim();
@@ -344,7 +417,25 @@ public sealed partial class TosecParser : ITosecParser
         var brackets = new BracketFields();
         PopulateBrackets(brackets, bracketsStr);
 
-        return new ParsedRomName
+        return Build(filename, filePath, fileSize, baseTitle, title, version, demo, date, publisher, extension, optParensStr, bracketsStr, opt, brackets);
+    }
+
+    private static ParsedRomName Build(
+        string filename,
+        string? filePath,
+        long fileSize,
+        string baseTitle,
+        string title,
+        string version,
+        string? demo,
+        string date,
+        string publisher,
+        string extension,
+        string optParensStr,
+        string bracketsStr,
+        OptParensFields opt,
+        BracketFields brackets) =>
+        new()
         {
             RawFilename = filename,
             FilePath = filePath,
@@ -366,7 +457,9 @@ public sealed partial class TosecParser : ITosecParser
             DiscLabel = opt.DiscLabel,
             DiscNumber = opt.DiscNumber,
             DiscTotal = opt.DiscTotal,
-            Copyright = opt.Copyright,
+            // "(PD)" in the place of the publisher ("ZZZ-UNK-Demo 1 by Schick, Bastian (1996) (PD)", "Vioris (19xx)(PD)")
+            // says the status of a release whose publisher is unknown
+            Copyright = opt.Copyright ?? (publisher.Equals("PD", StringComparison.OrdinalIgnoreCase) ? "PD" : null),
             DevStatus = opt.DevStatus,
             System = opt.System,
             Language = opt.Language,
@@ -393,7 +486,258 @@ public sealed partial class TosecParser : ITosecParser
             IsTrainer = brackets.IsTrainer,
             IsTranslation = brackets.IsTranslation
         };
+
+    /// <summary>
+    /// Whether a name is one TOSEC gives to a file it has not identified (<c>ZZZ-UNK-…</c>), which may not follow the
+    /// minimal form.
+    /// </summary>
+    private static bool IsUnknownName(string filename) => filename.StartsWith("ZZZ-UNK", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A name of a file TOSEC has not identified that lacks the minimal form (<c>ZZZ-UNK-10</c>,
+    /// <c>ZZZ-UNK-Choplifter by Jum High (PD)</c>), read as TOSEC writes the others, <c>ZZZ-UNK-Jeux (19xx)(-)</c>: a game
+    /// of its own, titled by its name, without a year, of an unknown publisher (<c>-</c>). The parentheses and brackets
+    /// that end it, after a space, are read when known (<c>(PD)</c>, <c>(Disk 3 of 3)</c>, <c>[o]</c>); the first
+    /// parenthesis from the end that is not (<c>(alt)</c>, <c>(1996)</c>) stays in the title with what comes before it.
+    /// Such a file was non-conforming: 216 games of the TOSEC DATs of a user, 2,237 names of the pack. <c>null</c> when
+    /// nothing is left for the title.
+    /// </summary>
+    private static ParsedRomName? TryParseUnknown(string filename, string? filePath, long fileSize)
+    {
+        var nameMatch = NameAndExtensionRegex().Match(filename);
+        if (!nameMatch.Success)
+        {
+            return null;
+        }
+
+        var stem = nameMatch.Groups["name"].Value;
+        var parens = new List<string>();
+        var brackets = new List<string>();
+        while (TrailingGroupRegex().Match(stem) is { Success: true } group)
+        {
+            var text = group.Groups["group"].Value;
+            if (text[0] == '[')
+            {
+                brackets.Insert(0, text);
+            }
+            else if (IsKnownParenthesis(text[1..^1].Trim()))
+            {
+                parens.Insert(0, text);
+            }
+            else
+            {
+                break;
+            }
+
+            stem = stem[..group.Index];
+        }
+
+        var title = stem.Trim();
+        if (title.Length == 0)
+        {
+            return null;
+        }
+
+        var optParensStr = string.Concat(parens);
+        var bracketsStr = string.Concat(brackets);
+        var opt = new OptParensFields();
+        PopulateOptParens(opt, optParensStr);
+        var bracketFields = new BracketFields();
+        PopulateBrackets(bracketFields, bracketsStr);
+        return Build(
+            filename, filePath, fileSize, title, title, string.Empty, null, string.Empty, "-", nameMatch.Groups["extension"].Value,
+            optParensStr, bracketsStr, opt, bracketFields);
     }
+
+    // Whether a parenthesis is one that the optional parentheses read (PopulateOptParens), other than a media label
+    private static bool IsKnownParenthesis(string token) =>
+        VideoStandards.Contains(token)
+        || IsMediaToken(token)
+        || OtherMediaRegex().IsMatch(token)
+        || CopyrightStatuses.Contains(token)
+        || FreeLicenceRegex().IsMatch(token)
+        || DevStatusRegex().IsMatch(token)
+        || KnownSystems.Contains(token)
+        || SystemRegex().IsMatch(token)
+        || SpectrumSystemRegex().IsMatch(token)
+        || LanguageRegex().IsMatch(token)
+        || CountryRegex().IsMatch(token);
+
+    /// <summary>
+    /// A name of a compilation that names each of its titles in full, as the compilation DATs of TOSEC do:
+    /// <c>Buggy Boy (1988)(Elite)[No Title Screen] &amp; Tetris (1987)(MirrorSoft)</c>, or with flags of the whole image
+    /// after a dash, <c>Crush, Crumble And Chomp! (1983)(Epyx)(US) &amp; Gruds In Space (1983)(Sirius Software)(US)-(Side A)</c>.
+    /// The titles are cut at <c> &amp; </c> right after a parenthesis or a bracket, so that a title that holds one
+    /// (<c>Spy Vs Spy 1 &amp; 2</c>) is not cut, and each must be a full name, with its date and its publisher: otherwise,
+    /// <c>null</c>, and the name is read as one title. Each title is read on its own, then the release of the compilation
+    /// is made of theirs (<see cref="Compose"/>). Without this, the minimal form read the whole name up to the last date
+    /// as the title, with the flags of the last title only, or found the name non-conforming after a dash: 370 games of
+    /// the TOSEC DATs of a user, 35 of them non-conforming.
+    /// </summary>
+    private static ParsedRomName? TryParseCompilation(string filename, string? filePath, long fileSize)
+    {
+        if (!filename.Contains(" & ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        string body;
+        string global;
+        string extension;
+        if (CompilationGlobalRegex().Match(filename) is { Success: true } withGlobal)
+        {
+            body = withGlobal.Groups["body"].Value;
+            global = withGlobal.Groups["global"].Value;
+            extension = withGlobal.Groups["extension"].Value;
+        }
+        else if (NameAndExtensionRegex().Match(filename) is { Success: true } plain)
+        {
+            body = plain.Groups["name"].Value;
+            global = string.Empty;
+            extension = plain.Groups["extension"].Value;
+        }
+        else
+        {
+            return null;
+        }
+
+        var segments = CompilationSeparatorRegex().Split(body);
+        if (segments.Length < 2)
+        {
+            return null;
+        }
+
+        var parts = new List<ParsedRomName>(segments.Length);
+        foreach (var segment in segments)
+        {
+            var name = segment.Trim() + extension;
+            var match = MacroTncRegex().Match(name);
+            if (!match.Success)
+            {
+                return null;
+            }
+
+            parts.Add(ParseMatch(match, name, filePath, fileSize));
+        }
+
+        return Compose(parts, global, filename, filePath, fileSize, extension);
+    }
+
+    /// <summary>
+    /// The release of a compilation, from the releases of its titles and the flags of the whole image (<paramref name="global"/>):
+    /// <list type="bullet">
+    /// <item>its title joins theirs, version kept and article put back (<c>The Light Corridor &amp; No Exit</c>), so that
+    /// two compilations of other versions of a game are not one;</item>
+    /// <item>its date is that of the most recent title, as a compilation comes after its newest title, otherwise that of
+    /// the first; its publisher the one of every title, otherwise unknown (<c>-</c>);</item>
+    /// <item>its languages and countries join theirs when each title gives some, otherwise it has none: a title without
+    /// one counts as English and World, so that the compilation stays admitted as that title would be;</item>
+    /// <item>a demo, a copyright status or a development status only when every title has it: a disk that holds a real
+    /// game is neither a demo nor in the public domain;</item>
+    /// <item>the dump flags and modifications of every title and of the image; but only a bad dump of the image
+    /// (<c>-[b]</c>) makes it one, which the filter of bad dumps excludes: a bad dump of one title
+    /// (<see cref="ParsedRomName.HasBadDumpTitle"/>) only ranks it after the same compilation without one, as the other
+    /// titles are good and the disk most often has no other release (36 disks of the TOSEC DATs of a user); verified
+    /// only when every title is;</item>
+    /// <item>its media only from the flags of the image (<c>-(Side A)</c>): a cracker's disk that holds the first disk of
+    /// a game (<c>Cougar Force (Disk 1 of 3) &amp; Spindizzy Worlds</c>) is not an incomplete set;</item>
+    /// <item>its system and video standard those of the image, otherwise those of the first title that gives one.</item>
+    /// </list>
+    /// </summary>
+    private static ParsedRomName Compose(
+        List<ParsedRomName> parts,
+        string global,
+        string filename,
+        string? filePath,
+        long fileSize,
+        string extension)
+    {
+        var globalParensStr = string.Concat(OptParensGroupRegex().Matches(global).Select(m => m.Value));
+        var globalBracketsStr = string.Concat(BracketsGroupRegex().Matches(global).Select(m => m.Value));
+        var image = new OptParensFields();
+        PopulateOptParens(image, globalParensStr);
+        var imageFlags = new BracketFields();
+        PopulateBrackets(imageFlags, globalBracketsStr);
+
+        var title = string.Join(" & ", parts.Select(p => RestoreTitleArticlesStatic(p.BaseTitle)));
+        var date = parts
+            .Where(p => p.Date.Length >= 4 && p.Date.AsSpan(0, 4).IndexOfAnyExceptInRange('0', '9') < 0)
+            .OrderByDescending(p => p.Date[..4], StringComparer.Ordinal)
+            .FirstOrDefault()?.Date ?? parts[0].Date;
+        var publisher = parts.All(p => string.Equals(p.Publisher, parts[0].Publisher, StringComparison.OrdinalIgnoreCase))
+            ? parts[0].Publisher
+            : "-";
+
+        // Languages and countries: those of the image, with the titles' when each gives some
+        var givesLanguage = image.LanguageCodes.Count > 0 || image.CountryCodes.Count > 0
+            || parts.All(p => p.LanguageCodes.Count > 0 || p.CountryCodes.Count > 0);
+        var languageSources = givesLanguage ? parts : [];
+        var languages = languageSources.SelectMany(p => p.LanguageCodes).Concat(image.LanguageCodes)
+            .Where(code => !IsMultilingualCode(code)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var countries = languageSources.SelectMany(p => p.CountryCodes).Concat(image.CountryCodes)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var isMultilingual = image.IsMultilingual || languageSources.Any(p => p.IsMultilingual) || languages.Count > 1;
+        List<string> languageCodes = isMultilingual ? ["M", .. languages] : languages;
+        int? multilingualCount = isMultilingual
+            ? languageSources.Select(p => p.MultilingualCount ?? 0).Append(image.MultilingualCount ?? 0).Append(languages.Count).Max()
+            : null;
+
+        return new ParsedRomName
+        {
+            RawFilename = filename,
+            FilePath = filePath,
+            FileSize = fileSize,
+            IsTosecConform = true,
+            IsCompilation = true,
+            BaseTitle = title,
+            Title = title,
+            Version = string.Empty,
+            Demo = parts.All(p => p.Demo is not null) ? parts[0].Demo : null,
+            Date = date,
+            Publisher = publisher,
+            Extension = extension,
+            RawOptParens = globalParensStr,
+            RawBrackets = string.Concat(parts.Select(p => p.RawBrackets)) + globalBracketsStr,
+            Convention = NamingConvention.Tosec,
+            Video = image.Video ?? parts.Select(p => p.Video).FirstOrDefault(v => v is not null),
+            MediaType = image.MediaType,
+            MediaLabel = image.MediaLabel,
+            DiscLabel = image.DiscLabel,
+            DiscNumber = image.DiscNumber,
+            DiscTotal = image.DiscTotal,
+            Copyright = image.Copyright ?? (parts.All(p => p.Copyright is not null) ? parts[0].Copyright : null),
+            DevStatus = image.DevStatus ?? (parts.All(p => p.DevStatus is not null) ? parts[0].DevStatus : null),
+            System = image.System ?? parts.Select(p => p.System).FirstOrDefault(s => s is not null),
+            Language = givesLanguage ? image.Language ?? parts.Select(p => p.Language).FirstOrDefault(l => l is not null) : null,
+            IsMultilingual = isMultilingual,
+            MultilingualCount = multilingualCount,
+            LanguageCodes = languageCodes,
+            Country = givesLanguage ? image.Country ?? parts.Select(p => p.Country).FirstOrDefault(c => c is not null) : null,
+            CountryCodes = countries,
+            DumpFlags = [.. parts.SelectMany(p => p.DumpFlags).Concat(imageFlags.DumpFlags).Distinct(StringComparer.Ordinal)],
+            SoftwareMods = [.. parts.SelectMany(p => p.SoftwareMods).Concat(imageFlags.SoftwareMods).Distinct(StringComparer.Ordinal)],
+            MoreInfo = [.. parts.SelectMany(p => p.MoreInfo).Concat(imageFlags.MoreInfo).Distinct(StringComparer.Ordinal)],
+            RereleaseTag = imageFlags.RereleaseTag ?? parts.Select(p => p.RereleaseTag).FirstOrDefault(t => t is not null),
+            IsVerified = imageFlags.IsVerified || parts.All(p => p.IsVerified),
+            IsBadDump = imageFlags.IsBadDump,
+            HasBadDumpTitle = parts.Any(p => p.IsBadDump),
+            IsAlternate = imageFlags.IsAlternate || parts.Any(p => p.IsAlternate),
+            IsOverdump = imageFlags.IsOverdump || parts.Any(p => p.IsOverdump),
+            IsUnderdump = imageFlags.IsUnderdump || parts.Any(p => p.IsUnderdump),
+            IsVirus = imageFlags.IsVirus || parts.Any(p => p.IsVirus),
+            IsCrack = imageFlags.IsCrack || parts.Any(p => p.IsCrack),
+            IsFix = imageFlags.IsFix || parts.Any(p => p.IsFix),
+            IsHack = imageFlags.IsHack || parts.Any(p => p.IsHack),
+            IsModified = imageFlags.IsModified || parts.Any(p => p.IsModified),
+            IsPirate = imageFlags.IsPirate || parts.Any(p => p.IsPirate),
+            IsTrainer = imageFlags.IsTrainer || parts.Any(p => p.IsTrainer),
+            IsTranslation = imageFlags.IsTranslation || parts.Any(p => p.IsTranslation)
+        };
+    }
+
+    // M, or M followed by a number of languages (M3), as PopulateOptParens writes the multilingual flags
+    private static bool IsMultilingualCode(string code) =>
+        code.Length > 0 && code[0] == 'M' && code.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
 
     /// <summary>Fields read from the optional parentheses, gathered before the immutable result is built.</summary>
     private sealed class OptParensFields
@@ -518,8 +862,31 @@ public sealed partial class TosecParser : ITosecParser
                 continue;
             }
 
+            // 2b. Another numbering of the medium ("File 1 of 3", "Disk 1 of y", "Disk A", "Side 1 of 2"), when no medium
+            // comes before it: after one, it is the label of that disk ("(Disk 1 of 3)(Disc A)")
+            if (fields.MediaType is null && OtherMediaRegex().Match(token) is { Success: true } other)
+            {
+                fields.MediaType = token;
+                fields.MediaLabel = token;
+                if (other.Groups["num"].Success && int.TryParse(other.Groups["num"].ValueSpan, out var otherNum))
+                {
+                    fields.DiscNumber = otherNum;
+                }
+                else if (other.Groups["letter"].Success)
+                {
+                    fields.DiscNumber = char.ToUpperInvariant(other.Groups["letter"].Value[0]) - 'A' + 1;
+                }
+
+                if (other.Groups["total"].Success && int.TryParse(other.Groups["total"].ValueSpan, out var otherTotal))
+                {
+                    fields.DiscTotal = otherTotal;
+                }
+
+                continue;
+            }
+
             // 3. Copyright / Distribution status
-            if (CopyrightStatuses.Contains(token))
+            if (CopyrightStatuses.Contains(token) || FreeLicenceRegex().IsMatch(token))
             {
                 fields.Copyright ??= token;
                 continue;

@@ -74,7 +74,7 @@ differently, save a [profile](settings-and-profiles.md#named-profiles) for each 
 | **Translations** | Fan translations `[tr]` | Unofficial translation patches `(Translated)` | - | Yes |
 | **Development versions** | alpha, beta, proto, preview | Beta, Proto, Sample, Pre-Release | prototype, beta, alpha, preview, location test | Yes |
 | **Demos** | Demos `(demo)` | Demo, Kiosk, Taikenban, numbered or described too (`(Demo 2)`, `(Taikenban 1)`, `(Auto Demo)`) | `(demo)` | Yes |
-| **Public domain and freeware** *(TOSEC)* | PD, freeware, shareware... | - | - | Yes |
+| **Public domain and freeware** *(TOSEC)* | PD, freeware, shareware, cardware, giftware and licenceware, registered or not (`(PD)`, `(FW)`, `(SW)`, `(SW-R)`, `(CW)`, `(GW)`, `(LW)`...), free software licences (`(MIT)`, `(GPLv3)`, `(BSD-2)`, `(CC BY 4.0)`...) | - | - | Yes |
 | **Unofficial releases** *(No-Intro / Redump)* | - | Unl, Homebrew, Aftermarket | - | Yes |
 | **Modern re-releases** *(No-Intro / Redump)* | - | Virtual Console, Switch Online, Classic Mini, LodgeNet, Steam, Switch, compilations (`(Namco Museum Archives Vol 1)`, `(... Collection)`)... | - | Yes |
 | **BIOS** *(No-Intro / Redump)* | - | Name that starts with `[BIOS]` | - | Yes |

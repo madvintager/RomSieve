@@ -214,6 +214,54 @@ public sealed class TosecParserTests
         p.Copyright.Should().Be("PD");
     }
 
+    // Real names of the TOSEC pack: the registered statuses and licenceware of the convention, the free software
+    // licences TOSEC writes in the copyright field, and "(PD)" in the place of the publisher
+    [Theory]
+    [InlineData("Psycho Pigs 2 (1992)(Animal Soft)(SW-R)(Disk 1 of 2).adf", "SW-R")]
+    [InlineData("HyperViper v1.02 (1997)(Carminati, Luca)(GW-R).adf", "GW-R")]
+    [InlineData("Font Selector (19xx)(Budgie UK)(LW).st", "LW")]
+    [InlineData("x16wars v3.0 (2022-09-21)(Nelson, Cameron)(MIT).prg", "MIT")]
+    [InlineData("CX16 Maze (2019-11-25)(JimmyDansbo)(GPLv3).prg", "GPLv3")]
+    [InlineData("Bad Apple v1.0 (2019-04-13)(Wiz)(GPL)(Side A).d64", "GPL")]
+    [InlineData("Quest for Truth, The v1.0.0 (2019-12-26)(Elias, Guillaume)(CA)(LGPL-3.0).dsk", "LGPL-3.0")]
+    [InlineData("CPM-65 (2023-10-01)(Given, David)(CH)(en)(BSD-2).atr", "BSD-2")]
+    [InlineData("A2Stream v1.0 (2022-03-15)(Schmidt, Oliver)(IIE)(BSD3)[req 80-col].dsk", "BSD3")]
+    [InlineData("BASIC Interpreter v1.00 (2022-10-02)(Belfield, Dean)(zlib).bin", "zlib")]
+    [InlineData("mGBA v0.10.0 (2022-10-12)(endrift)(MPL 2.0).dol", "MPL 2.0")]
+    [InlineData("mGBA v0.10.2 (2023-04-24)(endrift)(MPL-2.0).dol", "MPL-2.0")]
+    [InlineData("SimpleNoughtsAndCrosses v1.0.0 (2018-03-15)(Pharap)(Apache 2.0).hex", "Apache 2.0")]
+    [InlineData("Petris v1.1 (2021-11-22)(bbbbbr)(CC BY-NC-SA 4.0).gb", "CC BY-NC-SA 4.0")]
+    [InlineData("Delight (2024-03-27)(Yogi-Tronimal)(CC-BY)[smsvgmplayer].sms", "CC-BY")]
+    [InlineData("7800OpenBIOS (2021-07-05)(Saarna, Mike)(CC0).bin", "CC0")]
+    [InlineData("VTUIlib Demo v0.9 (2023-01-23)(JimmyDansbo)(Unlicense).prg", "Unlicense")]
+    [InlineData("SMB FST for GS-OS v1.0 (2024-07-20)(Heumann, Stephen)(US)(ISC).po", "ISC")]
+    [InlineData("Vioris (19xx)(PD)[b].st", "PD")]
+    [InlineData("ZZZ-UNK-Demo 1 by Schick, Bastian (1996) (PD).lnx", "PD")]
+    public void CopyrightStatusesAndFreeLicences_ShouldBeTheCopyrightOfTheRelease(string filename, string copyright)
+    {
+        var p = _parser.ParseFilename(filename);
+
+        p.IsTosecConform.Should().BeTrue();
+        p.Copyright.Should().Be(copyright);
+    }
+
+    [Fact]
+    public void LicenceInTheCopyrightField_ShouldNotHideTheCountryAndLanguage()
+    {
+        var p = _parser.ParseFilename("CPM-65 (2023-10-01)(Given, David)(CH)(en)(BSD-2).atr");
+
+        (p.Country, p.Language, p.Copyright).Should().Be(("CH", "en", "BSD-2"));
+    }
+
+    [Theory]
+    [InlineData("AT&T Unix System V-386 Release 4.0 v2.1 (1990)(A&T)(Disk 11 of 30)(BSD Compatibility Package 1).img")]
+    [InlineData("Game (1990)(PDQ Software).adf")]
+    [InlineData("Game (1990)(Publisher)(CC).adf")]
+    public void NamesOfTheirOwn_ShouldNotBeACopyright(string filename)
+    {
+        _parser.ParseFilename(filename).Copyright.Should().BeNull();
+    }
+
     [Fact]
     public void UnmatchedFile_ShouldBeFlaggedAsNonConformant()
     {

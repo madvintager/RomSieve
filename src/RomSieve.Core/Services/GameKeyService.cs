@@ -230,7 +230,8 @@ public sealed partial class GameKeyService(IReleaseScoringService scoring) : IGa
 
     public int GetMediaTotal(ParsedRomName parsed)
     {
-        string?[] texts = [parsed.MediaLabel, parsed.MediaType, parsed.RawOptParens, parsed.RawFilename];
+        // The name of a compilation holds the disks of its titles, which are not those of the image
+        string?[] texts = [parsed.MediaLabel, parsed.MediaType, parsed.RawOptParens, parsed.IsCompilation ? null : parsed.RawFilename];
         foreach (var text in texts)
         {
             if (!string.IsNullOrEmpty(text))

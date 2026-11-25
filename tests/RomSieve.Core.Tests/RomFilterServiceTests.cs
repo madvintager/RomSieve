@@ -199,6 +199,11 @@ public sealed class RomFilterServiceTests
     [InlineData("Firestone, The (1990)(Simon Avery)(PD).dsk", "reason.free_pd_excluded")]
     [InlineData("Paintball Training (2022-12-28)(Altarenus-DOG)(FW).dsk", "reason.free_pd_excluded")]
     [InlineData("4-7-11 v1.04 (1992)(EasyPill)(SW).st", "reason.free_pd_excluded")]
+    [InlineData("Psycho Pigs 2 (1992)(Animal Soft)(SW-R)(Disk 1 of 2).adf", "reason.free_pd_excluded")]
+    [InlineData("Font Selector (19xx)(Budgie UK)(LW).st", "reason.free_pd_excluded")]
+    [InlineData("x16wars v3.0 (2022-09-21)(Nelson, Cameron)(MIT).prg", "reason.free_pd_excluded")]
+    [InlineData("CX16 Maze (2019-11-25)(JimmyDansbo)(GPLv3).prg", "reason.free_pd_excluded")]
+    [InlineData("ZZZ-UNK-Demo 1 by Schick, Bastian (1996) (PD).lnx", "reason.free_pd_excluded")]
     public void IgnoreModificationsInPriority_ShouldStillExcludeTranslationsDevelopmentVersionsAndFreeSoftware(string name, string reason)
     {
         // Real TOSEC names a sort with this option kept although their exclusions were checked
@@ -519,6 +524,17 @@ public sealed class RomFilterServiceTests
 
         pDemo.Demo.Should().NotBeNullOrEmpty();
         Filter.GetOriginalReleaseScore(pDemo).Should().BeLessThan(Filter.GetOriginalReleaseScore(pGame));
+    }
+
+    [Fact]
+    public void OriginalReleaseScore_ShouldRankAFreeLicenceAsPublicDomain_AndARegisteredReleaseBeforeItsUnregisteredOne()
+    {
+        int Score(string name) => Filter.GetOriginalReleaseScore(Tosec.ParseFilename(name));
+
+        Score("Game (2022)(Author)(MIT).prg").Should().Be(Score("Game (2022)(Author)(PD).prg"));
+        Score("Game (2022)(Author)(GPLv3).prg").Should().Be(Score("Game (2022)(Author)(PD).prg"));
+        Score("Game (1992)(Author)(SW-R).adf").Should().BeGreaterThan(Score("Game (1992)(Author)(SW).adf"));
+        Score("Game (1992)(Author).adf").Should().BeGreaterThan(Score("Game (1992)(Author)(SW-R).adf"));
     }
 
     [Fact]

@@ -40,7 +40,7 @@ public interface IReleaseScoringService
     /// <summary>Whether a release is the original one: no crack, trainer, hack, bootleg, fix, translation, development version or re-release.</summary>
     bool IsUnmodifiedRelease(ParsedRomName parsed);
 
-    /// <summary>Quality of the dump of a release, the highest first: verified, then good, then bad (bad, over- or underdump, virus).</summary>
+    /// <summary>Quality of the dump of a release, the highest first: verified, then good, then a compilation one of whose titles is a bad dump, then bad (bad, over- or underdump, virus).</summary>
     int GetDumpQualityRank(ParsedRomName parsed);
 
     /// <summary>How close a release is to the original one, whatever its dump: the highest first.</summary>

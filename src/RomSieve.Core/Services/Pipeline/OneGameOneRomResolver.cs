@@ -1054,7 +1054,7 @@ public sealed partial class OneGameOneRomResolver
     }
 
     private static LocalizedMessage FormatGoodDumpTiebreak(RankedRelease loser) =>
-        loser.DumpRank == 0
+        loser.DumpRank < 2
             ? LocalizedMessage.Create("reason.1g1r_reason_good_dump")
             : LocalizedMessage.Create("reason.1g1r_reason_verified_dump");
 

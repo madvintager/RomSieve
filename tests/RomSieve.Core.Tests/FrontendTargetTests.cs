@@ -465,6 +465,25 @@ public sealed class FrontendTargetTests : IDisposable
         (warning.Message.Args["extension"], warning.Message.Args["folder"]).Should().Be((".p00", "C64"));
     }
 
+    [Fact]
+    public async Task HobetaFilesOfADat_ShouldBeReportedOnce_AsOneFormat()
+    {
+        // The MiSTer ZX Spectrum core loads no Hobeta file: .$b and .$c are one format, said once with the first met
+        var basic = Encoding.ASCII.GetBytes("KLIM GIFT HOBETA BASIC");
+        var code = Encoding.ASCII.GetBytes("POKE MONITOR HOBETA CODE");
+        var dat = WriteDat("zx-hobeta.dat", "Sinclair ZX Spectrum - Games - [$B]",
+            ("Klim Gift (1997)(Omega Hackers Group)", Rom("Klim Gift (1997)(Omega Hackers Group).$b", basic)),
+            ("Poke Monitor (1993)(A. Evdokimov)", Rom("Poke Monitor (1993)(A. Evdokimov).$c", code)));
+        WriteSource("klim.$b", basic);
+        WriteSource("poke.$c", code);
+
+        var (result, logs) = await RunAsync(Config(dat, FrontendTarget.MiSTer));
+
+        result.Items.Where(it => it.Status == FileStatus.Valid).Should().HaveCount(2);
+        var warning = logs.Should().ContainSingle(l => l.Message.Key == "log.frontend_format_unsupported").Subject;
+        warning.Message.Args["extension"].Should().BeOneOf(".$b", ".$c");
+    }
+
     [Theory]
     [InlineData(FrontendTarget.MiSTer)]
     [InlineData(FrontendTarget.Batocera)]

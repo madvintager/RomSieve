@@ -1447,7 +1447,7 @@
   "filters.tooltip_keep_tosec_translations": "Garder les traductions amateurs non officielles signalées par [tr] ou [t+]. Décochée, elles sont exclues.",
   "filters.tooltip_keep_tosec_dev": "Garder les versions de développement préliminaires (alpha, bêta, prototype, preview). Décochée, elles sont exclues.",
   "filters.tooltip_keep_tosec_demos": "Garder les versions de démonstration commerciale, rolling demos et démos jouables. Décochée, elles sont exclues.",
-  "filters.tooltip_keep_tosec_pd": "Garder les productions du domaine public (PD), gratuiciels (freeware) et partagiciels (shareware). Décochée, elles sont exclues.",
+  "filters.tooltip_keep_tosec_pd": "Garder les productions du domaine public (PD), gratuiciels (FW), partagiciels (SW, SW-R), cardwares, giftwares et licencewares (CW, GW, LW), et les logiciels sous licence libre (MIT, GPL, BSD, CC...). Décochée, elles sont exclues.",
   "filters.tooltip_keep_nointro_modifications": "Garder les ROMs modifiées par des amateurs portant la mention (Hack). Décochée, elles sont exclues. S'applique aussi aux sets MAME modifiés (hack).",
   "filters.tooltip_keep_nointro_translations": "Garder les patches de traduction non officiels portant la mention (Translated...). Décochée, ils sont exclus.",
   "filters.tooltip_keep_nointro_dev": "Garder les versions de développement préliminaires : (Beta), (Proto), (Sample) et (Pre-Release). Décochée, elles sont exclues. S'applique aussi aux prototypes et versions beta MAME.",

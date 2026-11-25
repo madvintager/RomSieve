@@ -37,8 +37,9 @@ Titre v1.1 (demo) (1991)(Éditeur)(Système)(Vidéo)(Pays)(Langue)(Copyright)(St
 
 Par exemple `Another World v1.1 (1991)(Delphine)(FR)(Disk 1 of 2)[cr Quartex].adf`. RomSieve lit le titre, la
 version, la date, l'éditeur, le système (A500, AGA, C64...), le standard vidéo (PAL, NTSC), les pays, les langues
-(`en`, `fr-de`, `M3` pour « 3 langues »), le support (*Disk 1 of 2*, *Side B*, *Tape 1*) et les drapeaux entre
-crochets :
+(`en`, `fr-de`, `M3` pour « 3 langues »), le support (*Disk 1 of 2*, *Side B*, *Tape 1*, mais aussi *File 1 of 3*
+pour un programme en plusieurs fichiers, *Side 1 of 2*, *Disk 1 of y* quand le total est inconnu, *Disk A* et
+*Disk B Side 1*, la lettre comptant comme le numéro du disque) et les drapeaux entre crochets :
 
 | Drapeau | Signification |
 |---|---|
@@ -50,7 +51,25 @@ crochets :
 | `[cr]`, `[t]`, `[h]`, `[f]`, `[m]`, `[p]` | Crack, trainer, hack, correctif, modification, version pirate |
 | `[tr Fr]` | Traduction |
 
-Un fichier dont le nom ne suit pas au moins la forme `Titre (date)(éditeur).ext` est **non conforme**.
+Les fichiers Hobeta du ZX Spectrum (`.$b`, `.$c`, `.$0`...), extraits d'une disquette TR-DOS, sont lus comme les
+autres. Les fichiers d'un même programme (*File 1 of 2*, *File 2 of 2*), qu'un DAT `[Multipart]` réunit en un jeu,
+forment un seul jeu, complet quand tous ses fichiers sont là. Avec « 1G1R entre les DAT d'une plateforme », un fichier
+Hobeta passe après les versions TZX, TAP ou TRD du même jeu.
+
+Un fichier dont le nom ne suit pas au moins la forme `Titre (date)(éditeur).ext` est **non conforme**. Deux formes
+particulières de TOSEC sont lues malgré tout :
+
+* **Compilation nommée titre par titre** (`Buggy Boy (1988)(Elite) & Ikari Warriors (1987)(Elite)-[m Fuzion].st`) :
+  chaque titre est lu à part. Le jeu prend les titres réunis (*Buggy Boy & Ikari Warriors*), l'année du titre le plus
+  récent, l'éditeur commun à tous les titres (sinon `-`), les langues des titres quand chacun en donne, et les drapeaux
+  de chaque titre et de l'image (après le tiret final). Une démo, un statut de copyright (`PD`...) ou un statut de
+  développement ne vaut que si tous les titres l'ont, et le support (*Side A*) ne vient que de la fin : `Disk 1 of 3`
+  écrit après un titre ne fait pas du disque un set incomplet. Un `[b]` sur un seul titre ne fait pas exclure le disque
+  comme mauvais dump : il le classe seulement après la même compilation sans `[b]`. Un titre qui contient `&`
+  (`Spy Vs Spy 1 & 2`) n'est pas une compilation.
+* **Fichier non identifié par TOSEC** (`ZZZ-UNK-…`) : un jeu à son nom (`ZZZ-UNK-10`), sans année, d'éditeur inconnu,
+  comme les `ZZZ-UNK-Jeux (19xx)(-)` que TOSEC écrit déjà ainsi. Les drapeaux qui terminent le nom (`(PD)`,
+  `(Disk 3 of 3)`, `[o]`) sont lus.
 
 ### No-Intro et Redump
 
@@ -82,7 +101,9 @@ No-Intro et Redump.
 Avec un DAT :
 
 * chaque fichier est identifié par sa **taille et son CRC32**, même s'il est mal nommé ; c'est alors son nom dans le
-  DAT qui est utilisé ;
+  DAT qui est utilisé. Quand ce nom de ROM ne suit aucune convention (`lunland`, `RACE.83P`, les IPF d'un dump SPS),
+  la version se lit dans le nom de son jeu (`Lunar Lander (1978)(George Graef)[BAS]`), et le fichier garde le nom de
+  sa ROM ;
 * un fichier absent du DAT est **non conforme** et va dans `_unmatched/`, sauf si les filtres excluent un tag de son
   nom (voir [Fichiers absents du DAT](filters.md#fichiers-absents-du-dat)) : il est alors exclu et reste dans la
   source ;

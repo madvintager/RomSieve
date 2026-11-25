@@ -259,6 +259,12 @@ public sealed partial class MultiDiskEvaluator
             {
                 disk = partNum.Value.ToString(CultureInfo.InvariantCulture);
             }
+            else if (parsed.DiscNumber is { } discNumber)
+            {
+                // A disk numbered without a total: its number, not the first one of its label, which may be that of its
+                // side ("Disk B Side 1" is disk 2)
+                disk = discNumber.ToString(CultureInfo.InvariantCulture);
+            }
             else
             {
                 var label = !string.IsNullOrEmpty(parsed.MediaLabel) ? parsed.MediaLabel : (parsed.MediaType ?? string.Empty);

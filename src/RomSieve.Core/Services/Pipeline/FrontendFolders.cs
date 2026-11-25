@@ -128,7 +128,9 @@ internal sealed class FrontendFolders
         var format = isArchive ? parsed.Extension : extension;
         if (known.AcceptsFormat(format) == false)
         {
-            ReportOnce($"format|{dat.Name}|{known.Name}|{format}", () => LocalizedMessage.Create(
+            // The Hobeta files of one DAT (.$b, .$c, .$0...) are of one format: said once, with the first extension met
+            var formatKey = ReleaseScoringService.IsHobetaExtension(format.ToLowerInvariant()) ? ReleaseScoringService.HobetaExtension : format;
+            ReportOnce($"format|{dat.Name}|{known.Name}|{formatKey}", () => LocalizedMessage.Create(
                 "log.frontend_format_unsupported",
                 ("frontend", _frontend.DisplayName()),
                 ("extension", format.ToLowerInvariant()),

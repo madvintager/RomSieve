@@ -259,6 +259,6 @@ public sealed class TiebreakApplicabilityTests
         var parsed = services.NoIntroParser.ParseRomFilename(filename);
 
         parsed.Convention.Should().Be(NamingConvention.Redump);
-        services.FilterService.GetDumpQualityRank(parsed).Should().Be(2);
+        services.FilterService.GetDumpQualityRank(parsed).Should().Be(3, "a verified dump has the highest rank");
     }
 }

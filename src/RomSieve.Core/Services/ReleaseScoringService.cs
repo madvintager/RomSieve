@@ -362,9 +362,26 @@ public sealed partial class ReleaseScoringService : IReleaseScoringService
     public int GetMediaFormatFidelityScore(string? filenameOrPath, ParsedRomName? parsed = null) =>
         MediaFidelityOf(filenameOrPath, parsed);
 
-    /// <summary>Extension of a file name, in lowercase, with its dot.</summary>
-    public static string MediaExtensionOf(string? filenameOrPath) =>
-        Path.GetExtension(filenameOrPath ?? string.Empty).ToLowerInvariant();
+    /// <summary>
+    /// Extension of a file name, in lowercase, with its dot; <see cref="HobetaExtension"/> for every Hobeta extension
+    /// (<c>.$b</c>, <c>.$0</c>): the files of one ZX Spectrum program (<c>(File 1 of 8).$b</c>, <c>(File 2 of 8).$0</c>)
+    /// are of one format, so that they share an edition (a set) and a format for the 1G1R.
+    /// </summary>
+    public static string MediaExtensionOf(string? filenameOrPath)
+    {
+        var extension = Path.GetExtension(filenameOrPath ?? string.Empty).ToLowerInvariant();
+        return IsHobetaExtension(extension) ? HobetaExtension : extension;
+    }
+
+    /// <summary>The format of the Hobeta files of the ZX Spectrum, whatever the TR-DOS type of each one.</summary>
+    public const string HobetaExtension = ".$";
+
+    /// <summary>
+    /// Whether an extension is a Hobeta one: <c>$</c> and one character, the type of a file taken out of a TR-DOS disk
+    /// (<c>.$b</c> BASIC, <c>.$c</c> code) or a part of a program (<c>.$0</c>, <c>.$!</c>).
+    /// </summary>
+    public static bool IsHobetaExtension(string extension) =>
+        extension.Length == 3 && extension[0] == '.' && extension[1] == '$' && !char.IsWhiteSpace(extension[2]);
 
     /// <summary>
     /// Media of a file (<c>floppy</c>, <c>tape</c>, <c>cartridge</c>, <c>cd</c>, <c>hd</c> or <c>other</c>): from its
@@ -435,6 +452,10 @@ public sealed partial class ReleaseScoringService : IReleaseScoringService
         if (ext is ".wav" or ".voc")
             return 10;
 
+        // A Hobeta file is one file taken out of its TR-DOS disk: the tape or disk image of the game wins over it
+        if (ext == HobetaExtension)
+            return 10;
+
         // Hard drive family
         if (ext is ".lha" or ".hdf")
             return 30;
@@ -485,7 +506,9 @@ public sealed partial class ReleaseScoringService : IReleaseScoringService
     private static bool IsBadDump(ParsedRomName parsed) =>
         parsed.IsBadDump || parsed.IsVirus || parsed.IsOverdump || parsed.IsUnderdump;
 
-    public int GetDumpQualityRank(ParsedRomName parsed) => IsBadDump(parsed) ? 0 : parsed.IsVerified ? 2 : 1;
+    // A compilation one of whose titles is a bad dump ranks between a bad dump and a good one
+    public int GetDumpQualityRank(ParsedRomName parsed) =>
+        IsBadDump(parsed) ? 0 : parsed.HasBadDumpTitle ? 1 : parsed.IsVerified ? 3 : 2;
 
     public int GetReleaseCleanlinessScore(ParsedRomName parsed) =>
         IsBadDump(parsed) ? -2000 : GetOriginalReleaseScore(parsed) + (parsed.IsVerified ? 200 : 0);
@@ -537,9 +560,15 @@ public sealed partial class ReleaseScoringService : IReleaseScoringService
         if (!string.IsNullOrEmpty(parsed.Copyright))
         {
             var cpLow = parsed.Copyright.ToLowerInvariant();
-            if (cpLow.Contains("pd", StringComparison.Ordinal) || cpLow.Contains("freeware", StringComparison.Ordinal))
+            if (cpLow.Contains("pd", StringComparison.Ordinal) || cpLow.Contains("freeware", StringComparison.Ordinal)
+                || TosecParser.IsFreeLicence(parsed.Copyright))
             {
                 score += 20;
+            }
+            else if (cpLow.EndsWith("-r", StringComparison.Ordinal))
+            {
+                // A registered shareware, cardware or giftware is the full version of its unregistered release
+                score += 10;
             }
         }
         else

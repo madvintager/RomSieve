@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using RomSieve.Core.Abstractions;
@@ -37,6 +38,9 @@ public sealed class EntryClassifier
     /// entries of other games (tracks shared by the disks of a set), which <see cref="MatchedDatEntries"/> holds.
     /// </summary>
     public Dictionary<string, HashSet<string>> GameMatchedRoms { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    // The format of each game of several ROMs (FormatExtensionOf), computed once: the files are classified in parallel
+    private readonly ConcurrentDictionary<DatGame, string?> _formatExtensions = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// DAT entries of the games designated by the file name of a CHD (<see cref="SortConfig.MatchChdByName"/>):
@@ -330,7 +334,7 @@ public sealed class EntryClassifier
             {
                 var ext = Path.GetExtension(it.DisplayName);
                 return _opticalService.IsDescriptor(ext);
-            }) ?? gItems[0];
+            }) ?? gItems.FirstOrDefault(it => it is { DatGameName: { } game, TargetFilename: { } target } && IsNamedAfter(target, game)) ?? gItems[0];
 
             foreach (var other in gItems)
             {
@@ -589,13 +593,15 @@ public sealed class EntryClassifier
                 // A disk is named without extension in the DAT; a MAME short name is not a parsable title,
                 // so the file name is parsed instead
                 var targetName = match.IsDisk && !Path.HasExtension(match.Name) ? match.Name + ".chd" : match.Name;
+                var game = _datCatalog.GetGameForEntry(match);
                 var parsed = _romParser.ParseRomFilename(targetName, sourcePath, effectiveSize, convention);
                 if (match.IsDisk && !parsed.IsConform)
                 {
                     parsed = _romParser.ParseRomFilename(displayName, sourcePath, fileSize, convention);
                 }
 
-                var item = BuildIdentifiedItem(entry, parsed, _datCatalog.GetGameForEntry(match), targetName);
+                parsed = WithGameName(parsed, game, targetName, sourcePath, effectiveSize, convention);
+                var item = BuildIdentifiedItem(entry, parsed, game, targetName);
                 item.Crc32 = !string.IsNullOrEmpty(match.Crc) ? match.Crc : fileCrc ?? string.Empty;
                 item.Md5 = match.Md5;
                 item.Sha1 = match.Sha1;
@@ -800,20 +806,128 @@ public sealed class EntryClassifier
             return null;
         }
 
-        return (roms.FirstOrDefault(r => opticalService.IsDescriptor(Path.GetExtension(r.Name))) ?? roms[0], roms);
+        return (roms.FirstOrDefault(r => opticalService.IsDescriptor(Path.GetExtension(r.Name)))
+            ?? roms.FirstOrDefault(r => IsNamedAfter(r.Name, game.Name))
+            ?? roms[0], roms);
     }
+
+    /// <summary>
+    /// Whether a ROM is named after its game, whatever folder the DAT gives it (both separators, on every system): the
+    /// file that stands for a game of several ROMs, after its descriptor (<see cref="CatalogRomsOf"/>,
+    /// <see cref="GroupUnlinkedDatCompanionItems"/>), and whose extension is its format (<see cref="FormatExtensionOf"/>).
+    /// The first file stood for it: the uncompressed and <c>[EP-Compression]</c> releases of an Enterprise game, whose
+    /// files <c>GALAXIAN.PRG</c> and <c>GALAXIAN.BIN</c> come before the one named after each, were told apart by the
+    /// names of those files, in alphabetical order, rather than by theirs, the shorter first.
+    /// </summary>
+    internal static bool IsNamedAfter(string romName, string gameName) =>
+        romName[(romName.LastIndexOfAny(['/', '\\']) + 1)..].StartsWith(gameName, StringComparison.Ordinal);
 
     // Item of a ROM of the DAT, as the file named after it would be identified with its game
     private ProcessItem CreateCatalogItem(DatGame game, DatRomEntry rom, NamingConvention convention)
     {
         var targetName = rom.IsDisk && !Path.HasExtension(rom.Name) ? rom.Name + ".chd" : rom.Name;
-        var parsed = _romParser.ParseRomFilename(targetName, targetName, rom.Size, convention);
+        var parsed = WithGameName(
+            _romParser.ParseRomFilename(targetName, targetName, rom.Size, convention), game, targetName, targetName, rom.Size, convention);
         var item = BuildIdentifiedItem(new ScanEntry(targetName, rom.Size), parsed, game, targetName);
         item.Crc32 = rom.Crc;
         item.Md5 = rom.Md5;
         item.Sha1 = rom.Sha1;
         return item;
     }
+
+    // Extension given to the name of a game whose ROM has none, for the parsers, which read a file name; taken away from
+    // the result
+    private const string NoExtensionPlaceholder = ".bin";
+
+    /// <summary>
+    /// The release of an identified file whose ROM name follows no convention: the name of its DAT game, with the extension
+    /// of the ROM. A TOSEC DAT names each game by the convention, but not always its ROMs (<c>lunland</c> in
+    /// <c>Lunar Lander (1978)(George Graef)[BAS]</c>, <c>RACE.83P</c>, the IPF of an SPS dump): the file was non-conforming,
+    /// neither filtered nor kept, in a sort as in the audit (26,465 games of the TOSEC pack). Every ROM of such a game gets
+    /// the release of the game, and the classification gathers them under one item
+    /// (<see cref="GroupUnlinkedDatCompanionItems"/>). A ROM name that follows a convention keeps its own release, and
+    /// the file keeps the name of its ROM. <paramref name="parsed"/> is returned when the game name follows none either.
+    /// <para>
+    /// So does a TOSEC ROM that numbers a medium its game does not (<see cref="NumbersAPartOfItsGame"/>): the game is the
+    /// whole set, as the ZX Spectrum <c>[Multipart]</c> DATs give a program of several files, <c>1996 (1996)(Enigma)</c>
+    /// holding <c>(File 1 of 2).$b</c> and <c>(File 2 of 2).$c</c>. Its files are gathered under one item, which stood for
+    /// its first medium only: the set was incomplete, "1/2 disks found" (450 games of the TOSEC pack, the TI-99/4A
+    /// command modules of two files among them). With the release of the game, the item is the whole game, complete when
+    /// every file of the game is there (<see cref="MultiDiskEvaluator"/>, <c>reason.incomplete_game</c>), as a game of
+    /// several ROMs that its ROM names do not number.
+    /// </para>
+    /// </summary>
+    private ParsedRomName WithGameName(
+        ParsedRomName parsed,
+        DatGame? game,
+        string romName,
+        string? filePath,
+        long fileSize,
+        NamingConvention convention)
+    {
+        if (game is null || string.IsNullOrWhiteSpace(game.Name) || (parsed.IsConform && !NumbersAPartOfItsGame(parsed, game)))
+        {
+            return parsed;
+        }
+
+        var extension = FormatExtensionOf(game) ?? Path.GetExtension(romName);
+        var fromGame = _romParser.ParseRomFilename(
+            game.Name + (extension.Length > 0 ? extension : NoExtensionPlaceholder), filePath, fileSize, convention);
+        if (!fromGame.IsConform || (parsed.IsConform && NumbersAMedium(fromGame)))
+        {
+            return parsed;
+        }
+
+        return extension.Length > 0 ? fromGame : fromGame with { RawFilename = game.Name, Extension = string.Empty };
+    }
+
+    /// <summary>
+    /// The format of a game of several ROMs, which each of its files that takes the release of the game gets
+    /// (<see cref="WithGameName"/>), so that the item that gathers them has one format whatever its first file: the
+    /// extension of its file named after it (<c>Navy Moves (1988)(Dinamic Software)(Part 1 of 2)…COM</c> beside
+    /// <c>NAV.PRG</c>), otherwise the one most of its files share, the first in the order of the DAT when several do;
+    /// only an extension that ends a TOSEC name counts (<see cref="TosecParser.IsNameExtension"/>: not <c>.NO_</c>), and
+    /// <c>null</c> when none does, each file keeping its own. The extension of the first file decided: the two disks of
+    /// <c>Interlace Demo 2</c> (13 <c>.16</c> files, a <c>.COM</c>, a <c>.EXT</c>, a <c>.INI</c>), whose first files are
+    /// <c>ALMA.16</c> and <c>IVIEW.COM</c>, were two editions, each an incomplete set, and the format of 1,786 games of the
+    /// TOSEC pack was that of any of their files (<c>8080 Assembler v1.3</c> of the TRS-80 starting with <c>as.h</c>).
+    /// <c>null</c> for a game of one ROM, which keeps the extension of that ROM.
+    /// </summary>
+    private string? FormatExtensionOf(DatGame game)
+    {
+        var roms = game.Roms.Where(r => r.Status != DatRomStatus.NoDump).ToList();
+        if (roms.Count < 2)
+        {
+            return null;
+        }
+
+        return _formatExtensions.GetOrAdd(game, static (g, dumped) =>
+        {
+            if (dumped.FirstOrDefault(r => IsNamedAfter(r.Name, g.Name)) is { } named
+                && TosecParser.IsNameExtension(Path.GetExtension(named.Name)))
+            {
+                return Path.GetExtension(named.Name);
+            }
+
+            // The most shared, the first met in the DAT among equals (a stable sort keeps the order of the groups)
+            return dumped
+                .Select(r => Path.GetExtension(r.Name))
+                .Where(TosecParser.IsNameExtension)
+                .GroupBy(e => e, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(group => group.Count())
+                .Select(group => group.Key)
+                .FirstOrDefault();
+        }, roms);
+    }
+
+    // A TOSEC ROM of a game of several ROMs that numbers a medium (File 1 of 2, Disk 1 of 2, Side A): one part of the game,
+    // when the name of the game numbers none (WithGameName)
+    private static bool NumbersAPartOfItsGame(ParsedRomName parsed, DatGame game) =>
+        parsed.Convention == NamingConvention.Tosec
+        && NumbersAMedium(parsed)
+        && game.Roms.Count(r => r.Status != DatRomStatus.NoDump) > 1;
+
+    private static bool NumbersAMedium(ParsedRomName parsed) => parsed.DiscNumber.HasValue || parsed.MediaType is not null;
 
     /// <summary>
     /// Item of a file identified with the DAT game <paramref name="game"/>: the parse result is enriched with the
@@ -842,7 +956,14 @@ public sealed class EntryClassifier
             }
         }
 
-        var isMulti = (game?.IsMultidisk == true) || parsed.IsMultiMedia;
+        // The disks a title of a compilation names are not those of the image (ParsedRomName.IsCompilation); a TOSEC game
+        // of several ROMs whose release, read from its name, numbers no medium is the whole game (WithGameName), whose ROM
+        // names number its files, not disks of a set: neither takes the multi-disk status of its DAT game, read from those
+        // names. A game of one ROM keeps it: "(disc 1 of 4) (alt)" alone is one disk of a set, whatever its name gives
+        var isWholeGame = game is not null && parsed.Convention == NamingConvention.Tosec && !NumbersAMedium(parsed)
+            && game.Roms.Count(r => r.Status != DatRomStatus.NoDump) > 1
+            && parsed.RawFilename.StartsWith(game.Name, StringComparison.Ordinal);
+        var isMulti = (game?.IsMultidisk == true && !parsed.IsCompilation && !isWholeGame) || parsed.IsMultiMedia;
         if (isMulti || (game is not null && game.Roms.Count > 1))
         {
             parsed = parsed with { IsMultidiskOverride = isMulti };

@@ -67,12 +67,13 @@ public sealed class DatRomEntry
 /// </summary>
 public sealed partial class DatGame
 {
-    // Media numbering is only read from a parenthesized flag: "(Disk 1 of 2)", "(Disc 2)", "(Side B)". In a title,
-    // "Demonstration Disc 2.0", "Bubble Bobble Part 2" or "Scenery Disk 07" name a single release.
-    [GeneratedRegex(@"\(\s*(?:Disk|Disc|Tape|Part)\s+(\d+)\s+of\s+(\d+)\b[^()]*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // Media numbering is only read from a parenthesized flag: "(Disk 1 of 2)", "(Disc 2)", "(Side B)", and the other
+    // numberings of TOSEC, "(File 1 of 3)", "(Side 1 of 2)", "(Disk 1 of y)", "(Disk A)" (not I, V nor X, Roman numerals).
+    // In a title, "Demonstration Disc 2.0", "Bubble Bobble Part 2" or "Scenery Disk 07" name a single release.
+    [GeneratedRegex(@"\(\s*(?:Disk|Disc|Tape|Part|File|Side)\s+(\d+)\s+of\s+(\d+)\b[^()]*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MultiDiskOfTotalRegex();
 
-    [GeneratedRegex(@"\(\s*(?:Side\s+[A-Z0-9]\b|(?:Disk|Disc|Tape|Part)\s+\d+(?![.,]?\d))[^()]*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\(\s*(?:(?:Side\s+[A-Z0-9]\b|(?:Disk|Disc|Tape|Part|File)\s+\d+(?![.,]?\d))[^()]*|(?:Disk|Disc)\s+[A-HJ-UWYZ](?:\s+Side\s+[A-Z0-9])?\s*)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MultiDiskLabelRegex();
 
     public required string Name { get; set; }

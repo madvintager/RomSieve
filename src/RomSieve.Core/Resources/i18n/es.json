@@ -1447,7 +1447,7 @@
   "filters.tooltip_keep_tosec_translations": "Conserva las traducciones no oficiales de aficionados marcadas con [tr] o [t+]. Desmarcada, se excluyen.",
   "filters.tooltip_keep_tosec_dev": "Conserva las versiones de desarrollo preliminares (alpha, beta, prototype, preview). Desmarcada, se excluyen.",
   "filters.tooltip_keep_tosec_demos": "Conserva las demos comerciales automáticas, las muestras de exposición y las demos jugables. Desmarcada, se excluyen.",
-  "filters.tooltip_keep_tosec_pd": "Conserva el software de dominio público (PD), freeware y shareware. Desmarcada, se excluye.",
+  "filters.tooltip_keep_tosec_pd": "Conserva el software de dominio público (PD), freeware (FW), shareware (SW, SW-R), cardware, giftware y licenceware (CW, GW, LW), y el software con licencia libre (MIT, GPL, BSD, CC...). Desmarcada, se excluye.",
   "filters.tooltip_keep_nointro_modifications": "Conserva las ROMs modificadas por aficionados y los romhacks marcados con (Hack). Desmarcada, se excluyen. También se aplica a los sets MAME modificados (hack).",
   "filters.tooltip_keep_nointro_translations": "Conserva los parches de traducción no oficiales marcados con (Translated...). Desmarcada, se excluyen.",
   "filters.tooltip_keep_nointro_dev": "Conserva las versiones de desarrollo preliminares: (Beta), (Proto), (Sample) y (Pre-Release). Desmarcada, se excluyen. También se aplica a los prototipos y versiones beta de MAME.",

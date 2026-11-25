@@ -98,6 +98,19 @@ public sealed partial record ParsedRomName
     public bool IsTranslation { get; init; }
     public bool? IsMultidiskOverride { get; init; }
 
+    /// <summary>
+    /// A TOSEC compilation named title by title (<c>A (1988)(Elite) &amp; B (1987)(Elite)</c>), whose release is made of
+    /// those of its titles. The media a title names (<c>(Disk 1 of 3)</c>) are not those of the image, which only the flags
+    /// after the last title give: the multi-disk status of its DAT game, read from those names, does not apply.
+    /// </summary>
+    public bool IsCompilation { get; init; }
+
+    /// <summary>
+    /// A compilation one of whose titles is a bad dump (<c>Asteroyder (19xx)(T. Akiyama)[b] &amp; Human Fly (1982)(CPU)</c>),
+    /// while the image is not (<see cref="IsBadDump"/>): ranked after the same compilation without one, never excluded.
+    /// </summary>
+    public bool HasBadDumpTitle { get; init; }
+
     // Multi-standard & DAT Parent/Clone fields (TOSEC, No-Intro, Redump)
     public NamingConvention Convention { get; init; } = NamingConvention.Tosec;
     public string? CloneOf { get; init; }

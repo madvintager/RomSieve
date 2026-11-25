@@ -89,10 +89,12 @@ public sealed partial class TosecParserPropertyTests
         Gen.Int[1970, 2025].Select(Gen.Int[1, 12], Gen.Int[1, 28], (y, m, d) => $"{y}-{m:00}-{d:00}"),
         Gen.OneOfConst("19xx", "198x", "199x", "20xx"));
 
+    // "PD" in the place of the publisher is the status of a release whose publisher is unknown
     private static Gen<string> Publisher => Gen.Frequency(
         (1, Gen.Const(() => "-")),
         (4, Word.Array[1, 2].Select(words => string.Join(' ', words))),
-        (1, Word.Select(Word, (a, b) => $"{a} - {b}")));
+        (1, Word.Select(Word, (a, b) => $"{a} - {b}")))
+        .Where(publisher => !publisher.Equals("PD", StringComparison.OrdinalIgnoreCase));
 
     private static Gen<string?> Optional(params string[] values) =>
         Gen.Frequency((2, Gen.Const<string?>(() => null)), (1, Gen.OneOfConst(values).Select(v => (string?)v)));
@@ -118,16 +120,40 @@ public sealed partial class TosecParserPropertyTests
         from video in Optional("PAL", "NTSC", "PAL-60")
         from country in Optional("US", "GB", "FR", "DE", "JP", "DE-GB", "EU")
         from language in Optional("en", "fr", "de-fr", "M3", "M")
-        from copyright in Optional("PD", "SW", "FW")
+        from copyright in Optional("PD", "SW", "FW", "SW-R", "LW", "MIT", "GPLv3", "CC BY-NC-SA 4.0")
         from devStatus in Optional("alpha", "beta", "proto", "preview")
         from media in Media
         from brackets in Brackets
-        from extension in Gen.OneOfConst(".adf", ".st", ".d64", ".tzx", ".zip", ".dsk")
+        from extension in Gen.OneOfConst(".adf", ".st", ".d64", ".tzx", ".zip", ".dsk", ".$b", ".$0")
         select new TncName(title, version, demo, date, publisher, system, video, country, language, copyright, devStatus, media, brackets, extension);
 
     /// <summary>Strings made of the characters that matter to the grammar, to stress the regular expressions.</summary>
     private static readonly Gen<string> GrammarNoise =
         Gen.String[Gen.Char["()[]. -_,vVr0123456789aAbBdDiIkKmMsStT!'&:/\\\téßœ"], 0, 80];
+
+    // =========================================================================
+    // Invariant 1b: two well-formed names joined by " & " are one compilation of both titles
+    // =========================================================================
+
+    [Fact]
+    public void TwoWellFormedNamesJoined_ShouldBeOneCompilationOfBothTitles()
+    {
+        static string TitleOf(TncName name) =>
+            TosecParser.RestoreTitleArticlesStatic(name.Title + (name.Version.Length > 0 ? " " + name.Version : string.Empty));
+
+        WellFormedName.Select(WellFormedName).Sample((first, second) =>
+        {
+            var composed = first.Compose()[..^first.Extension.Length] + " & " + second.Compose();
+            var parsed = TosecParser.ParseTosecFilenameStatic(composed);
+
+            parsed.IsTosecConform.Should().BeTrue();
+            parsed.IsCompilation.Should().BeTrue();
+            parsed.Title.Should().Be(TitleOf(first) + " & " + TitleOf(second));
+            parsed.Extension.Should().Be(second.Extension);
+            parsed.MediaLabel.Should().BeNull("the media of a title are not those of the image");
+            parsed.RawFilename.Should().Be(composed);
+        }, iter: Iterations);
+    }
 
     // =========================================================================
     // Invariant 1: parsing never throws

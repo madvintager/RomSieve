@@ -37,8 +37,9 @@ Title v1.1 (demo) (1991)(Publisher)(System)(Video)(Country)(Language)(Copyright)
 
 For instance `Another World v1.1 (1991)(Delphine)(FR)(Disk 1 of 2)[cr Quartex].adf`. RomSieve reads the title,
 the version, the date, the publisher, the system (A500, AGA, C64...), the video standard (PAL, NTSC), the countries,
-the languages (`en`, `fr-de`, `M3` for "3 languages"), the media (*Disk 1 of 2*, *Side B*, *Tape 1*) and the flags in
-brackets:
+the languages (`en`, `fr-de`, `M3` for "3 languages"), the media (*Disk 1 of 2*, *Side B*, *Tape 1*, but also
+*File 1 of 3* for a program in several files, *Side 1 of 2*, *Disk 1 of y* when the total is unknown, *Disk A* and
+*Disk B Side 1*, the letter counting as the number of the disk) and the flags in brackets:
 
 | Flag | Meaning |
 |---|---|
@@ -50,7 +51,25 @@ brackets:
 | `[cr]`, `[t]`, `[h]`, `[f]`, `[m]`, `[p]` | Crack, trainer, hack, fix, modification, pirate release |
 | `[tr Fr]` | Translation |
 
-A file whose name does not follow at least `Title (date)(publisher).ext` is **non-conforming**.
+The Hobeta files of the ZX Spectrum (`.$b`, `.$c`, `.$0`...), taken out of a TR-DOS disk, are read like the others.
+The files of one program (*File 1 of 2*, *File 2 of 2*), which a `[Multipart]` DAT gathers in one game, are one game,
+complete when all its files are there. With "1G1R across the DATs of a platform", a Hobeta file comes after the TZX,
+TAP or TRD releases of the same game.
+
+A file whose name does not follow at least `Title (date)(publisher).ext` is **non-conforming**. Two particular forms
+of TOSEC are read nonetheless:
+
+* **Compilation named title by title** (`Buggy Boy (1988)(Elite) & Ikari Warriors (1987)(Elite)-[m Fuzion].st`): each
+  title is read on its own. The game takes the joined titles (*Buggy Boy & Ikari Warriors*), the year of the most
+  recent title, the publisher of every title (otherwise `-`), the languages of the titles when each gives some, and the
+  flags of each title and of the image (after the final dash). A demo, a copyright status (`PD`...) or a development
+  status only counts when every title has it, and the medium (*Side A*) only comes from the end: `Disk 1 of 3` written
+  after a title does not make the disk an incomplete set. A `[b]` on a single title does not exclude the disk as a bad
+  dump: it only ranks it after the same compilation without a `[b]`. A title that holds `&` (`Spy Vs Spy 1 & 2`) is
+  not a compilation.
+* **File TOSEC has not identified** (`ZZZ-UNK-…`): a game named after it (`ZZZ-UNK-10`), without a year, of an unknown
+  publisher, like the `ZZZ-UNK-Jeux (19xx)(-)` that TOSEC already writes this way. The flags that end the name
+  (`(PD)`, `(Disk 3 of 3)`, `[o]`) are read.
 
 ### No-Intro and Redump
 
@@ -80,7 +99,9 @@ reads the **Logiqx XML** (`.dat`, `.xml`) and **ClrMamePro** (`.dat`) formats pu
 
 With a DAT:
 
-* each file is identified by its **size and CRC32**, even if it is badly named; its name in the DAT is then used;
+* each file is identified by its **size and CRC32**, even if it is badly named; its name in the DAT is then used. When
+  this ROM name follows no convention (`lunland`, `RACE.83P`, the IPF of an SPS dump), the release is read from the
+  name of its game (`Lunar Lander (1978)(George Graef)[BAS]`), and the file keeps the name of its ROM;
 * a file absent from the DAT is **non-conforming** and goes to `_unmatched/`, unless the filters exclude a tag of its
   name (see [Files missing from the DAT](filters.md#files-missing-from-the-dat)): it is then excluded and stays in the
   source;

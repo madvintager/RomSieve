@@ -1447,7 +1447,7 @@
   "filters.tooltip_keep_tosec_translations": "Keep unofficial fan translation releases flagged with [tr] or [t+]. Unchecked, they are excluded.",
   "filters.tooltip_keep_tosec_dev": "Keep preliminary development builds (alpha, beta, prototype, preview). Unchecked, they are excluded.",
   "filters.tooltip_keep_tosec_demos": "Keep commercial rolling demos, kiosk samples, and playable demos. Unchecked, they are excluded.",
-  "filters.tooltip_keep_tosec_pd": "Keep Public Domain (PD), freeware, and shareware software. Unchecked, it is excluded.",
+  "filters.tooltip_keep_tosec_pd": "Keep Public Domain (PD), freeware (FW), shareware (SW, SW-R), cardware, giftware and licenceware (CW, GW, LW), and free software licences (MIT, GPL, BSD, CC...). Unchecked, it is excluded.",
   "filters.tooltip_keep_nointro_modifications": "Keep fan-modified ROMs and romhacks marked with (Hack). Unchecked, they are excluded. Also applies to modified MAME sets (hack).",
   "filters.tooltip_keep_nointro_translations": "Keep unofficial translation patches marked with (Translated...). Unchecked, they are excluded.",
   "filters.tooltip_keep_nointro_dev": "Keep preliminary development versions: (Beta), (Proto), (Sample), and (Pre-Release). Unchecked, they are excluded. Also applies to MAME prototypes and beta versions.",
