@@ -9,7 +9,8 @@ namespace RomSieve.Core.Tests;
 /// ZX Spectrum the collection is sorted for (<see cref="FilterConfig.SpectrumTarget"/>, <see cref="SpectrumMachines"/>):
 /// the machine of a release is read from the system field of its TOSEC name, the combined marks (<c>(48K-128K)</c>) too;
 /// with a chosen model, the releases it cannot run are excluded and the machine versions of a game are one game, the
-/// 1G1R keeping the one that makes the most of the model; a Timex release stays a game of its own.
+/// 1G1R keeping the one that makes the most of the model; a Timex release, which no ZX Spectrum runs, is excluded for a
+/// chosen model and stays a game of its own for every machine.
 /// </summary>
 public sealed class SpectrumMachineTests : IDisposable
 {
@@ -120,7 +121,10 @@ public sealed class SpectrumMachineTests : IDisposable
     [InlineData(SpectrumMachine.Plus3, SpectrumTarget.Zx128, false)]
     [InlineData(SpectrumMachine.K128, SpectrumTarget.Zx128, true)]
     [InlineData(SpectrumMachine.Plus3, SpectrumTarget.ZxPlus3, true)]
-    [InlineData(SpectrumMachine.Timex, SpectrumTarget.Zx48, true)]
+    [InlineData(SpectrumMachine.Timex, SpectrumTarget.Zx48, false)]
+    [InlineData(SpectrumMachine.Timex, SpectrumTarget.Zx128, false)]
+    [InlineData(SpectrumMachine.Timex, SpectrumTarget.ZxPlus3, false)]
+    [InlineData(SpectrumMachine.Timex, SpectrumTarget.Any, true)]
     [InlineData(SpectrumMachine.Unmarked, SpectrumTarget.Zx48, true)]
     [InlineData(SpectrumMachine.Plus3, SpectrumTarget.Any, true)]
     public void RunsOn_ShouldOnlyLeaveOutTheReleasesOfALaterModel(SpectrumMachine machine, SpectrumTarget target, bool runs)
@@ -173,17 +177,38 @@ public sealed class SpectrumMachineTests : IDisposable
         items.Should().OnlyContain(it => it.Status == FileStatus.Valid);
     }
 
+    [Theory]
+    [InlineData(SpectrumTarget.Zx48)]
+    [InlineData(SpectrumTarget.Zx128)]
+    [InlineData(SpectrumTarget.ZxPlus3)]
+    public async Task TimexRelease_ShouldBeExcluded_ForAChosenModel(SpectrumTarget target)
+    {
+        // No ZX Spectrum runs a Timex release: a sort for a +3 wrote 30 of them, beside their Spectrum versions
+        var items = await SimulateAsync(
+            target,
+            "4D Time-Gate (1982)(Quicksilva).tzx",
+            "4D Time-Gate (1983)(Quicksilva)(TC2048-TS2068)(Side A).tzx",
+            "4D Time-Gate (1983)(Quicksilva)(TC2048-TS2068)(Side B).tzx",
+            "Shadow of the Unicorn (1985)(Mikro-Gen)(Timex Tx2068)[needs custom rom].tzx");
+
+        Kept(items).Should().Equal("4D Time-Gate (1982)(Quicksilva).tzx");
+        var timex = Named(items, "4D Time-Gate (1983)(Quicksilva)(TC2048-TS2068)(Side A).tzx");
+        timex.StatusReason!.Key.Should().Be("reason.spectrum_timex_excluded");
+        _services.I18n.Format(Named(items, "Shadow of the Unicorn (1985)(Mikro-Gen)(Timex Tx2068)[needs custom rom].tzx").StatusReason!)
+            .Should().StartWith("Version pour Timex Tx2068 : ne tourne pas sur un ZX Spectrum (ZX Spectrum");
+        _services.I18n.Format(timex.StatusReason!).Should().StartWith("Version pour Timex TC2048-TS2068 : ");
+    }
+
     [Fact]
-    public async Task TimexRelease_ShouldNeverReplaceTheSpectrumOne()
+    public async Task TimexRelease_OnEveryMachine_ShouldStayAGameOfItsOwn_AndNeverReplaceTheSpectrumOne()
     {
         // The two sides of the Timex version won over the Spectrum tape as a "complete set"
         var items = await SimulateAsync(
-            SpectrumTarget.Zx128,
+            SpectrumTarget.Any,
             "4D Time-Gate (1982)(Quicksilva).tzx",
             "4D Time-Gate (1983)(Quicksilva)(TC2048-TS2068)(Side A).tzx",
             "4D Time-Gate (1983)(Quicksilva)(TC2048-TS2068)(Side B).tzx");
 
-        Named(items, "4D Time-Gate (1982)(Quicksilva).tzx").Status.Should().Be(FileStatus.Valid);
         items.Should().OnlyContain(it => it.Status == FileStatus.Valid, "the Timex version is a game of its own");
     }
 

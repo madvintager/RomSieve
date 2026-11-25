@@ -209,14 +209,16 @@ on. RomSieve reads the machine in the system field of the TOSEC name: `(16K)`, `
 `(+2A-+3)`… When the title ends with one of the machines of that field, as in
 *Apulija 13 v2.01 - 128K (…)(48K-128K)*, that machine is the one that counts, and the title is that of the other
 versions of the game. A game without a mark is a 48K game and is never left out. A version for the Timex machines
-(`(TC2048-TS2068)`), which are not ZX Spectrums, stays a game of its own: it never replaces the Spectrum version.
+(`(TC2048-TS2068)`, `(Timex Tx2068)`), which are not ZX Spectrums, runs on no model: it is excluded as soon as a model
+is chosen (reason *Version for the Timex TC2048-TS2068: does not run on a ZX Spectrum*). With **Every machine**, it
+stays a game of its own and never replaces the Spectrum version.
 
 | Choice | Effect |
 |---|---|
-| **Every machine** | Nothing is excluded; each machine version of a game (48K, 48K-128K, 128K…) stays a game of its own. |
-| **ZX Spectrum 16K, 48K** | The 128K and +2A / +3 games are excluded (reason *Needs a ZX Spectrum 128K: does not run on the target machine*). With 1G1R, the 48K version first, then 48K-128K, then 16K. |
-| **ZX Spectrum 128K, +2** (default) | The +2A / +3 games are excluded. With 1G1R, the 128K version first, then 48K-128K, then 48K, then 16K. |
-| **ZX Spectrum +2A, +3** | Nothing is excluded. With 1G1R, the +2A / +3 version first, then 128K, then 48K-128K, then 48K. |
+| **Every machine** | Nothing is excluded; each machine version of a game (48K, 48K-128K, 128K…, Timex) stays a game of its own. |
+| **ZX Spectrum 16K, 48K** | The 128K, +2A / +3 and Timex games are excluded (reason *Needs a ZX Spectrum 128K: does not run on the target machine*). With 1G1R, the 48K version first, then 48K-128K, then 16K. |
+| **ZX Spectrum 128K, +2** (default) | The +2A / +3 and Timex games are excluded. With 1G1R, the 128K version first, then 48K-128K, then 48K, then 16K. |
+| **ZX Spectrum +2A, +3** | The Timex games are excluded. With 1G1R, the +2A / +3 version first, then 128K, then 48K-128K, then 48K. |
 
 With a chosen model, the machine versions of a game are one game for [1G1R](languages-regions-1g1r.md): *Arc of
 Yesod*, *Arc of Yesod (48K-128K)* and *Arc of Yesod (128K)* thus keep a single version, the 128K one on a 128K. The

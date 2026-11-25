@@ -5,8 +5,8 @@ namespace RomSieve.Core.Services;
 /// <summary>
 /// ZX Spectrum a release runs on, read from the system field of its TOSEC name: <c>(16K)</c>, <c>(16K-48K)</c>,
 /// <c>(48K)</c>, <c>(48K-128K)</c>, <c>(128K)</c>, <c>(+2)</c>, <c>(+2A-+3)</c>, <c>(Pentagon 128K)</c>, and the Timex
-/// machines (<c>(TC2048-TS2068)</c>), which are not ZX Spectrums. A name without a mark is a 48K release on a ZX Spectrum
-/// DAT: it is never excluded.
+/// machines (<c>(TC2048-TS2068)</c>), which are not ZX Spectrums: excluded for any chosen model, kept for every machine.
+/// A name without a mark is a 48K release on a ZX Spectrum DAT: it is never excluded.
 /// </summary>
 public static class SpectrumMachines
 {
@@ -49,14 +49,16 @@ public static class SpectrumMachines
 
     /// <summary>
     /// Whether a release of <paramref name="machine"/> runs on the models of <paramref name="target"/>: a 48K does not run
-    /// a 128K or a +3 release, a 128K or +2 does not run a +3 one. A name without a mark, and a Timex release, a game of
-    /// its own, are never excluded.
+    /// a 128K or a +3 release, a 128K or +2 does not run a +3 one, and no ZX Spectrum runs a Timex release (it uses the
+    /// modes and the ROM of the TC2048 or the TS2068: a sort for a +3 kept 30 of them). A name without a mark is never
+    /// excluded; every machine (<see cref="SpectrumTarget.Any"/>) keeps everything.
     /// </summary>
     public static bool RunsOn(SpectrumMachine machine, SpectrumTarget target) =>
         target switch
         {
-            SpectrumTarget.Zx48 => machine is not (SpectrumMachine.K128 or SpectrumMachine.Plus3),
-            SpectrumTarget.Zx128 => machine is not SpectrumMachine.Plus3,
+            SpectrumTarget.Zx48 => machine is not (SpectrumMachine.K128 or SpectrumMachine.Plus3 or SpectrumMachine.Timex),
+            SpectrumTarget.Zx128 => machine is not (SpectrumMachine.Plus3 or SpectrumMachine.Timex),
+            SpectrumTarget.ZxPlus3 => machine is not SpectrumMachine.Timex,
             _ => true
         };
 

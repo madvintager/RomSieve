@@ -200,12 +200,18 @@ public sealed class FilterEvaluator : IFilterEvaluator
                 ("target", config.AmigaTarget.ToMessage())));
         }
 
-        // A ZX Spectrum release for a later model than the chosen one does not run on it
-        if (!SpectrumMachines.RunsOn(SpectrumMachines.Of(item), config.SpectrumTarget))
+        // A ZX Spectrum release for a later model than the chosen one does not run on it, nor a Timex release on any
+        var spectrumMachine = SpectrumMachines.Of(item);
+        if (!SpectrumMachines.RunsOn(spectrumMachine, config.SpectrumTarget))
         {
-            return (false, LocalizedMessage.Create("reason.spectrum_machine_excluded",
-                ("machine", item.System ?? string.Empty),
-                ("target", config.SpectrumTarget.ToMessage())));
+            var system = item.System ?? string.Empty;
+            return spectrumMachine == SpectrumMachine.Timex
+                ? (false, LocalizedMessage.Create("reason.spectrum_timex_excluded",
+                    ("machine", system.StartsWith("Timex", StringComparison.OrdinalIgnoreCase) ? system : $"Timex {system}"),
+                    ("target", config.SpectrumTarget.ToMessage())))
+                : (false, LocalizedMessage.Create("reason.spectrum_machine_excluded",
+                    ("machine", system),
+                    ("target", config.SpectrumTarget.ToMessage())));
         }
 
         if (config.DumpsVerifiedOnly)
