@@ -154,18 +154,20 @@ where a file the DAT does not know is always non-conforming.
 * **Complete sets only (requires the DAT)**: a game that lacks a disc, or a file the DAT lists for one of its discs (a
   track, the `.cue`), is excluded, whether it has one disc or several. The reason tells what is missing: "Incomplete
   multi-disk set (1/2 disks found)" for an absent disc, "Incomplete disc: 1/9 files of the DAT found" for a disc that
-  lacks tracks, "Incomplete game" for a game without a descriptor. The number of discs of a set comes from the DAT: a
-  set that lacks its last disc is incomplete. A file only completes the disc whose name it bears, even when an identical
-  track is on another disc; the ROMs the DAT says were never dumped (`nodump`) do not count, and a CHD linked to its
-  game by **Identify CHDs by their name** stands for its whole disc. *(TOSEC, No-Intro)* A disk is only complete with
-  each of its sides (`Disk 1 of 2 Side A`, or `Disk 1 Side B` of a Famicom Disk System floppy), those that the files of
-  the same edition name, in the source (a cracked dump or a bad dump of a side also
-  says that it exists) as in the DAT; a dump without a side stands for the whole disk. The reason then names the
-  missing side: "Incomplete multi-disk set (1/2 whole disks: side A of disk 1 missing)", or "Incomplete game (1/2 sides
-  found: side B missing)" for a single disk whose sides are named without a number (`Side A`, `Side B`). With the MAME
-  convention, this group gives way to the **Complete sets only (ROMs and CHDs present)** option of the
-  [MAME machines](#mame-machines) frame. For the software of a MAME list, this option excludes a software whose archive
-  lacks a ROM.
+  lacks tracks, "Incomplete game" for a game without a descriptor, "Disk of a multi-disk set (according to the DAT)
+  whose name gives no disk number" when the DAT calls the disc part of a set but its name gives no number. The option
+  prevails over **Still keep the games that exist in none of these languages** (or countries): a game none of whose
+  releases is complete is never kept by that fallback. The number of discs of a set comes from the DAT: a set that lacks
+  its last disc is incomplete. A file only completes the disc whose name it bears, even when an identical track is on
+  another disc; the ROMs the DAT says were never dumped (`nodump`) do not count, and a CHD linked to its game by
+  **Identify CHDs by their name** stands for its whole disc. *(TOSEC, No-Intro)* A disk is only complete with each of
+  its sides (`Disk 1 of 2 Side A`, or `Disk 1 Side B` of a Famicom Disk System floppy), those that the files of the same
+  edition name, in the source (a cracked dump or a bad dump of a side also says that it exists) as in the DAT; a dump
+  without a side stands for the whole disk. The reason then names the missing side: "Incomplete multi-disk set (1/2
+  whole disks: side A of disk 1 missing)", or "Incomplete game (1/2 sides found: side B missing)" for a single disk
+  whose sides are named without a number (`Side A`, `Side B`). With the MAME convention, this group gives way to the
+  **Complete sets only (ROMs and CHDs present)** option of the [MAME machines](#mame-machines) frame. For the software
+  of a MAME list, this option excludes a software whose archive lacks a ROM.
 * **Complete a set with the disks of another dump**: an incomplete set borrows the disk it lacks from another dump of
   the same edition. *(TOSEC)* A set is often incomplete because disk 1 carries a trainer `[t]` or a fix `[f]` that the
   data disks do not: RomSieve completes it with the clean data disks of the same game. It borrows in the same way the

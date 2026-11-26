@@ -156,19 +156,21 @@ avec un DAT MAME ou des listes de logiciels, où un fichier que le DAT ne conna�
 * **Sets complets uniquement (nécessite le DAT)** : un jeu auquel il manque un disque, ou un fichier que le DAT liste
   pour l'un de ses disques (une piste, le `.cue`), est exclu, qu'il ait un disque ou plusieurs. La raison dit ce qui
   manque : « Set multi-disquettes incomplet (1/2 disques trouvés) » pour un disque absent, « Disque incomplet : 1/9
-  fichiers du DAT trouvés » pour un disque auquel il manque des pistes, « Jeu incomplet » pour un jeu sans descripteur.
+  fichiers du DAT trouvés » pour un disque auquel il manque des pistes, « Jeu incomplet » pour un jeu sans descripteur,
+  « Disque d'un set multi-disquettes (d'après le DAT) dont le nom ne donne pas le numéro » quand le DAT dit le disque
+  d'un set sans que son nom en donne le numéro. L'option l'emporte sur **Garder quand même les jeux qui n'existent dans
+  aucune de ces langues** (ou de ces pays) : un jeu dont aucune version n'est complète n'est jamais gardé par ce repli.
   Le nombre de disques d'un set vient du DAT : un set auquel il manque son dernier disque est incomplet. Un fichier ne
   complète que le disque dont il porte le nom, même quand une piste identique figure sur un autre disque ; les ROMs que
   le DAT dit jamais dumpées (`nodump`) ne comptent pas, et un CHD rattaché à son jeu par **Identifier les CHD par leur
-  nom** vaut tout son disque. *(TOSEC, No-Intro)* Un disque n'est complet qu'avec chacune de ses faces
-  (`Disk 1 of 2 Side A`, ou `Disk 1 Side B` d'une disquette Famicom Disk System), celles que nomment les fichiers de la
-  même édition, dans la source (un dump craqué ou un mauvais dump d'une face dit aussi qu'elle existe)
-  comme dans le DAT ; un dump sans face vaut tout le disque. La raison nomme alors la face absente : « Set
-  multi-disquettes incomplet (1/2 disques complets : face A du disque 1 absente) », ou « Jeu incomplet (1/2 faces
-  trouvées : face B absente) » pour un disque seul dont les faces sont nommées sans numéro (`Side A`, `Side B`). Avec la
-  convention MAME, ce groupe laisse place à l'option **Sets complets uniquement (ROM et CHD présents)** du cadre
-  [Machines MAME](#machines-mame). Pour les logiciels d'une liste MAME, cette option exclut un logiciel dont l'archive
-  n'a pas toutes ses ROMs.
+  nom** vaut tout son disque. *(TOSEC, No-Intro)* Un disque n'est complet qu'avec chacune de ses faces (`Disk 1 of 2
+  Side A`, ou `Disk 1 Side B` d'une disquette Famicom Disk System), celles que nomment les fichiers de la même édition,
+  dans la source (un dump craqué ou un mauvais dump d'une face dit aussi qu'elle existe) comme dans le DAT ; un dump
+  sans face vaut tout le disque. La raison nomme alors la face absente : « Set multi-disquettes incomplet (1/2 disques
+  complets : face A du disque 1 absente) », ou « Jeu incomplet (1/2 faces trouvées : face B absente) » pour un disque
+  seul dont les faces sont nommées sans numéro (`Side A`, `Side B`). Avec la convention MAME, ce groupe laisse place à
+  l'option **Sets complets uniquement (ROM et CHD présents)** du cadre [Machines MAME](#machines-mame). Pour les
+  logiciels d'une liste MAME, cette option exclut un logiciel dont l'archive n'a pas toutes ses ROMs.
 * **Compléter un set avec les disques d'un autre dump** : un set incomplet emprunte le disque qui lui manque à un autre
   dump de la même édition. *(TOSEC)* Un set est souvent incomplet parce que le disque 1 porte un trainer `[t]` ou un
   correctif `[f]` que les disques de données n'ont pas : RomSieve le complète avec les disques de données propres du

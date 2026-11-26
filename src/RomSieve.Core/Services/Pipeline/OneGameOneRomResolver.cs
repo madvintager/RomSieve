@@ -642,6 +642,17 @@ public sealed partial class OneGameOneRomResolver
             ? rankedReleases.Where(rel => rel.Completeness >= multiDiskResult.ReleaseTotals.GetValueOrDefault(rel.RelKey, 1)).ToList()
             : rankedReleases.ToList();
 
+        // With complete sets only, a game none of whose releases is complete is excluded for that, before the languages,
+        // the countries and their fallbacks. A file its DAT game calls a disk of a set, whose name gives no disk number
+        // ("(disc 1 of 4) (alt)", "Wingding Mix (19xx)(Disk 1 of 2)", read as its publisher), escapes the multi-disk
+        // evaluation, which only counts numbered disks: it was excluded as having "no release in the priority languages",
+        // which found none left, or kept by their fallback (3 games of the TOSEC DATs of a user, about 50 of the pack)
+        if (requireCompleteMulti && candidateReleases.Count == 0 && rankedReleases.Count > 0)
+        {
+            ExcludeIncompleteReleases(rankedReleases);
+            return;
+        }
+
         var hasPrioLangs = _config.Filters.PriorityLanguages.Count > 0;
         var hasPrioCountries = _config.Filters.PriorityCountries.Count > 0;
         var prioCountriesUpper = _config.Filters.PriorityCountries
@@ -743,6 +754,33 @@ public sealed partial class OneGameOneRomResolver
             }
         }
     }
+
+    // Every release of a game left out by the complete sets option, each with what it lacks (ResolveRankedReleases)
+    private static void ExcludeIncompleteReleases(IEnumerable<RankedRelease> rankedReleases)
+    {
+        foreach (var rel in rankedReleases)
+        {
+            ExcludeAllReleases([rel], DescribeIncompleteSetOf(rel));
+        }
+    }
+
+    /// <summary>
+    /// What an incomplete release lacks, without a winner to compare it with: the ROMs of a MAME set, the sides or the
+    /// disks of a set, or, when its name gives no disk number its DAT game says it has, that number
+    /// (<c>reason.multidisk_without_number</c>) rather than "0/1 disks found".
+    /// </summary>
+    private static LocalizedMessage DescribeIncompleteSetOf(RankedRelease release) =>
+        release.Items.Select(it => it.MameSet).FirstOrDefault(set => set is { IsComplete: false }) is { } mameSet
+            ? ReleaseSelector.DescribeIncompleteSet(mameSet)
+            : release.Media is { } media
+                ? MultiDiskEvaluator.DescribeIncompleteSet(release.Sample.Title, media, Math.Max(release.ExpectedTotal, 1))
+                : release.Completeness > 0 || release.ExpectedTotal > 1
+                    ? LocalizedMessage.Create(
+                        "reason.incomplete_multidisk_set",
+                        ("game", release.Sample.Title),
+                        ("found", release.Completeness),
+                        ("total", release.ExpectedTotal))
+                    : LocalizedMessage.Create("reason.multidisk_without_number");
 
     private static void ExcludeAllReleases(IEnumerable<RankedRelease> rankedReleases, LocalizedMessage reason)
     {

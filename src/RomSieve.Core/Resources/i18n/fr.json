@@ -711,6 +711,7 @@
   "reason.unmatched_not_in_dat": "Fichier non répertorié dans le fichier DAT",
   "reason.not_in_dat_excluded": "{reason} (fichier absent du DAT)",
   "reason.incomplete_multidisk_set": "Set multi-disquettes incomplet ({found}/{total} disques trouvés)",
+  "reason.multidisk_without_number": "Disque d'un set multi-disquettes (d'après le DAT) dont le nom ne donne pas le numéro",
   "reason.incomplete_multidisk_set_side": "Set multi-disquettes incomplet ({found}/{total} disques complets : face {side} du disque {disk} absente)",
   "reason.incomplete_sides": "Jeu incomplet ({found}/{total} faces trouvées : face {side} absente)",
   "reason.incomplete_disc": "Disque incomplet : {found}/{total} fichiers du DAT trouvés",
