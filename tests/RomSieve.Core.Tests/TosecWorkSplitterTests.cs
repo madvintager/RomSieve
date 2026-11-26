@@ -64,19 +64,17 @@ public sealed class TosecWorkSplitterTests : IDisposable
     [InlineData("Jackal (1987)(Konami).d64", "Jackal (1989)(Imagine - Konami).d64")]
     [InlineData("Manic Miner (1983)(Bug-Byte).tzx", "Manic Miner (1990)(Silverbird)[re-release].tzx")]
     [InlineData("Bubble Bobble (1988)(Firebird).adf", "Bubble Bobble (1991)(The Hit Squad).adf")]
-    [InlineData("Airline (1982)(Adventure International).atr", "Airline (1985)(Ariolasoft)(de).atr")]
     [InlineData("Duel (1983)(Pioneer Software).d64", "Duel (19xx)(-).d64")]
     [InlineData("Defender (1983)(Atari).d64", "Defender (1984)(HC)(de).d64")]
-    // A localized edition by its country, without a written language, or by a written language other than English
+    // A localized edition years later, that shares a word with the publisher of the game
+    [InlineData("Mole Attack (1982)(Commodore).prg", "Mole Attack (1988)(Commodore Info)(nl).prg")]
     // Labels of non-English distributors whose re-releases are in English
     [InlineData("Steve Davis Snooker (1984)(CDS Microsystems).tzx", "Steve Davis Snooker (1987)(Z Cobra)(ES)(en).tzx")]
     [InlineData("Rocket Ranger (1988)(Mirrorsoft).ipf", "Rocket Ranger (1991)(Mirror Image)(DE)(en).ipf")]
-    [InlineData("Keycode (1983)(CCS).tzx", "Keycode (1993)(LeCount, Darryl)(DE).tzx")]
-    [InlineData("Keycode (1983)(CCS).tzx", "Keycode (1993)(LeCount, Darryl)(DE)(de-en).tzx")]
-    [InlineData("Keycode (1983)(CCS).tzx", "Keycode (1993)(LeCount, Darryl)(DE)(M2).tzx")]
     public async Task ReleasesOfOneGame_ShouldStayOneGame(string kept, string other)
     {
-        // Two years apart at most, a word in common, a re-release, a label, a localized edition, an unknown publisher
+        // Two years apart at most, a word in common, a re-release, a label, a localized edition close to the game, an
+        // unknown publisher
         var result = await SimulateAsync(kept, other);
 
         Kept(result).Should().ContainSingle();
@@ -149,9 +147,27 @@ public sealed class TosecWorkSplitterTests : IDisposable
     }
 
     [Theory]
+    // A localized edition three years or more after a game of another publisher, without a shared word: taken for a
+    // translation, it joined that game, which is most often another one (about 90 % of the TOSEC pack); a French one
+    // replaced the original for who prefers French (Coktel Vision's Inca of 1992 in place of Hayden's of 1985)
+    [InlineData("Inca v1.2 (1985)(Hayden Software).dsk", "Inca (1992)(Coktel Vision)(DE).dsk")]
+    [InlineData("Escape (1986)(Kelline).prg", "Escape (1995)(TimSoft)(pl).prg")]
+    [InlineData("Tank (1987)(Ocean).d64", "Tank (1990)(Hebdogiciel)(fr).d64")]
+    // Localized by its country, by a written language other than English, or multilingual
+    [InlineData("Keycode (1983)(CCS).tzx", "Keycode (1993)(LeCount, Darryl)(DE).tzx")]
+    [InlineData("Keycode (1983)(CCS).tzx", "Keycode (1993)(LeCount, Darryl)(DE)(de-en).tzx")]
+    [InlineData("Keycode (1983)(CCS).tzx", "Keycode (1993)(LeCount, Darryl)(DE)(M2).tzx")]
+    public async Task LocalizedEditionYearsAfterTheGame_ShouldBeAGameOfItsOwn(string game, string localized)
+    {
+        var result = await SimulateAsync(f => f.PriorityLanguages = ["fr", "en", "de", "pl", "m"], game, localized);
+
+        Kept(result).Should().HaveCount(2);
+    }
+
+    [Theory]
     [InlineData("Tank (1985)(Hebdogiciel)(fr).d64", "two years before Ocean's game only")]
-    [InlineData("Tank (1990)(Hebdogiciel)(fr).d64", "after Ocean's game, as a translation is")]
-    public async Task LocalizedEditionNotOlderThanTheGame_ShouldStillJoinIt(string localized, string because)
+    [InlineData("Tank (1989)(Hebdogiciel)(fr).d64", "two years after Ocean's game only")]
+    public async Task LocalizedEditionWithinTwoYearsOfTheGame_ShouldStillJoinIt(string localized, string because)
     {
         var result = await SimulateAsync(f => f.PriorityLanguages = ["fr", "en"], localized, "Tank (1987)(Ocean).d64");
 

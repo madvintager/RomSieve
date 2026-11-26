@@ -18,10 +18,14 @@ namespace RomSieve.Core.Services;
 /// label that re-releases or distributes the games of others (Kixx, Erbe, Hit Squad…: <see cref="RereleaseLabels"/>) or
 /// a localized edition (in a language other than English, written or given by the country), joins one game: the one of
 /// a shared word, otherwise the nearest in years;</item>
-/// <item>except a localized edition three years older or more than every game of its title, which a translation never
-/// is: it is a game of its own (the <c>Tank</c> of a French magazine of 1984 and Ocean's of 1987). Measured on the TOSEC
-/// pack: 257 publishers, nearly all a magazine listing of the 1980s beside a homebrew of the 2010s; a localized edition
-/// that comes after its game, even years later (the Polish re-releases of L.K. Avalon or ANG Software), still joins it.</item>
+/// <item>except a localized edition three years or more away from every game of its title, before or after: it is a
+/// game of its own, as two original publishers would be. Before them, a translation never is (the <c>Tank</c> of a
+/// French magazine of 1984 and Ocean's of 1987: 257 publishers of the TOSEC pack, nearly all a magazine listing of the
+/// 1980s beside a homebrew of the 2010s). After them, it was taken for a translation and joined the nearest game; a
+/// study of the TOSEC pack (the sizes of the files of programs, calibrated on the re-releases of labels) found about 90 %
+/// of these later editions to be other games (<c>Inca</c> of Coktel Vision in 1992 and Hayden's of 1985,
+/// <c>Escape</c> of TimSoft in 1995 and Kelline's of 1986), whatever the gap, a crack or the way the language is given:
+/// 276 editions of the pack, 10 original games of the DATs of a user lost to them, often to a French edition.</item>
 /// </list>
 /// A release in English of a non-English country (<c>(DE)(en)</c>, the homebrew of a German author) is no localized
 /// edition (<see cref="IsLocalizedEdition"/>). Measured on the TOSEC pack: 64 more games kept, nearly all homebrews in
@@ -199,8 +203,8 @@ internal sealed partial class TosecWorkSplitter(IRomFilterService filterService)
     /// original publisher without a year joins only by its name. Then each publisher that depends on another (an
     /// unknown one, a re-release, a label, a localized edition) joins one game, the one of a shared word, otherwise the
     /// nearest in years, otherwise the main one: it never joins two games together (one German edition would otherwise
-    /// join every Defender). A localized edition that shares no word and is three years older or more than every game
-    /// is a game of its own.
+    /// join every Defender). A localized edition that shares no word and is three years or more away from every game,
+    /// before or after, is a game of its own.
     /// </summary>
     private static List<List<Publisher>> GamesOf(List<Publisher> publishers)
     {
@@ -238,9 +242,10 @@ internal sealed partial class TosecWorkSplitter(IRomFilterService filterService)
         {
             var game = games.FirstOrDefault(g => g.Any(p => p.Words.Overlaps(publisher.Words)));
 
-            // A translation never comes before its original: a localized edition three years older or more than every
-            // game of its title is a game of its own (the Tank of a French magazine of 1984 is not Ocean's of 1987)
-            if (game is null && IsOlderLocalizedGame(publisher, games))
+            // A localized edition three years or more away from every game of its title, before or after, is a game of
+            // its own (the Tank of a French magazine of 1984 is not Ocean's of 1987, Coktel Vision's Inca of 1992 is not
+            // Hayden's of 1985)
+            if (game is null && IsDistantLocalizedGame(publisher, games))
             {
                 games.Add([publisher]);
                 continue;
@@ -265,13 +270,13 @@ internal sealed partial class TosecWorkSplitter(IRomFilterService filterService)
     private static bool IsDependent(Publisher publisher) =>
         publisher.IsUnknown || publisher.IsRerelease || publisher.IsLabel || publisher.IsLocalized;
 
-    // A localized edition alone (neither unknown, a re-release nor a label) three years older or more than every game,
-    // each of them dated
-    private static bool IsOlderLocalizedGame(Publisher publisher, List<List<Publisher>> games) =>
+    // A localized edition alone (neither unknown, a re-release nor a label) three years or more away from every dated
+    // publisher of every game, before or after, each game dated
+    private static bool IsDistantLocalizedGame(Publisher publisher, List<List<Publisher>> games) =>
         publisher is { IsLocalized: true, IsUnknown: false, IsRerelease: false, IsLabel: false }
         && publisher.Years.Count > 0
         && games.All(g => g.Any(p => p.Years.Count > 0)
-                          && g.Where(p => p.Years.Count > 0).Min(p => p.FirstYear) - publisher.FirstYear >= 3);
+                          && g.Where(p => p.Years.Count > 0).Min(p => Math.Abs(p.FirstYear - publisher.FirstYear)) >= 3);
 
     // The publisher and the year of the oldest release of a game, which tell it apart from the other games of its title
     private static string WorkKeyOf(List<Publisher> game)
