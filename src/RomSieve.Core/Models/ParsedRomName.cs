@@ -185,6 +185,14 @@ public sealed partial record ParsedRomName
     /// </summary>
     public IReadOnlyList<string> DatCategories { get; init; } = [];
 
+    /// <summary>
+    /// Set by the pipeline for a file identified with a game of a No-Intro or Redump DAT that gives a category to some of
+    /// its games but none to this one: unless its name tells one (<see cref="DatCategory.InferFromName"/>, which the
+    /// filter reads first), one of the uncategorized games, excluded by <see cref="FilterConfig.NoIntroExcludeUncategorized"/>.
+    /// Never set with a DAT that gives no game a category, nor for a file the DAT does not know.
+    /// </summary>
+    public bool IsUncategorizedInDat { get; init; }
+
     /// <summary>What the MAME DAT says of the machine (BIOS, device, mechanical, emulation status); null for any other file.</summary>
     public MameMachineInfo? Machine { get; init; }
 

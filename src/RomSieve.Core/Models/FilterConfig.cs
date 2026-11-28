@@ -62,6 +62,12 @@ public sealed class FilterConfig
     /// </summary>
     public List<string> NoIntroExcludedDatCategories { get; set; } = [];
 
+    /// <summary>
+    /// Excludes the games of a No-Intro or Redump DAT that neither the DAT nor their name files in a category
+    /// (<see cref="ParsedRomName.IsUncategorizedInDat"/>): without effect with a DAT that gives no game a category.
+    /// </summary>
+    public bool NoIntroExcludeUncategorized { get; set; } = false;
+
     /// <summary>Excludes the BIOS of the No-Intro and Redump names (<c>[BIOS]</c>), whatever the category of their DAT.</summary>
     public bool NoIntroExcludeBios { get; set; } = false;
 

@@ -119,6 +119,7 @@ public static class SortSettingsSerializer
         data["nointro_exclude_demos"] = s.NoIntroExcludeDemos;
         data["nointro_exclude_rereleases"] = s.NoIntroExcludeRereleases;
         data[ConfigSchema.ExcludedDatCategoriesKey] = s.NoIntroExcludedDatCategories.ToList();
+        data["nointro_exclude_uncategorized"] = s.NoIntroExcludeUncategorized;
         data["nointro_exclude_bios"] = s.NoIntroExcludeBios;
 
         // MAME machines
@@ -245,6 +246,7 @@ public static class SortSettingsSerializer
                 NoIntroExcludeDemos = s.NoIntroExcludeDemos,
                 NoIntroExcludeRereleases = s.NoIntroExcludeRereleases,
                 NoIntroExcludedDatCategories = s.NoIntroExcludedDatCategories.ToList(),
+                NoIntroExcludeUncategorized = s.NoIntroExcludeUncategorized,
                 NoIntroExcludeBios = s.NoIntroExcludeBios,
 
                 MameExcludeBios = s.MameExcludeBios,
@@ -388,6 +390,7 @@ public static class SortSettingsSerializer
         {
             s.NoIntroExcludedDatCategories = edc.Select(c => c.Trim()).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
+        if (TryGetBool(data, "nointro_exclude_uncategorized", out var eun)) s.NoIntroExcludeUncategorized = eun;
         if (TryGetBool(data, "nointro_exclude_bios", out var eb)) s.NoIntroExcludeBios = eb;
         if (TryGetBool(data, "mame_exclude_bios", out var mb)) s.MameExcludeBios = mb;
         if (TryGetBool(data, "mame_exclude_devices", out var md)) s.MameExcludeDevices = md;

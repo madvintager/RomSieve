@@ -90,6 +90,9 @@ public sealed class ConfigSchemaTests
         new SortSettings().NoIntroExcludeBios.Should().BeFalse();
         new FilterConfig().NoIntroExcludedDatCategories.Should().BeEmpty("a sort without configuration excludes nothing");
         new FilterConfig().NoIntroExcludeBios.Should().BeFalse();
+        new SortSettings().NoIntroExcludeUncategorized.Should().BeFalse("the uncategorized games stay kept unless asked");
+        new FilterConfig().NoIntroExcludeUncategorized.Should().BeFalse();
+        SortSettingsSerializer.Read(Current()).NoIntroExcludeUncategorized.Should().BeFalse();
         SortSettingsSerializer.Read(Data()).NoIntroExcludedDatCategories.Should().Equal(DatCategory.AddOns);
         SortSettingsSerializer.Read(Current()).NoIntroExcludedDatCategories.Should().Equal(DatCategory.AddOns);
         SortSettingsSerializer.Read(Current((key, new List<string>()))).NoIntroExcludedDatCategories.Should().BeEmpty();
@@ -97,12 +100,15 @@ public sealed class ConfigSchemaTests
             .Should().Equal(["Demos", "Applications"], "trimmed, without blanks nor duplicates in any case");
 
         var data = new Dictionary<string, object?>();
-        SortSettingsSerializer.Write(new SortSettings { NoIntroExcludedDatCategories = ["Demos"], NoIntroExcludeBios = true }, data);
+        SortSettingsSerializer.Write(
+            new SortSettings { NoIntroExcludedDatCategories = ["Demos"], NoIntroExcludeBios = true, NoIntroExcludeUncategorized = true }, data);
         data[key].Should().BeAssignableTo<IEnumerable<string>>().Which.Should().Equal("Demos");
         data["nointro_exclude_bios"].Should().Be(true);
+        data["nointro_exclude_uncategorized"].Should().Be(true);
         var filters = SortSettingsSerializer.ToSortConfig(SortSettingsSerializer.Read(data)).Filters;
         filters.NoIntroExcludedDatCategories.Should().Equal("Demos");
         filters.NoIntroExcludeBios.Should().BeTrue();
+        filters.NoIntroExcludeUncategorized.Should().BeTrue();
     }
 
     [Fact]

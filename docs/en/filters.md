@@ -98,16 +98,23 @@ The No-Intro and Redump DATs file each game under one or more categories: `Games
 `Educational`, `Preproduction`, `Coverdiscs`, `Bonus Discs`... The **DAT categories** section, under **Multi-disc**,
 gives these categories on two columns: uncheck those whose games you do not want. Once the DAT is read, it gives its
 categories with the number of games of each; before that, or for a lot of DATs, it gives the categories No-Intro and
-Redump use. **Check all** keeps every category; **Uncheck all** excludes them all, so that you check again only those
-you want to keep.
+Redump use. The last box, **Uncategorized**, stands for the games the DAT files under no category (see below).
+**Check all** keeps every category; **Uncheck all** excludes them all, **Uncategorized** included, so that you check
+again only those you want to keep.
 
 * A game is excluded as soon as **one** of its categories is: a beta is both `Games` and `Preproduction`, so unchecking
   `Preproduction` excludes the betas, and unchecking `Games` excludes them too.
 * A game its DAT files under no category (older DATs, a file missing from the DAT, a sort without DAT) is filed by its
   name: an enhancement chip `(Enhancement Chip)` goes in `Add-Ons`. The category the DAT gives always wins over the
   name.
+* A recent DAT sometimes leaves out the category of a few games: the Super Nintendo one of September 2026 files
+  neither `Super R-Type` nor `Final Fight 3 (Europe)` under `Games`. Unchecking `Games` therefore does not exclude
+  them. Uncheck **Uncategorized** to exclude the games a DAT that files its games leaves without category, and whose
+  name gives none: with **Applications** alone checked, only the applications are left. Once the DAT is read, the box
+  gives their number. It has no effect with a DAT that gives no category, nor on a file missing from the DAT.
 * The reason of an excluded game names its category: "Category Add-Ons excluded", or "Category Add-Ons excluded (from
-  (Enhancement Chip))" when it comes from the name.
+  (Enhancement Chip))" when it comes from the name; that of an uncategorized game is "Game without category excluded
+  (the DAT does not file it)".
 
 A new configuration excludes `Add-Ons`: the Super Nintendo enhancement chips (`CX4`, `DSP1`, `ST018`,
 `Super Game Boy SGB-CPU`...) and the SuFami Turbo are not games. Super Nintendo emulators still need these chips in

@@ -10,14 +10,16 @@ namespace RomSieve.App.ViewModels;
 /// <summary>
 /// Categories of the No-Intro and Redump DATs in the Filters page (<c>Games</c>, <c>Add-Ons</c>, <c>Applications</c>...):
 /// those of the chosen DAT with their number of games once it is read (<see cref="ShowDat"/>), otherwise those the DATs
-/// use (<see cref="DatCategory.Known"/>), and the excluded categories none of them has. The option stays in
-/// <see cref="NoIntroFiltersViewModel"/>: this ViewModel only presents it, as what to keep (the opposite of
-/// <c>nointro_excluded_dat_categories</c>).
+/// use (<see cref="DatCategory.Known"/>), and the excluded categories none of them has; then the uncategorized games
+/// (<see cref="NoIntroFiltersViewModel.ExcludeUncategorized"/>). The options stay in <see cref="NoIntroFiltersViewModel"/>:
+/// this ViewModel only presents them, as what to keep (the opposite of <c>nointro_excluded_dat_categories</c> and
+/// <c>nointro_exclude_uncategorized</c>).
 /// </summary>
 public sealed partial class DatCategoryFiltersViewModel : ViewModelBase
 {
     private readonly ILocalizationService _localization;
     private IReadOnlyDictionary<string, int>? _datCounts;
+    private int? _uncategorizedCount;
 
     public DatCategoryFiltersViewModel(ILocalizationService localization, NoIntroFiltersViewModel noIntro)
     {
@@ -31,7 +33,7 @@ public sealed partial class DatCategoryFiltersViewModel : ViewModelBase
 
     /// <summary>
     /// Categories offered: those of the DAT read (in the order of <see cref="DatCategory.Known"/>, then alphabetical),
-    /// or every known category, followed by the excluded ones not listed.
+    /// or every known category, followed by the excluded ones not listed, and last by the uncategorized games.
     /// </summary>
     public ObservableCollection<DatCategoryOptionViewModel> Categories { get; } = [];
 
@@ -50,9 +52,12 @@ public sealed partial class DatCategoryFiltersViewModel : ViewModelBase
     /// Shows the number of games of each category of the DAT read (<see cref="DirectoriesViewModel.DatCategoryCounts"/>):
     /// <c>null</c> when not known (no DAT, a lot), the known categories being then offered.
     /// </summary>
-    public void ShowDat(IReadOnlyDictionary<string, int>? counts)
+    public void ShowDat(DatCategoryCounts? counts)
     {
-        _datCounts = counts;
+        _datCounts = counts?.ByCategory;
+
+        // Without any category in the DAT, no game of it is uncategorized: the number would tell nothing
+        _uncategorizedCount = counts is { ByCategory.Count: > 0 } ? counts.Uncategorized : null;
         RebuildCategories();
         OnPropertyChanged(nameof(StatusText));
     }
@@ -68,20 +73,44 @@ public sealed partial class DatCategoryFiltersViewModel : ViewModelBase
         OnPropertyChanged(nameof(Tooltip));
     }
 
-    /// <summary>Keeps the games of every category: nothing is excluded by category any more.</summary>
+    /// <summary>Keeps the games of every category, and the uncategorized ones: nothing is excluded by category any more.</summary>
     [RelayCommand(CanExecute = nameof(CanKeepAll))]
-    private void KeepAll() => NoIntro.ExcludedDatCategories = [];
+    private void KeepAll()
+    {
+        NoIntro.ExcludedDatCategories = [];
+        NoIntro.ExcludeUncategorized = false;
+    }
 
-    private bool CanKeepAll() => NoIntro.ExcludedDatCategories.Count > 0;
+    private bool CanKeepAll() => NoIntro.ExcludedDatCategories.Count > 0 || NoIntro.ExcludeUncategorized;
 
-    /// <summary>Excludes every listed category, to check again only those to keep.</summary>
+    /// <summary>Excludes every listed category and the uncategorized games, to check again only those to keep.</summary>
     [RelayCommand(CanExecute = nameof(CanExcludeAll))]
-    private void ExcludeAll() =>
-        NoIntro.ExcludedDatCategories = Categories.Select(c => c.Name).Order(StringComparer.OrdinalIgnoreCase).ToList();
+    private void ExcludeAll()
+    {
+        NoIntro.ExcludedDatCategories = Categories.Where(c => !c.IsUncategorized).Select(c => c.Name)
+            .Order(StringComparer.OrdinalIgnoreCase).ToList();
+        NoIntro.ExcludeUncategorized = true;
+    }
 
     private bool CanExcludeAll() => Categories.Any(c => c.IsKept);
 
     internal bool IsKept(string category) => !NoIntro.ExcludedDatCategories.Contains(category, StringComparer.OrdinalIgnoreCase);
+
+    internal bool IsUncategorizedKept => !NoIntro.ExcludeUncategorized;
+
+    internal void SetUncategorizedKept(bool isKept) => NoIntro.ExcludeUncategorized = !isKept;
+
+    /// <summary>Label of the uncategorized games, with their number when a DAT that files its games is read.</summary>
+    internal string UncategorizedLabel
+    {
+        get
+        {
+            var name = _localization.Tr("filters.dat_category_uncategorized");
+            return _uncategorizedCount is { } count
+                ? _localization.Tr("filters.dat_category_with_count", ("name", name), ("count", count))
+                : name;
+        }
+    }
 
     internal void SetKept(string category, bool isKept)
     {
@@ -119,6 +148,8 @@ public sealed partial class DatCategoryFiltersViewModel : ViewModelBase
             Categories.Add(new DatCategoryOptionViewModel(this, name));
         }
 
+        Categories.Add(DatCategoryOptionViewModel.Uncategorized(this));
+
         KeepAllCommand.NotifyCanExecuteChanged();
         ExcludeAllCommand.NotifyCanExecuteChanged();
     }
@@ -139,13 +170,21 @@ public sealed partial class DatCategoryFiltersViewModel : ViewModelBase
 
     private void OnNoIntroPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(NoIntroFiltersViewModel.ExcludeUncategorized))
+        {
+            Categories[^1].NotifyKeptChanged();
+            KeepAllCommand.NotifyCanExecuteChanged();
+            ExcludeAllCommand.NotifyCanExecuteChanged();
+            return;
+        }
+
         if (e.PropertyName != nameof(NoIntroFiltersViewModel.ExcludedDatCategories))
         {
             return;
         }
 
         // An excluded category no list has must stay in sight, to be kept again
-        if (NoIntro.ExcludedDatCategories.Any(c => !Categories.Any(o => string.Equals(o.Name, c, StringComparison.OrdinalIgnoreCase))))
+        if (NoIntro.ExcludedDatCategories.Any(c => !Categories.Any(o => !o.IsUncategorized && string.Equals(o.Name, c, StringComparison.OrdinalIgnoreCase))))
         {
             RebuildCategories();
             return;
@@ -161,26 +200,53 @@ public sealed partial class DatCategoryFiltersViewModel : ViewModelBase
     }
 }
 
-/// <summary>A category of the DATs in the DAT categories section: checked when its games are kept.</summary>
+/// <summary>
+/// A category of the DATs in the DAT categories section, or the uncategorized games (<see cref="IsUncategorized"/>):
+/// checked when its games are kept.
+/// </summary>
 public sealed class DatCategoryOptionViewModel : ObservableObject
 {
     private readonly DatCategoryFiltersViewModel _owner;
 
     public DatCategoryOptionViewModel(DatCategoryFiltersViewModel owner, string name)
+        : this(owner, name, isUncategorized: false)
+    {
+    }
+
+    private DatCategoryOptionViewModel(DatCategoryFiltersViewModel owner, string name, bool isUncategorized)
     {
         _owner = owner;
         Name = name;
+        IsUncategorized = isUncategorized;
     }
 
+    /// <summary>The games a DAT that files its games leaves without category (<c>nointro_exclude_uncategorized</c>).</summary>
+    internal static DatCategoryOptionViewModel Uncategorized(DatCategoryFiltersViewModel owner) =>
+        new(owner, string.Empty, isUncategorized: true);
+
+    /// <summary>Name of the category in the DATs; empty for the uncategorized games.</summary>
     public string Name { get; }
 
-    /// <summary>Name of the category, with its number of games when a DAT is read.</summary>
-    public string Label => _owner.LabelOf(Name);
+    /// <summary>Whether this box stands for the uncategorized games rather than for a category of the DATs.</summary>
+    public bool IsUncategorized { get; }
+
+    /// <summary>Name of the category (translated for the uncategorized games), with its number of games when a DAT is read.</summary>
+    public string Label => IsUncategorized ? _owner.UncategorizedLabel : _owner.LabelOf(Name);
 
     public bool IsKept
     {
-        get => _owner.IsKept(Name);
-        set => _owner.SetKept(Name, value);
+        get => IsUncategorized ? _owner.IsUncategorizedKept : _owner.IsKept(Name);
+        set
+        {
+            if (IsUncategorized)
+            {
+                _owner.SetUncategorizedKept(value);
+            }
+            else
+            {
+                _owner.SetKept(Name, value);
+            }
+        }
     }
 
     internal void NotifyKeptChanged() => OnPropertyChanged(nameof(IsKept));

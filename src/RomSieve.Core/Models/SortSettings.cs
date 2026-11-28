@@ -150,6 +150,9 @@ public sealed class SortSettings
     /// </summary>
     public List<string> NoIntroExcludedDatCategories { get; set; } = [DatCategory.AddOns];
 
+    /// <summary>Excludes the games a No-Intro or Redump DAT that files its games leaves without category.</summary>
+    public bool NoIntroExcludeUncategorized { get; set; }
+
     /// <summary>Excludes the BIOS of the No-Intro and Redump names (<c>[BIOS]</c>).</summary>
     public bool NoIntroExcludeBios { get; set; }
 

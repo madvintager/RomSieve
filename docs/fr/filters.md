@@ -101,16 +101,23 @@ Les DAT No-Intro et Redump rangent chaque jeu dans une ou plusieurs catégories 
 `Demos`, `Educational`, `Preproduction`, `Coverdiscs`, `Bonus Discs`... La section **Catégories du DAT**, sous
 **Multi-disques**, donne ces catégories sur deux colonnes : décochez celles dont vous ne voulez pas les jeux. Une fois
 le DAT lu, elle donne ses catégories avec le nombre de jeux de chacune ; avant, ou pour un lot de DAT, elle donne les
-catégories qu'utilisent No-Intro et Redump. **Tout cocher** garde toutes les catégories ; **Tout décocher** les exclut
-toutes, pour ne recocher que celles que vous voulez garder.
+catégories qu'utilisent No-Intro et Redump. La dernière case, **Sans catégorie**, désigne les jeux que le DAT ne range
+dans aucune catégorie (voir plus bas). **Tout cocher** garde toutes les catégories ; **Tout décocher** les exclut
+toutes, **Sans catégorie** comprise, pour ne recocher que celles que vous voulez garder.
 
 * Un jeu est exclu dès que **l'une** de ses catégories l'est : une bêta est à la fois `Games` et `Preproduction`, si
   bien que décocher `Preproduction` exclut les bêtas, et décocher `Games` les exclut aussi.
 * Un jeu que son DAT ne range dans aucune catégorie (anciens DAT, fichier absent du DAT, tri sans DAT) est classé
   d'après son nom : une puce d'extension `(Enhancement Chip)` va dans `Add-Ons`. La catégorie que donne le DAT passe
   toujours avant le nom.
+* Un DAT récent oublie parfois la catégorie de quelques jeux : celui de la Super Nintendo de septembre 2026 ne range
+  ni `Super R-Type` ni `Final Fight 3 (Europe)` dans `Games`. Décocher `Games` ne les exclut donc pas. Décochez
+  **Sans catégorie** pour exclure les jeux qu'un DAT qui range ses jeux laisse sans catégorie, et dont le nom n'en donne
+  pas : avec **Applications** seule cochée, il ne reste que les applications. Une fois le DAT lu, la case donne leur
+  nombre. Elle est sans effet avec un DAT qui ne donne aucune catégorie, et sur un fichier absent du DAT.
 * La raison d'un jeu exclu nomme sa catégorie : « Catégorie Add-Ons exclue », ou « Catégorie Add-Ons exclue (d'après
-  (Enhancement Chip)) » quand elle vient du nom.
+  (Enhancement Chip)) » quand elle vient du nom ; celle d'un jeu sans catégorie est « Jeu sans catégorie exclu (le DAT
+  ne le classe pas) ».
 
 Une nouvelle configuration exclut `Add-Ons` : les puces d'extension de la Super Nintendo (`CX4`, `DSP1`, `ST018`,
 `Super Game Boy SGB-CPU`...) et le SuFami Turbo ne sont pas des jeux. Les émulateurs Super Nintendo ont pourtant besoin

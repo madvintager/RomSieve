@@ -11,7 +11,8 @@ namespace RomSieve.Core.Tests;
 /// <summary>
 /// Categories of the No-Intro and Redump DATs (<c>&lt;category&gt;</c>, issue #7): read and written with the DATs, a
 /// release excluded as soon as one of its categories is (<see cref="FilterConfig.NoIntroExcludedDatCategories"/>), the
-/// name telling the category of a release its DAT gives none (an enhancement chip is an add-on), and the BIOS excluded by
+/// name telling the category of a release its DAT gives none (an enhancement chip is an add-on), the games a DAT that
+/// files its games leaves uncategorized (<see cref="FilterConfig.NoIntroExcludeUncategorized"/>), and the BIOS excluded by
 /// their name whatever their category (<see cref="FilterConfig.NoIntroExcludeBios"/>). The Miss List does not change.
 /// </summary>
 public sealed class DatCategoryFilterTests : IDisposable
@@ -23,6 +24,7 @@ public sealed class DatCategoryFilterTests : IDisposable
     private const string MarioWorld = "Super Mario World (USA).sfc";
     private const string MarioPaint = "Mario Paint (Japan, USA) (En).sfc";
     private const string Bios = "[BIOS] Test Boot ROM (Japan).sfc";
+    private const string RType = "Super R-Type (Europe).sfc";
 
     private static readonly byte[] Cx4Data = Encoding.ASCII.GetBytes("CX4 CHIP");
     private static readonly byte[] Dsp2Data = Encoding.ASCII.GetBytes("DSP2 CHIP");
@@ -30,6 +32,7 @@ public sealed class DatCategoryFilterTests : IDisposable
     private static readonly byte[] MarioWorldData = Encoding.ASCII.GetBytes("SUPER MARIO WORLD");
     private static readonly byte[] MarioPaintData = Encoding.ASCII.GetBytes("MARIO PAINT");
     private static readonly byte[] BiosData = Encoding.ASCII.GetBytes("BOOT ROM");
+    private static readonly byte[] RTypeData = Encoding.ASCII.GetBytes("SUPER R-TYPE");
 
     private readonly TempDirectoryFixture _temp = new();
     private readonly CoreTestServices _services = new("en");
@@ -41,6 +44,7 @@ public sealed class DatCategoryFilterTests : IDisposable
         _temp.WriteBytes(Path.Combine("src", MarioWorld), MarioWorldData);
         _temp.WriteBytes(Path.Combine("src", MarioPaint), MarioPaintData);
         _temp.WriteBytes(Path.Combine("src", Bios), BiosData);
+        _temp.WriteBytes(Path.Combine("src", RType), RTypeData);
         // An enhancement chip the DAT does not know: its name alone tells it is an add-on
         _temp.WriteText(Path.Combine("src", Dsp1), "DSP1 CHIP");
     }
@@ -56,7 +60,8 @@ public sealed class DatCategoryFilterTests : IDisposable
         return $"""<game name="{name}">{tags}<description>{name}</description><rom name="{rom}" size="{data.Length}" crc="{Crc(data)}"/></game>""";
     }
 
-    // ST010 has no category, as in an older DAT: only its name tells it is an add-on
+    // ST010 has no category, as in an older DAT: only its name tells it is an add-on. Super R-Type has none either, as in
+    // the No-Intro DAT of 2026-09-23, and its name tells none: it is uncategorized
     private static string SnesDat(string name = "Nintendo - Super Nintendo Entertainment System") => $"""
         <?xml version="1.0"?>
         <datafile>
@@ -67,6 +72,7 @@ public sealed class DatCategoryFilterTests : IDisposable
           {Game(MarioWorld, MarioWorldData, "Games")}
           {Game(MarioPaint, MarioPaintData, "Applications")}
           {Game(Bios, BiosData, "Games")}
+          {Game(RType, RTypeData)}
         </datafile>
         """;
 
@@ -106,7 +112,9 @@ public sealed class DatCategoryFilterTests : IDisposable
 
         catalog.GameByName["Aladdin (USA) (Beta)"].Categories.Should().Equal("Games", "Preproduction");
         catalog.GameByName["Old (USA)"].Categories.Should().BeEmpty();
-        DatCategory.CountGames(catalog).Should().BeEquivalentTo(new Dictionary<string, int> { ["Games"] = 1, ["Preproduction"] = 1 });
+        var counts = DatCategory.CountGames(catalog);
+        counts.ByCategory.Should().BeEquivalentTo(new Dictionary<string, int> { ["Games"] = 1, ["Preproduction"] = 1 });
+        counts.Uncategorized.Should().Be(1, "Old (USA) has no category in a DAT that files its games");
 
         var xml = catalog.ToLogiqxXml();
         xml.Should().Contain("<category>Games</category>");
@@ -114,6 +122,27 @@ public sealed class DatCategoryFilterTests : IDisposable
         _services.DatService.ParseClrMameProText(catalog.ToClrMamePro()).GameByName["Aladdin (USA) (Beta)"].Categories
             .Should().Equal("Games", "Preproduction");
         DatCatalog.CopyGame(catalog.GameByName["Aladdin (USA) (Beta)"], []).Categories.Should().Equal("Games", "Preproduction");
+    }
+
+    [Fact]
+    public void UncategorizedGames_ShouldNotCountTheGamesTheirNameFiles_NorAnyGameOfADatWithoutCategory()
+    {
+        var catalog = _services.DatService.ParseLogiqxXml(SnesDat());
+        var counts = DatCategory.CountGames(catalog);
+
+        counts.Uncategorized.Should().Be(1, "ST010 is an add-on by its name, Super R-Type is uncategorized");
+        DatCategory.FilesItsGames(catalog).Should().BeTrue();
+
+        var old = _services.DatService.ParseLogiqxXml("""
+            <?xml version="1.0"?>
+            <datafile><header><name>Old</name></header>
+              <game name="Game (USA)"><description>Game</description><rom name="Game (USA).sfc" size="4" crc="12345678"/></game>
+            </datafile>
+            """);
+        DatCategory.FilesItsGames(old).Should().BeFalse();
+        var oldCounts = DatCategory.CountGames(old);
+        oldCounts.ByCategory.Should().BeEmpty();
+        oldCounts.Uncategorized.Should().Be(0, "a DAT that files no game leaves none of them uncategorized");
     }
 
     [Fact]
@@ -165,6 +194,22 @@ public sealed class DatCategoryFilterTests : IDisposable
     }
 
     [Fact]
+    public void UncategorizedOption_ShouldExcludeOnlyTheReleasesTheirDatLeavesUncategorized_AndWhoseNameFilesNone()
+    {
+        var rType = _services.NoIntroParser.ParseFilename(RType);
+        var uncategorized = rType with { IsUncategorizedInDat = true };
+
+        Evaluate(uncategorized, c => c.NoIntroExcludeUncategorized = true)
+            .Should().Be((false, "Game without category excluded (the DAT does not file it)"));
+        Evaluate(uncategorized, _ => { }).IsKept.Should().BeTrue("the uncategorized games are kept by default");
+        Evaluate(uncategorized, c => c.NoIntroExcludedDatCategories = [.. DatCategory.Known]).IsKept.Should().BeTrue();
+        Evaluate(rType, c => c.NoIntroExcludeUncategorized = true)
+            .IsKept.Should().BeTrue("a release of a DAT without category, or missing from the DAT, is not uncategorized");
+        Evaluate(_services.NoIntroParser.ParseFilename(St010) with { IsUncategorizedInDat = true }, c => c.NoIntroExcludeUncategorized = true)
+            .IsKept.Should().BeTrue("its name files an enhancement chip in Add-Ons");
+    }
+
+    [Fact]
     public void BiosOption_ShouldExcludeTheBiosByTheirName_WhateverTheirCategory()
     {
         var bios = _services.NoIntroParser.ParseFilename("[BIOS] Hang On (USA, Europe) (v3.4).sms") with { DatCategories = ["Games"] };
@@ -211,6 +256,46 @@ public sealed class DatCategoryFilterTests : IDisposable
         Item(result, MarioWorld).Status.Should().Be(FileStatus.Valid);
         Item(result, MarioPaint).Status.Should().Be(FileStatus.Valid, "the applications are kept");
         Item(result, Bios).Status.Should().Be(FileStatus.Valid, "the BIOS are kept by default");
+        Item(result, RType).Status.Should().Be(FileStatus.Valid, "the uncategorized games are kept by default");
+    }
+
+    [Fact]
+    public async Task UncategorizedOption_ShouldExcludeTheGamesTheDatLeavesWithoutCategory_WithTheApplicationsKept()
+    {
+        // Only the applications are wanted: every category is excluded but them, and the uncategorized games too
+        var result = await _services.Processor.ExecuteAsync(Config(c =>
+        {
+            c.NoIntroExcludedDatCategories = [.. DatCategory.Known.Where(k => k != "Applications")];
+            c.NoIntroExcludeUncategorized = true;
+        }), isDryRun: true);
+
+        var rType = Item(result, RType);
+        rType.Status.Should().Be(FileStatus.Excluded);
+        rType.StatusReason!.Key.Should().Be("reason.dat_uncategorized_excluded");
+        new LocalizationService("fr").Format(rType.StatusReason).Should().Be("Jeu sans catégorie exclu (le DAT ne le classe pas)");
+        Item(result, St010).StatusReason!.Key.Should().Be("reason.name_category_excluded", "its name files it in Add-Ons");
+        Item(result, MarioWorld).Status.Should().Be(FileStatus.Excluded);
+        Item(result, Dsp1).Status.Should().Be(FileStatus.Excluded, "a file missing from the DAT only has its name, which files it in Add-Ons");
+        result.Items.Where(it => it.Status == FileStatus.Valid).Select(it => it.DisplayName).Should().Equal(MarioPaint);
+    }
+
+    [Fact]
+    public async Task UncategorizedOption_ShouldExcludeNothingWithADatThatGivesNoCategory()
+    {
+        var oldDat = _temp.WriteText("old.dat", $"""
+            <?xml version="1.0"?>
+            <datafile>
+              <header><name>Old</name><description>Old</description><homepage>No-Intro</homepage></header>
+              {Game(MarioWorld, MarioWorldData)}
+              {Game(RType, RTypeData)}
+            </datafile>
+            """);
+
+        var result = await _services.Processor.ExecuteAsync(Config(c => c.NoIntroExcludeUncategorized = true, oldDat), isDryRun: true);
+
+        Item(result, MarioWorld).Status.Should().Be(FileStatus.Valid, "a DAT that files no game says nothing of what its games are");
+        Item(result, RType).Status.Should().Be(FileStatus.Valid);
+        Item(result, MarioWorld).Parsed.IsUncategorizedInDat.Should().BeFalse();
     }
 
     [Fact]
@@ -272,7 +357,9 @@ public sealed class DatCategoryFilterTests : IDisposable
         var selection = await _services.Processor.SelectFromCatalogAsync(Config());
 
         selection.FilteredDat.Games.Select(g => g.Name).Should().BeEquivalentTo(
-            "Super Mario World (USA)", "Mario Paint (Japan, USA) (En)", "[BIOS] Test Boot ROM (Japan)");
+            "Super Mario World (USA)", "Mario Paint (Japan, USA) (En)", "[BIOS] Test Boot ROM (Japan)", "Super R-Type (Europe)");
+        (await _services.Processor.SelectFromCatalogAsync(Config(c => c.NoIntroExcludeUncategorized = true))).FilteredDat.Games
+            .Select(g => g.Name).Should().NotContain("Super R-Type (Europe)", "the filtered DAT leaves out the uncategorized games too");
         selection.FilteredDat.GameByName["Mario Paint (Japan, USA) (En)"].Categories.Should().Equal("Applications");
         selection.Items.Single(it => it.DatGameName == "CX4 (World) (Enhancement Chip)").StatusReason!.Key
             .Should().Be("reason.dat_category_excluded");

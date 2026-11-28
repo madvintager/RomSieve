@@ -90,16 +90,24 @@ public sealed class FilterEvaluator : IFilterEvaluator
 
     /// <summary>
     /// Why a No-Intro or Redump release is excluded by its category: the first of its categories the options exclude,
-    /// those of its DAT game, otherwise the one its name tells (named with its tag).
+    /// those of its DAT game, otherwise the one its name tells (named with its tag); or, without any, because its DAT
+    /// leaves it uncategorized (<see cref="FilterConfig.NoIntroExcludeUncategorized"/>).
     /// </summary>
     private static LocalizedMessage? EvaluateDatCategories(ParsedRomName item, FilterConfig config)
     {
-        if (config.NoIntroExcludedDatCategories.Count == 0)
+        if (config.NoIntroExcludedDatCategories.Count == 0 && !config.NoIntroExcludeUncategorized)
         {
             return null;
         }
 
         var (categories, tag) = DatCategory.Of(item);
+        if (categories.Count == 0)
+        {
+            return config.NoIntroExcludeUncategorized && item.IsUncategorizedInDat
+                ? LocalizedMessage.Create("reason.dat_uncategorized_excluded")
+                : null;
+        }
+
         var excluded = categories.FirstOrDefault(c => config.NoIntroExcludedDatCategories.Contains(c, StringComparer.OrdinalIgnoreCase));
         return excluded is null
             ? null

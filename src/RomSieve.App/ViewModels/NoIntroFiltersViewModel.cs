@@ -49,6 +49,13 @@ public sealed partial class NoIntroFiltersViewModel : ConfigSectionViewModel
     [ObservableProperty]
     private IReadOnlyList<string> _excludedDatCategories = Defaults.NoIntroExcludedDatCategories.ToList();
 
+    /// <summary>
+    /// Excludes the games a No-Intro or Redump DAT that files its games leaves without category
+    /// (<see cref="SortSettings.NoIntroExcludeUncategorized"/>).
+    /// </summary>
+    [ObservableProperty]
+    private bool _excludeUncategorized;
+
     /// <summary>Excludes the BIOS of the No-Intro and Redump names (<c>[BIOS]</c>), whatever their category.</summary>
     [ObservableProperty]
     private bool _excludeBios;
@@ -178,6 +185,7 @@ public sealed partial class NoIntroFiltersViewModel : ConfigSectionViewModel
         settings.NoIntroExcludeDemos = ExcludeDemos;
         settings.NoIntroExcludeRereleases = ExcludeRereleases;
         settings.NoIntroExcludedDatCategories = ExcludedDatCategories.ToList();
+        settings.NoIntroExcludeUncategorized = ExcludeUncategorized;
         settings.NoIntroExcludeBios = ExcludeBios;
         settings.FilterNotInDat = FilterNotInDat;
         settings.MameExcludeBios = ExcludeMameBios;
@@ -216,6 +224,7 @@ public sealed partial class NoIntroFiltersViewModel : ConfigSectionViewModel
         ExcludeDemos = settings.NoIntroExcludeDemos;
         ExcludeRereleases = settings.NoIntroExcludeRereleases;
         ExcludedDatCategories = settings.NoIntroExcludedDatCategories.ToList();
+        ExcludeUncategorized = settings.NoIntroExcludeUncategorized;
         ExcludeBios = settings.NoIntroExcludeBios;
         FilterNotInDat = settings.FilterNotInDat;
         ExcludeMameBios = settings.MameExcludeBios;

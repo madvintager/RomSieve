@@ -67,9 +67,13 @@ public sealed class EntryClassifier
         _i18n = i18n;
         _opticalService = opticalService;
         _archiveChecker = new ArchiveContentChecker(checksumService, crcCache.Headers);
+        _datFilesItsGames = new Lazy<bool>(() => datCatalog is not null && DatCategory.FilesItsGames(datCatalog));
     }
 
     private readonly ArchiveContentChecker _archiveChecker;
+
+    // Whether the DAT gives a category to one of its games at least, read once: the files are classified in parallel
+    private readonly Lazy<bool> _datFilesItsGames;
 
     public async Task<List<ProcessItem>> ClassifyAllAsync(
         IReadOnlyList<ScanEntry> scanEntries,
@@ -949,10 +953,15 @@ public sealed class EntryClassifier
                 parsed = parsed with { ParentTitle = canonicalParent, CloneOf = canonicalParent };
             }
 
-            // What the game is (a game, an add-on, an application...), for the filter of the DAT categories
+            // What the game is (a game, an add-on, an application...), for the filter of the DAT categories; a game a DAT
+            // that files its games leaves without category is uncategorized (its name may still file it)
             if (game.Categories.Count > 0)
             {
                 parsed = parsed with { DatCategories = game.Categories };
+            }
+            else if (_datFilesItsGames.Value)
+            {
+                parsed = parsed with { IsUncategorizedInDat = true };
             }
         }
 

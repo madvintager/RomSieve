@@ -103,7 +103,7 @@ public sealed partial class GuiTests
 
                 var page = window.FindControl<Control>("PageFilters")!;
                 var boxes = window.FindControl<ItemsControl>("ListDatCategories")!.GetVisualDescendants().OfType<CheckBox>().ToList();
-                boxes.Should().HaveCount(DatCategory.Known.Count);
+                boxes.Should().HaveCount(DatCategory.Known.Count + 1, "the uncategorized games have their box after the categories");
                 boxes.Should().OnlyContain(c => c.IsEffectivelyVisible);
                 var scroller = page.GetVisualDescendants().OfType<ScrollViewer>().First();
                 scroller.Extent.Width.Should().BeLessThanOrEqualTo(scroller.Viewport.Width + 1, "the page never scrolls sideways");

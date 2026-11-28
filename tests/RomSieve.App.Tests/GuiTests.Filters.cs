@@ -234,7 +234,7 @@ public sealed partial class GuiTests
                 // Every category in sight, the add-ons unchecked for a new configuration; a box acts on the option
                 var list = window.FindControl<ItemsControl>("ListDatCategories")!;
                 var boxes = list.GetVisualDescendants().OfType<CheckBox>().ToList();
-                boxes.Select(c => ((TextBlock)c.Content!).Text).Should().Equal(DatCategory.Known);
+                boxes.Select(c => ((TextBlock)c.Content!).Text).Should().Equal([.. DatCategory.Known, "Sans catégorie"]);
                 boxes.Should().OnlyContain(c => c.IsEffectivelyVisible);
                 boxes.Where(c => c.IsChecked != true).Select(c => ((TextBlock)c.Content!).Text).Should().Equal(DatCategory.AddOns);
                 list.GetVisualAncestors().TakeWhile(a => !ReferenceEquals(a, section)).OfType<ScrollViewer>()
@@ -248,12 +248,16 @@ public sealed partial class GuiTests
                 third.Y.Should().BeGreaterThan(first.Y);
                 boxes.Single(c => (string?)((TextBlock)c.Content!).Text == "Demos").IsChecked = false;
                 vm.NoIntroFilters.ExcludedDatCategories.Should().Equal(DatCategory.AddOns, "Demos");
+                boxes[^1].IsChecked = false;
+                vm.NoIntroFilters.ExcludeUncategorized.Should().BeTrue();
+                vm.NoIntroFilters.ExcludedDatCategories.Should().Equal(DatCategory.AddOns, "Demos");
 
                 box.IsChecked = false;
                 vm.NoIntroFilters.ExcludeBios.Should().BeTrue();
                 window.FindControl<Button>("BtnDatCategoriesKeepAll")!.Command!.Execute(null);
                 Settle(window);
                 vm.NoIntroFilters.ExcludedDatCategories.Should().BeEmpty();
+                vm.NoIntroFilters.ExcludeUncategorized.Should().BeFalse();
                 boxes.Should().OnlyContain(c => c.IsChecked == true);
 
                 // Software lists: greyed in place, the sentence under the title saying why

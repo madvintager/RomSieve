@@ -373,12 +373,12 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
     private MameDatSummary? _datMameSummary;
 
     /// <summary>
-    /// Number of games of each category of the chosen DAT (<see cref="DatCategory.CountGames"/>), known once the whole DAT
-    /// is read, empty when it gives none; <c>null</c> before, without a DAT, or for a lot (its DATs are read by their
-    /// headers only).
+    /// Number of games of each category of the chosen DAT, and of its uncategorized games (<see cref="DatCategory.CountGames"/>),
+    /// known once the whole DAT is read, without any category when it gives none; <c>null</c> before, without a DAT, or for
+    /// a lot (its DATs are read by their headers only).
     /// </summary>
     [ObservableProperty]
-    private IReadOnlyDictionary<string, int>? _datCategoryCounts;
+    private DatCategoryCounts? _datCategoryCounts;
 
     [ObservableProperty]
     private string _conventionBadgeText = string.Empty;
@@ -1658,7 +1658,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
         DatCatalog? catalog = null;
         MameDatSummary? mameSummary = null;
         DatNameTraits? nameTraits = null;
-        IReadOnlyDictionary<string, int>? categoryCounts = null;
+        DatCategoryCounts? categoryCounts = null;
         Exception? error = null;
         try
         {
@@ -1837,7 +1837,7 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
         DatCloneRelations cloneRelations,
         MameDatSummary? mameSummary = null,
         DatNameTraits? nameTraits = null,
-        IReadOnlyDictionary<string, int>? categoryCounts = null)
+        DatCategoryCounts? categoryCounts = null)
     {
         _datInfoMessage = message;
         _datInfoIsLot = false;

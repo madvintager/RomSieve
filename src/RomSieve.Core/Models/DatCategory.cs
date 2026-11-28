@@ -41,19 +41,36 @@ public static partial class DatCategory
     public static (IReadOnlyList<string> Categories, string? Tag) InferFromName(ParsedRomName parsed) =>
         EnhancementChipRegex().IsMatch(parsed.RawFilename) ? ([AddOns], EnhancementChipTag) : ([], null);
 
-    /// <summary>Number of games of each category of a DAT (a game of several categories counts in each), any case.</summary>
-    public static IReadOnlyDictionary<string, int> CountGames(DatCatalog catalog)
+    /// <summary>Whether a DAT gives a category to one of its games at least: only then may a game of it be uncategorized.</summary>
+    public static bool FilesItsGames(DatCatalog catalog) => catalog.Games.Any(game => game.Categories.Count > 0);
+
+    /// <summary>
+    /// Number of games of each category of a DAT (a game of several categories counts in each), any case, and of its
+    /// uncategorized games: those it gives no category whose name tells none either, none when it files no game.
+    /// </summary>
+    public static DatCategoryCounts CountGames(DatCatalog catalog)
     {
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var withoutCategory = 0;
         foreach (var game in catalog.Games)
         {
+            if (game.Categories.Count == 0)
+            {
+                if (!EnhancementChipRegex().IsMatch(game.Name))
+                {
+                    withoutCategory++;
+                }
+
+                continue;
+            }
+
             foreach (var category in game.Categories.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 counts[category] = counts.GetValueOrDefault(category) + 1;
             }
         }
 
-        return counts;
+        return new DatCategoryCounts(counts, counts.Count > 0 ? withoutCategory : 0);
     }
 
     /// <summary>
@@ -64,3 +81,9 @@ public static partial class DatCategory
         parsed.Title.StartsWith(BiosPrefix, StringComparison.OrdinalIgnoreCase) ||
         parsed.RawFilename.StartsWith(BiosPrefix, StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>
+/// Number of games of each category of a DAT (<see cref="DatCategory.CountGames"/>), and of the games it leaves
+/// uncategorized (<see cref="ParsedRomName.IsUncategorizedInDat"/>).
+/// </summary>
+public sealed record DatCategoryCounts(IReadOnlyDictionary<string, int> ByCategory, int Uncategorized);
