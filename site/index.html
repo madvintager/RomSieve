@@ -64,7 +64,7 @@
       </div>
 
       <div class="hero-text">
-        <a class="new-badge" href="#new"><span class="pill">New in 1.3</span>Patches and frontends →</a>
+        <a class="new-badge" href="#new"><span class="pill">New in 1.5</span>Several sources and catalog audit →</a>
         <h1>Your ROM collection, sorted.</h1>
         <p class="lead">RomSieve checks your games against their DAT, keeps the best release of each one in your
           languages, and rebuilds a clean folder tree. You see every move before a single file is touched.</p>
@@ -89,63 +89,65 @@
   <main>
     <section class="new" id="new">
       <div class="wrap">
-        <span class="kicker">New in version 1.3</span>
-        <h2>Patched games, ready for your frontend</h2>
-        <p class="section-lead">Apply your translations, fixes and hacks without touching a single ROM, and write the
-          collection straight into the ROM folder of Batocera, RetroPie, ES-DE, Recalbox or MiSTer.</p>
+        <span class="kicker">New in version 1.5</span>
+        <h2>Your whole collection, one sort</h2>
+        <p class="section-lead">Sort every disk and folder you own in one pass, and see what your settings keep of each
+          game of a DAT before you sort a single file.</p>
 
         <div class="feature">
           <div class="feature-text">
-            <h3>Your patches, applied</h3>
-            <p>Point RomSieve to a folder of IPS, UPS or BPS patches, loose or in archives. Each patch whose original
-              ROM is in your collection gives a patched version, a new file: the original ROM and the patch are never
-              modified.</p>
+            <h3>Several sources, sorted together</h3>
+            <p>Add your folders to the Source list: several disks, a NAS, recent downloads, an older collection to
+              merge. RomSieve sorts them as one collection.</p>
             <ul>
-              <li>UPS and BPS matched by the checksum they record, IPS by the CRC32 in their name or their readme,
-                copier header or not.</li>
-              <li>The Patches window shows every patch: choose the ROM of an IPS, review the suggestions or set a
-                patch aside. RomSieve remembers your choices.</li>
-              <li>A translation of a Japanese release is applied even when 1G1R keeps another one, next to its
-                original or in a folder of its own.</li>
+              <li>1G1R picks the best release of each game among all the sources, and a file found twice is written
+                once.</li>
+              <li>A multi-disk set is completed from one source to another, and the Miss List, the fixdat and the
+                statistics cover them all.</li>
+              <li>A source that cannot be found, such as an unplugged disk, stops the sort: 1G1R never chooses among
+                half a collection.</li>
             </ul>
-            <p class="more"><a href="guide/en/patches.html">Patches in the guide</a></p>
+            <p class="more"><a href="guide/en/quick-start.html#several-sources">Several sources in the guide</a></p>
           </div>
-          <picture class="screenshot">
-            <source type="image/webp" srcset="images/patches_window_dark.webp" media="(prefers-color-scheme: dark)">
-            <img src="images/patches_window.webp" width="1200" height="816" loading="lazy"
-              alt="The Patches window: the patches grouped by state, and the ROMs proposed for an IPS patch">
-          </picture>
+          <pre class="tree" aria-label="Three source folders sorted into one Amiga folder"><span class="folder">Sources</span>
+ 1  D:\Retro\Amiga\Unsorted
+ 2  E:\Old collection\Amiga
+ 3  \\NAS\Retro\Amiga\New
+<span class="dat">        ↓  one sort</span>
+<span class="folder">Amiga/</span>
+├── Another World (1991)(Delphine)(FR)[!].adf  <span class="dat">← 2</span>
+├── <span class="added">Lemmings (1991)(Psygnosis)(FR)[!].adf</span>      <span class="dat">← 1 and 3, once</span>
+└── Lionheart (1993)(Thalion)(GB)[!].adf       <span class="dat">← 3</span></pre>
         </div>
 
         <div class="feature flip">
           <div class="feature-text">
-            <h3>Straight into your frontend</h3>
-            <ul class="chips" aria-label="Supported frontends">
-              <li>Batocera</li>
-              <li>RetroPie</li>
-              <li>ES-DE</li>
-              <li>Recalbox</li>
-              <li>MiSTer</li>
-            </ul>
-            <p>Choose your frontend and the destination becomes its ROM folder: each DAT goes into the folder the
-              frontend gives its platform, for about sixty platforms. A whole pack of DATs fills it in one pass.</p>
+            <h3>Audit a catalog, without a single ROM</h3>
+            <p>Choose a DAT, or a whole pack of DATs, and see what your filters, languages and 1G1R keep of each of its
+              games, and why. No source is read and no file is written.</p>
             <ul>
-              <li>The output settings the frontend reads best, offered in one click.</li>
-              <li>Multi-disk games as it expects them: a playlist ES-DE reads as one game, a folder per disc game
-                for MiSTer.</li>
-              <li>Warnings about the archives the frontend would not read.</li>
+              <li>Kept or left out, the reason, the release 1G1R prefers and the criterion that decided.</li>
+              <li>For a pack of DATs, the ROMs several DATs share, and the DAT a sort would write them with.</li>
+              <li>A CSV or JSON report, also from the command line: a whole TOSEC pack in about a minute.</li>
             </ul>
-            <p class="more"><a href="guide/en/destination-and-transfers.html#for-a-frontend">Frontends in the guide</a></p>
+            <p class="more"><a href="guide/en/exports.html#audit-of-the-catalog-no-source">The audit in the guide</a></p>
           </div>
-          <pre class="tree" aria-label="A Batocera ROM folder written by RomSieve"><span class="folder">roms/</span>
-├── <span class="folder">amiga500/</span>    <span class="dat">← Commodore Amiga</span>
-├── <span class="folder">amiga1200/</span>   <span class="dat">← its AGA releases</span>
-├── <span class="folder">megadrive/</span>   <span class="dat">← Sega - Mega Drive - Genesis</span>
-├── <span class="folder">psx/</span>         <span class="dat">← Sony - PlayStation</span>
-└── <span class="folder">snes/</span>        <span class="dat">← Nintendo - Super Nintendo…</span>
-    ├── Chrono Trigger (USA).sfc
-    ├── Seiken Densetsu 3 (Japan).sfc
-    └── <span class="added">Seiken Densetsu 3 (Japan) [T-En].sfc</span></pre>
+          <picture class="screenshot">
+            <source type="image/webp" srcset="images/catalog_audit_dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/catalog_audit.webp" width="1200" height="712" loading="lazy"
+              alt="The Audit of the catalog window: each game of the DAT with its status, its reason and the 1G1R criterion that decided">
+          </picture>
+        </div>
+
+        <div class="also">
+          <h3>Also in 1.5</h3>
+          <ul class="checklist">
+            <li>Frontends: a game that several DATs of one platform keep can be written only once.</li>
+            <li>More than a hundred platforms, with the computers and small consoles of MiSTer.</li>
+            <li>Different TOSEC games that share a title are both kept.</li>
+            <li>An Uncategorized box among the DAT categories.</li>
+            <li>DATs dropped straight on the window.</li>
+          </ul>
         </div>
       </div>
     </section>
@@ -239,6 +241,62 @@
               alt="The output settings: transfer mode and folder pattern with its preview">
           </picture>
         </div>
+
+        <div class="feature flip">
+          <div class="feature-text">
+            <h2>Your patches, applied</h2>
+            <p>Point RomSieve to a folder of IPS, UPS or BPS patches, loose or in archives. Each patch whose original
+              ROM is in your collection gives a patched version, a new file: the original ROM and the patch are never
+              modified.</p>
+            <ul>
+              <li>UPS and BPS matched by the checksum they record, IPS by the CRC32 in their name or their readme,
+                copier header or not.</li>
+              <li>The Patches window shows every patch: choose the ROM of an IPS, review the suggestions or set a
+                patch aside. RomSieve remembers your choices.</li>
+              <li>A translation of a Japanese release is applied even when 1G1R keeps another one, next to its
+                original or in a folder of its own.</li>
+            </ul>
+            <p class="more"><a href="guide/en/patches.html">Patches in the guide</a></p>
+          </div>
+          <picture class="screenshot">
+            <source type="image/webp" srcset="images/patches_window_dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/patches_window.webp" width="1200" height="816" loading="lazy"
+              alt="The Patches window: the patches grouped by state, and the ROMs proposed for an IPS patch">
+          </picture>
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h2>Straight into your frontend</h2>
+            <ul class="chips" aria-label="Supported frontends">
+              <li>Batocera</li>
+              <li>RetroPie</li>
+              <li>ES-DE</li>
+              <li>Recalbox</li>
+              <li>MiSTer</li>
+            </ul>
+            <p>Choose your frontend and the destination becomes its ROM folder: each DAT goes into the folder the
+              frontend gives its platform, for more than a hundred platforms. A whole pack of DATs fills it in one
+              pass.</p>
+            <ul>
+              <li>The output settings the frontend reads best, offered in one click.</li>
+              <li>A game that several DATs of one platform keep, written only once if you wish.</li>
+              <li>Multi-disk games as it expects them: a playlist ES-DE reads as one game, a folder per disc game
+                for MiSTer.</li>
+              <li>Warnings about the archives the frontend would not read.</li>
+            </ul>
+            <p class="more"><a href="guide/en/destination-and-transfers.html#for-a-frontend">Frontends in the guide</a></p>
+          </div>
+          <pre class="tree" aria-label="A Batocera ROM folder written by RomSieve"><span class="folder">roms/</span>
+├── <span class="folder">amiga500/</span>    <span class="dat">← Commodore Amiga</span>
+├── <span class="folder">amiga1200/</span>   <span class="dat">← its AGA releases</span>
+├── <span class="folder">megadrive/</span>   <span class="dat">← Sega - Mega Drive - Genesis</span>
+├── <span class="folder">psx/</span>         <span class="dat">← Sony - PlayStation</span>
+└── <span class="folder">snes/</span>        <span class="dat">← Nintendo - Super Nintendo…</span>
+    ├── Chrono Trigger (USA).sfc
+    ├── Seiken Densetsu 3 (Japan).sfc
+    └── <span class="added">Seiken Densetsu 3 (Japan) [T-En].sfc</span></pre>
+        </div>
       </div>
     </section>
 
@@ -269,8 +327,9 @@
           <li>Light and dark themes; English, French and Spanish.</li>
         </ul>
         <div class="terminal" aria-label="Command line example">
-          <div><span class="prompt">$ </span>romsieve-cli run --profile "Amiga 1G1R"</div>
+          <div><span class="prompt">$ </span>romsieve-cli run -s ~/roms/incoming -s /mnt/nas/roms --execute</div>
           <div><span class="prompt">$ </span>romsieve-cli run --dat ~/dats/No-Intro --frontend batocera --execute</div>
+          <div><span class="prompt">$ </span>romsieve-cli audit --dat ~/dats/TOSEC --output audit.csv</div>
           <div><span class="prompt">$ </span>romsieve-cli run --patches ~/patches --patch-only --execute</div>
           <div><span class="prompt">$ </span>romsieve-cli undo --yes</div>
         </div>

@@ -338,6 +338,15 @@ section.new .feature h3 {
   line-height: 1.25;
 }
 
+/* The smaller news of the version, as a checklist below its features */
+section.new .also {
+  margin-top: 4.5rem;
+}
+
+section.new .also h3 {
+  margin-bottom: 1rem;
+}
+
 .feature-text .more {
   margin: 1rem 0 0;
   font-weight: 600;
