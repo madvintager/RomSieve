@@ -7,6 +7,7 @@
   imposez-la.
 * **Avec un DAT**, un fichier non conforme est absent du DAT : mauvais DAT (autre système, autre version), fichier
   modifié, ou fichier dans une archive dont le contenu n'a pas de CRC32 enregistré (certaines archives 7z et RAR).
+  Voir [Se procurer les DAT](naming-conventions-and-dats.md#se-procurer-les-dat) pour choisir le DAT de vos fichiers.
 * Les fichiers non conformes ne sont pas perdus : ils sont transférés dans `_unmatched/` dans la destination, ou
   laissés dans la source quand **Isoler les fichiers non conformes dans _unmatched** (étape *Sortie*) est décochée.
 

@@ -305,6 +305,46 @@ partage pas avec son parent. Avec le fichier hash, RomSieve le sait : un clone s
 le clone paraît complet, et rien ne dit qu'il a besoin de son parent. Dans MAME 0.289, cela concerne 868 des
 41 505 clones des listes, surtout dans `nes` (416) et `msx2_flop` (114) ; utilisez le fichier hash pour ces listes.
 
+## Se procurer les DAT
+
+RomSieve ne fournit aucun DAT : chaque groupe publie les siens et les met souvent à jour, si bien qu'une copie livrée
+avec RomSieve serait dépassée le jour même de sa sortie. Téléchargez-les chez leurs éditeurs :
+
+| Vos fichiers | Standard | Où |
+|---|---|---|
+| Consoles à cartouches et portables (NES, SNES, Megadrive, Game Boy, GBA...) | No-Intro | [DAT-o-MATIC](https://datomatic.no-intro.org/) : un DAT par système, ou le pack quotidien, une archive ZIP de tous |
+| Supports optiques (PlayStation, Saturn, Dreamcast, PC Engine CD...) | Redump | [redump.org](http://redump.org/downloads/) : un DAT par système |
+| Micro-ordinateurs rétro et consoles vintage (Amiga, Atari ST, CPC, C64, ZX Spectrum...) | TOSEC | [tosecdev.org](https://www.tosecdev.org/downloads) : le *TOSEC - DAT Pack - Complete* de la dernière version, une archive ZIP de tous ses DAT |
+| Bornes d'arcade | MAME | produits par MAME lui-même : voir [DAT MAME](#dat-mame) et [Listes de logiciels MAME](#listes-de-logiciels-mame) |
+
+### Choisir le bon DAT
+
+* Un DAT ne connaît que des **dumps exacts** : un fichier est identifié quand sa taille et son CRC32 sont ceux d'une
+  ROM que le DAT liste, quel que soit son nom. Un fichier d'un autre set (ROM modifiée, tronquée ou surdumpée, ancienne
+  collection faite avec d'autres outils) reste **non conforme**, même avec un nom parfait. Les en-têtes copieurs ne
+  posent pas de problème : ils sont détectés.
+* Prenez le DAT du **système et du standard** de vos fichiers : une cartouche Game Boy est dans le DAT No-Intro
+  *Nintendo - Game Boy*, un disque PlayStation dans le DAT Redump *Sony - PlayStation*. Un DAT No-Intro ne connaît pas
+  les dumps Redump, et inversement.
+* Préférez des **DAT récents** : chaque mise à jour ajoute des dumps et corrige des noms. Téléchargez-les de nouveau de
+  temps en temps.
+* Quand un téléchargement propose des DAT avec les relations **parent / clone**, prenez-les : elles aident RomSieve à
+  regrouper les versions d'un jeu pour le [1G1R](languages-regions-1g1r.md).
+* D'autres DAT au format Logiqx XML ou ClrMamePro conviennent aussi, comme des DAT communautaires. Chacun est lu avec la
+  convention que donne son en-tête, ou à défaut celle choisie dans la liste **Convention**.
+
+### Rassembler vos DAT
+
+* Inutile d'extraire un pack : choisissez l'archive ZIP telle que vous l'avez téléchargée (voir
+  [DAT dans une archive](#dat-dans-une-archive)).
+* Placez tous vos DAT (packs, DAT Redump, autres) dans un même dossier et choisissez ce dossier : RomSieve trie tout en
+  un passage (voir [Plusieurs DAT](#plusieurs-dat)). S'ils sont rangés dans des sous-dossiers, cochez **Lire aussi les
+  sous-dossiers du dossier de DAT**.
+* Dans la fenêtre **DAT du lot**, cochez les systèmes de votre collection : pour un nouveau dossier, aucun DAT n'est
+  coché.
+* Avant un premier tri, lancez une simulation et regardez les fichiers **Non conformes** de la table : s'ils sont
+  nombreux, il manque le plus souvent un DAT, ou ce n'est pas le bon (voir [Dépannage](troubleshooting.md)).
+
 ## Plusieurs DAT
 
 Un pack No-Intro, Redump ou TOSEC compte des centaines, voire des milliers de DAT, un par système. Plutôt que de trier

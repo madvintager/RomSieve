@@ -290,6 +290,42 @@ badge), as MAME needs it. A SabreTools DAT lists only the own ROMs of a clone an
 complete, and nothing tells that it needs its parent. In MAME 0.289, this concerns 868 of the 41,505 clones of the
 lists, most of them in `nes` (416) and `msx2_flop` (114); use the hash file for these lists.
 
+## Where to get DATs
+
+RomSieve ships no DAT: each group publishes its own and updates them often, so a copy bundled with RomSieve would be
+out of date on release day. Download them from their publishers:
+
+| Your files | Standard | Where |
+|---|---|---|
+| Cartridge consoles and handhelds (NES, SNES, Mega Drive, Game Boy, GBA...) | No-Intro | [DAT-o-MATIC](https://datomatic.no-intro.org/): one DAT per system, or the daily pack, a ZIP of all of them |
+| Optical media (PlayStation, Saturn, Dreamcast, PC Engine CD...) | Redump | [redump.org](http://redump.org/downloads/): one DAT per system |
+| Retro computers and vintage consoles (Amiga, Atari ST, CPC, C64, ZX Spectrum...) | TOSEC | [tosecdev.org](https://www.tosecdev.org/downloads): the *TOSEC - DAT Pack - Complete* of the latest release, a ZIP of all its DATs |
+| Arcade machines | MAME | made by MAME itself: see [MAME DATs](#mame-dats) and [MAME software lists](#mame-software-lists) |
+
+### Choosing the right DAT
+
+* A DAT only knows **exact dumps**: a file is identified when its size and CRC32 are those of a ROM the DAT lists,
+  whatever its name. A file from another set (hacked, trimmed or overdumped ROM, old collection made with other
+  tools) stays **non-conforming**, even with a perfect name. Copier headers are not a problem: they are detected.
+* Take the DAT of the **system and the standard** of your files: a Game Boy cartridge is in the No-Intro DAT
+  *Nintendo - Game Boy*, a PlayStation disc in the Redump DAT *Sony - PlayStation*. A No-Intro DAT does not know the
+  Redump dumps, and the other way round.
+* Prefer **recent DATs**: each update adds dumps and corrects names. Download them again from time to time.
+* When a download offers DATs with the **parent / clone** relations, take them: they help RomSieve group the releases
+  of a game for [1G1R](languages-regions-1g1r.md).
+* Other DATs in Logiqx XML or ClrMamePro format work too, such as community DATs. Each one is read with the convention
+  its header tells, or else the one chosen in the **Convention** list.
+
+### Gathering your DATs
+
+* No need to extract a pack: choose the ZIP as you downloaded it (see [DATs in an archive](#dats-in-an-archive)).
+* Put all your DATs (packs, Redump DATs, others) in one folder and choose that folder: RomSieve sorts everything in
+  one pass (see [Several DATs](#several-dats)). If they are in subfolders, check **Also read the subfolders of the
+  folder of DATs**.
+* In the **DATs of the lot** window, check the systems of your collection: for a new folder, no DAT is checked.
+* Before a first sort, simulate and look at the **Unmatched** files in the table: many of them usually means a
+  missing or wrong DAT (see [Troubleshooting](troubleshooting.md#many-files-are-non-conforming)).
+
 ## Several DATs
 
 A No-Intro, Redump or TOSEC pack holds hundreds, even thousands of DATs, one per system. Rather than sorting the source

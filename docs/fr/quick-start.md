@@ -58,7 +58,8 @@ située dans une autre quand le scan est récursif, car ses fichiers seraient an
 
 Un fichier DAT est le catalogue officiel d'une collection (TOSEC, No-Intro ou Redump), avec le nom et les sommes de
 contrôle de chaque ROM. Avec un DAT, RomSieve identifie vos fichiers par leur **somme de contrôle**, quel que soit
-leur nom, et peut vous dire quelles ROMs **manquent**. Sans DAT, il se fie aux seuls **noms de fichiers**.
+leur nom, et peut vous dire quelles ROMs **manquent**. Sans DAT, il se fie aux seuls **noms de fichiers**. RomSieve
+ne fournit aucun DAT : voir [Se procurer les DAT](naming-conventions-and-dats.md#se-procurer-les-dat).
 
 Dans l'étape **Collection**, cadre **Catalogue DAT**, cliquez sur **Parcourir...** à côté de *Fichier*. Un résumé
 apparaît sous le champ (nom, version, nombre de ROMs), et le badge à côté de **Convention**, dans le même cadre,

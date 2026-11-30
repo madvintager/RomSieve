@@ -5,7 +5,8 @@
 * **Without a DAT**, RomSieve relies on the names: a TOSEC file must at least look like `Title (date)(publisher).ext`.
   Check that the **Convention** matches your files (the badge shows the effective one), or force it.
 * **With a DAT**, a non-conforming file is absent from the DAT: wrong DAT (another system, another version), modified
-  file, or file inside an archive whose member has no recorded CRC32 (some 7z and RAR archives).
+  file, or file inside an archive whose member has no recorded CRC32 (some 7z and RAR archives). See
+  [Where to get DATs](naming-conventions-and-dats.md#where-to-get-dats) to choose the DAT of your files.
 * Non-conforming files are not lost: they are transferred to `_unmatched/` in the destination, or left in the source
   when **Isolate non-conforming files in _unmatched** (*Output* step) is unchecked.
 

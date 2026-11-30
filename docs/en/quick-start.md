@@ -55,7 +55,8 @@ another one with a recursive scan, since its files would be analyzed twice.
 
 A DAT file is the official catalog of a collection (TOSEC, No-Intro or Redump), with the name and the checksums of each
 ROM. With a DAT, RomSieve identifies your files by their **checksum**, whatever their name, and can tell you which ROMs
-are **missing**. Without a DAT, it relies on the **file names** alone.
+are **missing**. Without a DAT, it relies on the **file names** alone. RomSieve ships no DAT: see
+[Where to get DATs](naming-conventions-and-dats.md#where-to-get-dats).
 
 In the **Collection** step, **DAT catalogue** frame, click **Browse...** next to *File*. A summary appears below the
 field (name, version, number of ROMs), and the badge next to **Convention**, in the same frame, shows the detected
