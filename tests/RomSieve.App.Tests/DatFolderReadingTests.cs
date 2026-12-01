@@ -106,8 +106,11 @@ public sealed class DatFolderReadingTests : IDisposable
     public async Task FolderBeingRead_ShouldShowHowManyDatsAreRead()
     {
         var gate = _datService.GateFolders();
+        // The listing is held, so that no report reaches the interface before the first check
+        var listing = _datService.GateListing();
         _directories.DatFilePath = _dats;
         _directories.IsDatFolderReadCountKnown.Should().BeFalse("the progress bar runs without a value while the folder is listed");
+        listing.SetResult();
 
         // The DATs are read, the end of the read waits for the gate: the reports reach the interface meanwhile
         var deadline = DateTime.UtcNow.AddSeconds(10);
@@ -169,12 +172,18 @@ public sealed class DatFolderReadingTests : IDisposable
     private sealed class GatedFolderDatService(IDatService inner) : IDatService
     {
         private TaskCompletionSource? _gate;
+        private TaskCompletionSource? _listingGate;
 
+        // Holds the end of the read of a folder, once its DATs are read and their progress reported
         public TaskCompletionSource GateFolders() => _gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Holds the start of the read of a folder, before any progress is reported
+        public TaskCompletionSource GateListing() => _listingGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public IReadOnlyList<DatFolderEntry> ReadDatFolderPreview(
             string folder, bool recursive = false, IProgress<DatFolderReadProgress>? progress = null, CancellationToken cancellationToken = default)
         {
+            _listingGate?.Task.Wait(cancellationToken);
             var entries = inner.ReadDatFolderPreview(folder, recursive, progress, cancellationToken);
             _gate?.Task.Wait(cancellationToken);
             return entries;
