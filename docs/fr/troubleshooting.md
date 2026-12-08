@@ -38,6 +38,15 @@ L'info-bulle de la version exclue, ou le panneau **Détail de la ligne sélectio
 Changez l'ordre de vos langues ou de vos pays, ou la [cascade des critères](languages-regions-1g1r.md#modifier-la-cascade),
 ou faites un clic droit sur la version et choisissez **Retenir cette version comme gagnante 1G1R**.
 
+### Le filtre RetroAchievements a retiré la plupart de mes jeux
+
+**Seulement les versions reconnues par RetroAchievements** ne garde que les jeux qui ont des succès, une minorité des
+jeux d'un DAT No-Intro, et retire aussi les jeux dont aucune version No-Intro n'est reconnue (voir
+[Jeux que le filtre retire](filters.md#jeux-que-le-filtre-retire)). Décochez le filtre et gardez **Utiliser les
+données RetroAchievements** : le critère 1G1R préfère alors la version reconnue sans retirer de jeu. Si le journal dit
+que le système d'un DAT n'a pas été téléchargé, mettez les données à jour dans les
+[préférences](settings-and-profiles.md#retroachievements).
+
 ### Deux jeux différents ont été regroupés, ou un jeu a été séparé
 
 Le 1G1R regroupe les versions par titre et par système (et par parent / clone avec un DAT). Utilisez **Isoler toutes

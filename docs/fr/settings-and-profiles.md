@@ -15,6 +15,8 @@ préférences. Ses changements s'appliquent aussitôt ; **Fermer** la referme.
   [les nouvelles versions](#nouvelles-versions)).
 * **Analyse des fichiers** : **Calcul des CRC** (voir les réglages de performance, plus bas). Contrairement aux autres
   préférences, c'est une option de tri : elle est enregistrée dans les profils, et charger un profil peut la modifier.
+* **RetroAchievements** : la clé de votre compte et le téléchargement des données que compare le cadre
+  RetroAchievements de la page Filtres (voir [RetroAchievements](#retroachievements), plus bas).
 * **À propos** : la version de RomSieve et sa licence (logiciel libre sous GNU GPL v3, fourni sans aucune garantie).
   **Licences des composants tiers** ouvre `THIRD-PARTY-NOTICES.txt`, livré à côté de RomSieve : les mentions de droits
   d'auteur et les textes des licences des composants qu'il contient (voir [l'installation](installation.md)). Si
@@ -107,6 +109,49 @@ RomSieve ne télécharge et n'installe jamais rien de lui-même. Une vérificati
 dernière version publiée ; la requête transmet la version de RomSieve et aucune information sur votre collection. Les
 préversions ne sont pas annoncées. Décochez **Vérifier les mises à jour au démarrage** pour que RomSieve n'accède à
 Internet que si vous le lui demandez.
+
+## RetroAchievements
+
+La section **RetroAchievements** des préférences télécharge les données que comparent les options du cadre
+[RetroAchievements](filters.md#retroachievements) de la page Filtres : pour chaque système, les jeux qui ont des succès
+et les empreintes des dumps qu'ils reconnaissent.
+
+1. Créez au besoin un compte sur [retroachievements.org](https://retroachievements.org).
+2. **Où trouver ma clé ?** ouvre la page des réglages de votre compte, qui donne sa clé de l'API web (*Web API Key*).
+   Copiez-la dans **Clé de l'API**, où elle s'affiche masquée.
+3. **Mettre à jour les données** télécharge les systèmes des DAT No-Intro du tri, que nomme la phrase sous le bouton,
+   ou tous les systèmes que RomSieve compare avec **Tous les systèmes**. La progression s'affiche système par système,
+   et **Arrêter** interrompt la mise à jour en gardant les systèmes déjà téléchargés ; fermer les préférences l'arrête
+   aussi.
+
+La liste des systèmes téléchargés donne ensuite la date et le nombre de jeux de chacun, et la ligne sous le titre la
+date des plus anciens.
+
+RomSieve n'accède à RetroAchievements que par ce bouton, ou par la commande
+[`retroachievements update`](command-line.md#options-de-retroachievements) : jamais au lancement, ni pendant une
+simulation ou un tri. Pour ménager le service, une mise à jour demande un système à la fois, avec une pause entre deux,
+ne redemande pas un système téléchargé il y a moins de 24 heures, et s'arrête au premier refus. Le bouton est grisé,
+avec sa raison dans son info-bulle :
+
+* sans clé ;
+* quand RetroAchievements a demandé d'attendre : jusqu'à la date qu'il a donnée, une heure à défaut ;
+* sans système à télécharger : aucun DAT No-Intro d'une [plateforme couverte](filters.md#dat-couverts), et **Tous les
+  systèmes** décochée ;
+* quand chaque système voulu a été téléchargé il y a moins de 24 heures : l'info-bulle donne la date de la prochaine
+  mise à jour possible.
+
+Une mise à jour qui échoue le dit sous le bouton (clé refusée, attente demandée, erreur du serveur, pas de réponse), et
+les systèmes déjà téléchargés gardent leurs données. Les jeux et leurs empreintes changent peu : le journal d'une
+simulation ne conseille une mise à jour qu'au-delà de 30 jours.
+
+* **La clé** est gardée en clair dans `retroachievements.json`, à côté des réglages (lisible par vous seul sous
+  Linux), jamais dans `config.json` ni dans un profil, et n'apparaît dans aucun message. Elle est enregistrée à la
+  fermeture des préférences et au début d'une mise à jour ; videz le champ pour la retirer.
+* **Les données** sont gardées dans `retroachievements_cache.json`, à côté du cache des sommes de contrôle (voir
+  [l'emplacement des fichiers](installation.md#emplacement-des-fichiers-de-romsieve)), et ne sont jamais élaguées : un
+  système que vous ne demandez plus garde ses données.
+* **Tous les systèmes** est gardée d'une session à l'autre, mais n'est pas un réglage de tri : un profil ne la change
+  pas.
 
 ## Réglages de performance
 

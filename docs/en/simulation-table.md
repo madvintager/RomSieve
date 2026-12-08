@@ -25,6 +25,10 @@ Click a column header to sort the table; sorting by status also orders the rows 
 tooltip with the size, the checksum, the reason for the status, the companion tracks of an optical set, or the details
 of a CHD.
 
+With the [RetroAchievements data](filters.md#retroachievements), a release RetroAchievements recognizes has the **RA**
+badge next to its status, as does the header of its game in the grouped view as soon as one of its releases has it;
+its tooltip names the game recognized.
+
 The **Columns** button, at the right of the search box, shows or hides every column but **Source Name** and
 **Status**; **Default Columns** restores the initial choice. The **Calculated Target Path** takes the room left free.
 Your choice is kept from one session to the next. To read a long path without enlarging the window, widen its column
@@ -84,7 +88,9 @@ line also tells whether the row will be sorted: *Checked*, *Unchecked*, or *Sort
 MAME set taken along by the checked games; the tooltip of the row repeats it. The status always describes the whole
 simulation, the **Selection** line the partial sort. For a patched version, the **Source file** line gives the path of
 the original ROM, whose content it takes, and the **Patch** line the path of the patch, its format and the original ROM
-with its CRC32; for an original ROM, the **Patched versions** line names them. The texts can be selected and copied. The panel is folded by default;
+with its CRC32; for an original ROM, the **Patched versions** line names them. The **RetroAchievements** line says what
+RetroAchievements recognizes of the file: *Recognized: Tetris (no. 1234), 25 achievements, 300 points*, or *Not
+recognized*; it does not show for a file that was not compared. The texts can be selected and copied. The panel is folded by default;
 it stays open or closed from one session to the next.
 
 ## Status chips

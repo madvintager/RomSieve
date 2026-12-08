@@ -46,14 +46,14 @@ the results stay available from the **Results** step.
 2. [Quick start](quick-start.md): your first simulation and your first sort, step by step.
 3. [Naming conventions and DAT files](naming-conventions-and-dats.md): how files are identified.
 4. [Destination and transfers](destination-and-transfers.md): folder patterns, frontends, transfer modes, conflicts, playlists.
-5. [Filters](filters.md): dumps, modifications, demos, re-releases (TOSEC, No-Intro and Redump settings).
+5. [Filters](filters.md): dumps, modifications, demos, re-releases, RetroAchievements (TOSEC, No-Intro and Redump settings).
 6. [Languages, regions and 1G1R](languages-regions-1g1r.md): keep one release per game, in your languages.
 7. [The simulation table](simulation-table.md): statuses, search, manual 1G1R choices, successive simulations.
 8. [Exports](exports.md): reports, DAT of your collection, missing ROMs and fixdat, filtered DAT of the catalog.
 9. [Patches](patches.md): translations, fixes and hacks applied to your ROMs, without ever modifying them.
 10. [Safety, purge and undo](safety-and-undo.md): what RomSieve never does, and how to go back.
 11. [Command line](command-line.md): `romsieve-cli` for scripts, NAS and scheduled tasks.
-12. [Settings and profiles](settings-and-profiles.md): preferences window (language, theme, updates), advanced options, saved options, named profiles.
+12. [Settings and profiles](settings-and-profiles.md): preferences window (language, theme, updates, RetroAchievements data), advanced options, saved options, named profiles.
 13. [Troubleshooting](troubleshooting.md): common questions and problems.
 
 ## In a hurry?

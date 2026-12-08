@@ -15,6 +15,8 @@ and only **simulates** unless you add `--execute`.
 | `romsieve-cli quarantine` | Shows the quarantine of the purges of the destination; empties it with `--empty --yes` |
 | `romsieve-cli profiles` | Lists the saved profiles |
 | `romsieve-cli patches` | Simulates the sort and lists its [patches](patches.md): not applied, with the ROMs proposed, applied, with their ROM, and set aside; saves your choices (`--link --rom`, `--ignore`, `--auto`, with `--yes`); with `--name-from-notes --yes`, writes the CRC32 in the name of the IPS applied thanks to their readme |
+| `romsieve-cli retroachievements status` | Shows the downloaded [RetroAchievements data](#options-of-retroachievements), without reaching the network |
+| `romsieve-cli retroachievements update` | Downloads the RetroAchievements data of the systems of the No-Intro DATs of the settings, or of all of them with `--all-systems` |
 | `romsieve-cli --help` | Shows the help (also `run --help`...) |
 | `romsieve-cli --version` | Shows the version |
 
@@ -78,6 +80,11 @@ romsieve-cli dat --profile "Amiga 1G1R" --dat "Commodore - Amiga.dat" -o amiga-1
 romsieve-cli dat --dat /dats/No-Intro -o /dats/No-Intro-1G1R      # a lot: a folder, a DAT per DAT
 romsieve-cli dat --dat "Nintendo - Game Boy.dat" -o "Game Boy (1G1R).txt"   # the names of the games kept, one per line
 romsieve-cli dat --dat /dats/No-Intro -o /lists/No-Intro --names            # a lot: a list of names per DAT
+
+# RetroAchievements data: its state, then its update (key in the environment variable, or the one of the interface)
+romsieve-cli retroachievements status
+romsieve-cli retroachievements update --dat "Nintendo - Game Boy.dat"
+romsieve-cli retroachievements update --all-systems --quiet
 
 # Audit of the catalog: what the settings do with each game, and the ROMs the DATs of a lot share
 romsieve-cli audit --dat /dats/TOSEC --dat-recursive -o audit-tosec.csv --quiet
@@ -207,6 +214,46 @@ patch, a name several patches have, a patch that cannot be read or named twice a
 saved. Your choices go to `patch_links.json`, next to the settings file in use (`--config`): no file of a patch is
 changed. A choice that cannot be saved, or a renaming refused (a name already taken, for example), gives the code 4.
 
+## Options of `retroachievements`
+
+`retroachievements status` shows where the API key comes from (the environment variable, the file of the interface,
+or none, never the key itself), then each downloaded system with its RetroAchievements number, its number of games and
+the date of its data, and, if RetroAchievements asked to wait, the date from which an update is possible again. It
+does not reach the network.
+
+`retroachievements update` downloads the data the options of the [RetroAchievements](filters.md#retroachievements)
+frame compare, as the **Update the data** button of the [preferences](settings-and-profiles.md#retroachievements)
+does, with the same rules: one system at a time, no system downloaded less than 24 hours ago asked again (not an
+error: the line of the system says *already up to date*), nothing before the date RetroAchievements gave, stop at the
+first refusal. With that button, it is the only way RomSieve reaches the network for this data.
+
+| Option | Role |
+|---|---|
+| `--all-systems` | Downloads every system whose hashes RomSieve computes, not only those of the No-Intro DATs of the settings |
+| `-p`, `--profile <name>` | Takes the DATs of a saved profile instead of those of the settings of the interface |
+| `--dat <file>` | DAT file, or folder or archive of DATs, whose systems are downloaded |
+| `--dat-recursive` | Also reads the DATs of the subfolders of the DAT folder |
+| `--dat-only <name>` | Only takes this DAT of the lot (see `run`). Repeatable; without it, the DATs kept of the lot |
+
+Only the No-Intro DATs of a [covered platform](filters.md#covered-dats) have a system; without any, and without
+`--all-systems`, the command exits with code 3. The key comes from the environment variable `ROMSIEVE_RA_API_KEY`,
+otherwise from the `retroachievements.json` file the interface saves, next to the settings file used (`--config`);
+without a key, the command exits with code 3. There is no option to give it, which would stay in the history of the
+shell, and the command line never writes it. The data goes into `retroachievements_cache.json`, next to the checksum
+cache.
+
+A refused key, a wait asked by RetroAchievements, a server or network error give code 4; the lines of the failed
+systems show even with `--quiet`, and the systems already downloaded keep their data. **Ctrl+C** stops the update
+(code 5) while keeping the systems already downloaded.
+
+```bash
+# In a script, the key only goes through the environment, read here from a file only you can read
+ROMSIEVE_RA_API_KEY="$(cat ~/.ra-key)" romsieve-cli retroachievements update --profile "Game Boy" --quiet
+```
+
+`run` has no RetroAchievements option: it reads the data already downloaded when **Use RetroAchievements data** is
+checked in the settings or the profile.
+
 ## Options of `run`
 
 | Option | Role |
@@ -259,6 +306,11 @@ With a [frontend](destination-and-transfers.md#for-a-frontend), the summary ends
 the notes of the run, even with `--quiet`: the DATs that keep their name for want of a platform, the archives the
 frontend does not read, and the folders that gather several DATs.
 
+With the [RetroAchievements data](filters.md#retroachievements), the summary says so (*RetroAchievements: data used by
+the 1G1R criterion*, with *only the recognized versions kept* when the filter is checked), followed by the
+RetroAchievements lines of the run, even with `--quiet`: the date of the data, and for each DAT the files recognized
+and not recognized, or why nothing was compared.
+
 ## Safeguards
 
 * Without `--execute`, nothing is written.
@@ -278,6 +330,7 @@ frontend does not read, and the folders that gather several DATs.
 * `quarantine --empty` requires `--yes`, and only touches the quarantine of a destination marked by RomSieve: the
   deleted content can no longer be put back by undoing the sorts that purged it.
 * `dat` and `audit` read neither the source nor the destination.
+* Only `retroachievements update` reaches the network; no command shows or writes the API key.
 * **Ctrl+C** stops the run cleanly: the file being written is removed.
 
 ## Exit codes
@@ -287,8 +340,8 @@ frontend does not read, and the folders that gather several DATs.
 | 0 | Success |
 | 1 | Unexpected error (a crash report is saved in `crashes/` next to the settings, and its path printed) |
 | 2 | Invalid arguments (unknown option, invalid value, incompatible options, `--dat` repeated, `--dat-only` without a lot or of a DAT not in it, `--dir-dat-mirror` without a folder per DAT or with a frontend, `--frontend` of an unknown value, unsupported export format (including an `audit` report neither `.json` nor `.csv`), `dat --names` with an output `.xml` or `.dat`, `dat --output` over the DAT read, `patches --link` without `--rom`, of a UPS or a BPS, or of an unknown, ambiguous or two-form ROM, `patches` of an unknown or ambiguous patch, `--auto` without a saved choice, `--name-from-notes` with a choice, `--no-patches` with `--patches`) |
-| 3 | Invalid configuration (settings file or profile missing or unreadable, source, DAT or destination not found, folder or archive of DATs refused, DAT that cannot be read, overlapping folders, pattern that starts with `_purged` or `.romsieve`, folder of the patched versions that would leave the destination) |
-| 4 | Finished, but some files are in error (including a sort stopped by a full destination or a journal that cannot be written), an export failed (or `dat` kept no game), some operations could not be undone or some items of the quarantine could not be deleted |
+| 3 | Invalid configuration (settings file or profile missing or unreadable, source, DAT or destination not found, folder or archive of DATs refused, DAT that cannot be read, overlapping folders, pattern that starts with `_purged` or `.romsieve`, folder of the patched versions that would leave the destination, `retroachievements update` without a key or without a system to download) |
+| 4 | Finished, but some files are in error (including a sort stopped by a full destination or a journal that cannot be written), an export failed (or `dat` kept no game), some operations could not be undone or some items of the quarantine could not be deleted, `retroachievements update` failed (key refused, wait asked, server or network error) |
 | 5 | Cancelled (Ctrl+C) |
 | 6 | Confirmation required (`--yes`, `--append` / `--purge --yes`, `--force-foreign-purge`, `quarantine --empty`, `patches --link`, `--ignore`, `--auto` or `--name-from-notes` without `--yes`) |
 | 7 | Nothing to undo |

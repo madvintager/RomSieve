@@ -25,6 +25,10 @@ Cliquez sur un en-tête de colonne pour trier le tableau ; le tri par statut ran
 Survolez une ligne pour afficher une info-bulle avec la taille, la somme de contrôle, la raison du statut, les pistes
 compagnes d'un set optique, ou le détail d'un CHD.
 
+Avec les [données RetroAchievements](filters.md#retroachievements), une version que RetroAchievements reconnaît porte
+la pastille **RA** à côté de son statut, comme l'en-tête de son jeu dans la vue groupée dès qu'une de ses versions
+l'est ; son info-bulle nomme le jeu reconnu.
+
 Le bouton **Colonnes**, à droite de la recherche, affiche ou masque chaque colonne sauf **Nom d'origine** et
 **Statut** ; **Colonnes par défaut** rétablit le choix initial. Le **Chemin cible calculé** prend la largeur libérée.
 Votre choix est conservé d'une session à l'autre. Pour lire un long chemin sans agrandir la fenêtre, élargissez sa
@@ -86,7 +90,9 @@ fichier et, avec un lot, quand d'autres DAT le reconnaissent, ceux-ci, où ses R
 reprend. Le statut décrit toujours la simulation entière, la ligne **Sélection** le tri partiel. Pour une version
 patchée, la ligne **Fichier source** donne le chemin de la ROM d'origine, dont elle reprend le contenu, et la ligne
 **Patch** le chemin du patch, son format et la ROM d'origine avec son CRC32 ; pour une ROM d'origine, la ligne
-**Versions patchées** les nomme. Les textes peuvent être
+**Versions patchées** les nomme. La ligne **RetroAchievements** dit ce que RetroAchievements reconnaît du fichier :
+*Reconnue : Tetris (n° 1234), 25 succès, 300 points*, ou *Non reconnue* ; elle n'apparaît pas pour un fichier qui
+n'a pas été comparé. Les textes peuvent être
 sélectionnés et copiés. Le panneau est replié par défaut ; il reste ouvert ou fermé d'une session à l'autre.
 
 ## Pastilles de statut

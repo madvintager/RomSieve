@@ -72,6 +72,11 @@ the ROMs its name proposes, or a search), or set aside a patch you do not want. 
 your patch files are only renamed if you ask for it. A translation of a Japanese release is applied even when 1G1R
 keeps another release, and you can write the patched versions only.
 
+**RetroAchievements.** With the key of your [RetroAchievements](https://retroachievements.org) account, RomSieve
+downloads, on request only, the hashes of the dumps that trigger achievements, then compares the files of your No-Intro
+DATs of cartridge consoles with them. 1G1R can then prefer the release that has achievements, and a filter can keep
+only those. A sort only reads the downloaded data, without ever reaching the network.
+
 **Safe file operations.** RomSieve can copy, move, create hard links or symbolic links, or write one TorrentZip archive per game,
 into folder patterns such as `{publisher}/{title}/` or `{country}/{title}/`. Files that do not match go to
 `_unmatched/`, and a cancelled transfer leaves no partial file behind. An archive that holds a single game can be
@@ -95,6 +100,7 @@ romsieve-cli run --source /roms/incoming --source /mnt/nas/roms --execute
 romsieve-cli run --patches /roms/patches --patch-only --execute
 romsieve-cli patches --patches /roms/patches --link "Game (T-Fr).ips" --rom "Game (Japan).sfc" --yes
 romsieve-cli audit --dat /dats/TOSEC --dat-recursive --output audit.csv
+romsieve-cli retroachievements update --dat "Nintendo - Game Boy.dat"
 romsieve-cli undo --yes
 ```
 

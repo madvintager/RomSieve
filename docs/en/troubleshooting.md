@@ -36,6 +36,14 @@ instance *FR preferred over EN*). Change the order of your languages or countrie
 [criteria order](languages-regions-1g1r.md#changing-the-order), or right-click the release and choose
 **Keep this version as 1G1R winner**.
 
+### The RetroAchievements filter removed most of my games
+
+**Only versions recognized by RetroAchievements** keeps only the games that have achievements, a minority of the games
+of a No-Intro DAT, and also removes the games no No-Intro release of which is recognized (see
+[Games the filter removes](filters.md#games-the-filter-removes)). Uncheck the filter and keep **Use RetroAchievements
+data**: the 1G1R criterion then prefers the recognized release without removing any game. If the log says the system
+of a DAT was not downloaded, update the data in the [preferences](settings-and-profiles.md#retroachievements).
+
 ### Two different games were grouped together, or one game was split
 
 1G1R groups releases by title and system (and by parent / clone with a DAT). Use **Isolate all versions of "…"** in the

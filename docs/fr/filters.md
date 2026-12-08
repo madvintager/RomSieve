@@ -238,6 +238,74 @@ sur une version 128K modifiée. Les faces de deux versions machine ne se mélang
 jamais. Une nouvelle configuration commence sur le 128K, celui qu'émulent les émulateurs courants et le cœur MiSTer ;
 une configuration enregistrée avant cette option garde *Toutes les machines*.
 
+## RetroAchievements
+
+[RetroAchievements](https://retroachievements.org) ajoute des succès aux jeux rétro, dans les émulateurs qui le prennent
+en charge (RetroArch et les frontends qui l'utilisent). Les succès d'un jeu ne se déclenchent qu'avec les dumps que
+RetroAchievements reconnaît, d'après leur empreinte. Le cadre **RetroAchievements**, sous la qualité des dumps, compare
+vos fichiers à ces empreintes :
+
+* **Utiliser les données RetroAchievements** donne son effet au critère 1G1R **Reconnue par RetroAchievements** (voir
+  [le choix de la meilleure version](languages-regions-1g1r.md#choix-de-la-meilleure-version)) : entre deux versions
+  d'un jeu, celle que RetroAchievements reconnaît l'emporte.
+* **Seulement les versions reconnues par RetroAchievements**, grisée sans la première case, exclut chaque version d'un
+  DAT couvert que RetroAchievements ne reconnaît pas, avec la raison « Version non reconnue par RetroAchievements
+  exclue ». Une version qui n'a pas pu être comparée (DAT non couvert, fichier illisible) est gardée.
+
+Les deux cases sont décochées par défaut, et enregistrées avec les autres réglages et dans les profils. Le cadre
+s'affiche quelle que soit la convention de **Réglages pour :**. Ses cases sont grisées pour les listes de logiciels
+MAME ; avec la convention MAME, le cadre se réduit à son titre et à « Sans effet pour les sets MAME. ».
+
+Sous le titre, une ligne donne l'état des données : « Aucune donnée : téléchargez-les dans Préférences,
+RetroAchievements. », ou le nombre de systèmes téléchargés et la date des plus anciens. Les données se téléchargent
+dans [les préférences](settings-and-profiles.md#retroachievements), avec la clé de votre compte RetroAchievements. Un
+tri ne lit que les données téléchargées, sans jamais accéder au réseau : son résultat ne dépend que d'elles.
+
+Dans le tableau, une version reconnue porte la pastille **RA** à côté de son statut, et le détail de la ligne
+sélectionnée dit quel jeu la reconnaît, avec ses succès et ses points (voir [le tableau de simulation](simulation-table.md)).
+Le journal donne, pour chaque DAT, le nombre de fichiers reconnus et non reconnus, puis la date des données. Il
+avertit quand elles ont plus de 30 jours, quand le système d'un DAT n'a pas été téléchargé, ou quand aucune donnée ne
+l'a été.
+
+### DAT couverts
+
+Seuls les **DAT No-Intro** des plateformes suivantes sont comparés, chacun avec les seuls systèmes RetroAchievements
+de sa plateforme (une ROM Master System n'est jamais reconnue par un jeu MSX qui aurait la même empreinte) :
+
+* Nintendo : NES, Famicom Disk System, Super Nintendo, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance,
+  Virtual Boy, Pokémon Mini ;
+* Sega : Mega Drive, Master System, Game Gear, SG-1000, 32X ;
+* NEC : PC Engine et SuperGrafx ;
+* SNK : Neo Geo Pocket et Neo Geo Pocket Color ; Bandai : WonderSwan et WonderSwan Color ;
+* Atari : 2600, 7800, Lynx, Jaguar ;
+* ColecoVision, Intellivision, Vectrex, Odyssey 2, Mega Duck, Channel F, Supervision, MSX et MSX2.
+
+Un fichier avec en-tête (NES, Famicom Disk System, Atari 7800, Lynx, Super Nintendo ou PC Engine à 512 octets de
+plus) est comparé sur ses données après l'en-tête, comme le fait RetroAchievements ; une ROM Nintendo 64 l'est dans
+l'ordre d'octets de RetroAchievements, quel que soit le sien. Un fichier n'est comparé qu'identifié par son contenu
+avec un jeu du DAT : ni un fichier reconnu par son seul nom, ni une version patchée, ni un fichier non conforme.
+
+Ne sont pas couverts, et leurs fichiers restent sans résultat (ni le critère ni le filtre n'agissent sur eux) :
+
+* les DAT TOSEC, même d'une plateforme que RetroAchievements connaît (MSX, Amstrad CPC) : leurs dumps sont rarement
+  ceux de la référence de RetroAchievements, et un « non reconnu » serait trompeur ;
+* les DAT Redump et les autres supports optiques, la Nintendo DS, la GameCube, la Wii et la PSP, que RetroAchievements
+  identifie autrement que par l'empreinte du fichier ;
+* les ordinateurs sur disquettes (Amstrad CPC, Apple II, PC-8801), dont RetroAchievements prend l'empreinte disque par
+  disque ;
+* les sets MAME et les listes de logiciels.
+
+### Jeux que le filtre retire
+
+**Seulement les versions reconnues par RetroAchievements** ne garde que les jeux qui ont des succès : une minorité des
+jeux d'un DAT No-Intro, qui compte aussi les hacks, les prototypes, les jeux sans succès et les versions d'autres
+régions (dans le DAT Game Boy, environ 470 versions reconnues sur 2 000). Les DAT No-Intro sans en-tête reconnaissent
+de 96 à 100 % des jeux de RetroAchievements ; les autres sont surtout des jeux japonais dont RetroAchievements a fait
+ses succès sur une traduction patchée (*Bahamut Lagoon*, *Emerald Dragon*, *Shining Force Gaiden*), des jeux
+Satellaview et des jeux 64DD. Aucune version No-Intro de ces jeux n'est reconnue : le filtre les retire du tri, ce qui
+est exact (aucune ne déclencherait de succès). Pour les garder, laissez le filtre décoché et le critère faire son
+choix.
+
 ## Machines MAME
 
 Avec la convention MAME, le cadre **Machines MAME**, aux couleurs du badge MAME de l'étape *Collection*, s'affiche en

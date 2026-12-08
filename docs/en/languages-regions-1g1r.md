@@ -124,6 +124,12 @@ v1.0 > no version* against a name without a version number, which comes after al
   costs more, and `[a2]`, `[cr3]`... come after `[a]`, `[cr]`. In TOSEC, with the same flags, the original edition of a game also comes before its later re-release by a label that only re-released (Kixx, Encore, Hit Squad, 2.99 Classics, G.I. Games, Blue Ribbon...): `Dragon's Lair (1986)(Software Projects)` rather than `(1990)(Encore)`. For MAME, a bootleg or a
   hack loses to the original set; for a software of a MAME list, a pirate release, a hack, a crack, a trained release
   or a prototype loses to the retail release.
+* **Recognized by RetroAchievements**: *(No-Intro)* no effect, and greyed in the list of the criteria, while **Use
+  RetroAchievements data** is unchecked in the Filters page (see [RetroAchievements](filters.md#retroachievements)).
+  With the data, a release RetroAchievements recognizes wins, to play with its achievements: between `(Europe)` and
+  `(USA)`, the one whose achievements trigger. A release not recognized, or that could not be compared, comes after.
+  The criterion comes after *Original release*: a bad dump or a hack never wins thanks to it. The reason names the
+  game: "recognized by RetroAchievements (Tetris, #1234)".
 * **ZX Spectrum machine**: no effect while the *ZX Spectrum machine* option of the Filters page is set to **Every
   machine**. With a chosen model, the machine versions of a game are one game, and the version that makes the most of
   the model wins: on a 128K, the `(128K)` version, then `(48K-128K)`, then 48K (without a mark), then `(16K-48K)` and
@@ -210,19 +216,20 @@ and with equal marks the one without the mention wins ("shorter file name").
 | Amiga chipset (AGA machine) | 3 | | | | |
 | Good dump (verified first) | 4 | 3 | | | |
 | Original release | 5 | 4 | 3 | 2 | 3 |
+| Recognized by RetroAchievements | | 5 | | | |
 | ZX Spectrum machine | 6 | | | | |
 | MAME emulation (driver status) | | | | 3 | 4 |
-| Country / region (priority rank) | 7 | 5 | 4 | 6 | 5 |
-| Preferred video standard | 8 | 6 | 5 | | 6 |
+| Country / region (priority rank) | 7 | 6 | 4 | 6 | 5 |
+| Preferred video standard | 8 | 7 | 5 | | 6 |
 | Preferred media type | 9 | | | | |
-| Format fidelity | 10 | 7 | 6 | | |
-| One or several languages | 11 | 8 | 7 | | 7 |
-| Country speaking the chosen language | 12 | 9 | 8 | 10 | 8 |
-| Latest version | 13 | 10 | 9 | 7 | 9 |
-| Latest revision | 14 | 11 | 10 | 8 | 10 |
-| Latest date | 15 | 12 | 11 | 9 | 11 |
-| Most disks (incomplete set) | 16 | 13 | 12 | | |
-| Parent rather than clone | | 14 | 13 | 4 | 12 |
+| Format fidelity | 10 | 8 | 6 | | |
+| One or several languages | 11 | 9 | 7 | | 7 |
+| Country speaking the chosen language | 12 | 10 | 8 | 10 | 8 |
+| Latest version | 13 | 11 | 9 | 7 | 9 |
+| Latest revision | 14 | 12 | 10 | 8 | 10 |
+| Latest date | 15 | 13 | 11 | 9 | 11 |
+| Most disks (incomplete set) | 16 | 14 | 12 | | |
+| Parent rather than clone | | 15 | 13 | 4 | 12 |
 
 An empty cell is a criterion that cannot separate two releases of the convention: it is not in its order. The No-Intro
 DATs of floppy disks, such as the one of the Acorn Archimedes, have games on several floppy disks and images of

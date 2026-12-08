@@ -128,6 +128,13 @@ La raison affichée pour une version exclue nomme le critère décisif (par exem
   `(Demo)`, `(Kiosk)`...) et les ADF étendus ; chaque marqueur supplémentaire pénalise encore, et `[a2]`, `[cr3]`... passent après `[a]`, `[cr]`. En TOSEC, à marqueurs égaux, l'édition originale d'un jeu passe aussi devant sa réédition plus tardive par un label qui ne faisait que rééditer (Kixx, Encore, Hit Squad, 2.99 Classics, G.I. Games, Blue Ribbon...) : `Dragon's Lair (1986)(Software Projects)` plutôt que `(1990)(Encore)`. Pour MAME, un bootleg ou un hack perd face au
   set original ; pour un logiciel d'une liste MAME, une version pirate, un hack, un crack, une version avec trainer ou
   un prototype perd face à la version commerciale.
+* **Reconnue par RetroAchievements** : *(No-Intro)* sans effet, et grisé dans la liste des critères, tant que
+  **Utiliser les données RetroAchievements** n'est pas cochée dans la page Filtres (voir
+  [RetroAchievements](filters.md#retroachievements)). Avec les données, une version que RetroAchievements reconnaît
+  l'emporte, pour jouer avec ses succès : entre `(Europe)` et `(USA)`, celle dont les succès se déclenchent. Une
+  version non reconnue, ou qui n'a pas pu être comparée, passe après. Le critère vient après *Version originale* : un
+  mauvais dump ou un hack ne l'emporte jamais grâce à lui. La raison nomme le jeu : « reconnue par RetroAchievements
+  (Tetris, n° 1234) ».
 * **Machine ZX Spectrum** : sans effet tant que l'option *Machine ZX Spectrum* de la page Filtres vaut **Toutes les
   machines**. Avec un modèle choisi, les versions machine d'un même jeu n'en font qu'un, et la version qui tire le
   meilleur parti du modèle l'emporte : sur un 128K, la version `(128K)`, puis `(48K-128K)`, puis 48K (sans marque),
@@ -218,19 +225,20 @@ celui qui n'a pas la mention l'emporte (« nom de fichier le plus court »).
 | Chipset Amiga (machine AGA) | 3 | | | | |
 | Bon dump (vérifié d'abord) | 4 | 3 | | | |
 | Version originale | 5 | 4 | 3 | 2 | 3 |
+| Reconnue par RetroAchievements | | 5 | | | |
 | Machine ZX Spectrum | 6 | | | | |
 | Émulation MAME (statut du driver) | | | | 3 | 4 |
-| Pays / région (rang de priorité) | 7 | 5 | 4 | 6 | 5 |
-| Standard vidéo préféré | 8 | 6 | 5 | | 6 |
+| Pays / région (rang de priorité) | 7 | 6 | 4 | 6 | 5 |
+| Standard vidéo préféré | 8 | 7 | 5 | | 6 |
 | Type de média préféré | 9 | | | | |
-| Fidélité du format | 10 | 7 | 6 | | |
-| Une ou plusieurs langues | 11 | 8 | 7 | | 7 |
-| Pays parlant la langue choisie | 12 | 9 | 8 | 10 | 8 |
-| Version la plus récente | 13 | 10 | 9 | 7 | 9 |
-| Révision la plus récente | 14 | 11 | 10 | 8 | 10 |
-| Date la plus récente | 15 | 12 | 11 | 9 | 11 |
-| Le plus de disques (set incomplet) | 16 | 13 | 12 | | |
-| Parent plutôt que clone | | 14 | 13 | 4 | 12 |
+| Fidélité du format | 10 | 8 | 6 | | |
+| Une ou plusieurs langues | 11 | 9 | 7 | | 7 |
+| Pays parlant la langue choisie | 12 | 10 | 8 | 10 | 8 |
+| Version la plus récente | 13 | 11 | 9 | 7 | 9 |
+| Révision la plus récente | 14 | 12 | 10 | 8 | 10 |
+| Date la plus récente | 15 | 13 | 11 | 9 | 11 |
+| Le plus de disques (set incomplet) | 16 | 14 | 12 | | |
+| Parent plutôt que clone | | 15 | 13 | 4 | 12 |
 
 Une case vide est un critère qui ne peut départager deux versions de la convention : il ne figure pas dans son ordre.
 Les DAT No-Intro de disquettes, comme celui de l'Acorn Archimedes, ont des jeux sur plusieurs disquettes et des

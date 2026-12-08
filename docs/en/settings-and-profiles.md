@@ -14,6 +14,8 @@ apply at once; **Close** closes it.
 * **Updates**: **Check for updates on startup** and **Check Now** (see [updates](#updates)).
 * **File Analysis**: **CRC computation** (see [performance settings](#performance-settings)). Unlike the other
   preferences, it is a sort option: it is saved in the profiles, and loading a profile can change it.
+* **RetroAchievements**: the key of your account and the download of the data the RetroAchievements frame of the
+  Filters page compares (see [RetroAchievements](#retroachievements), below).
 * **About**: the version of RomSieve and its license (free software under the GNU GPL v3, provided without any
   warranty). **Third-Party Licenses** opens `THIRD-PARTY-NOTICES.txt`, shipped next to RomSieve: the copyright
   notices and license texts of the components it contains (see [installation](installation.md)). If no application
@@ -99,6 +101,47 @@ banner comes back at each startup, without a new check, until the version is ins
 RomSieve never downloads or installs anything by itself. A check only asks the GitHub API for the latest published
 release; the request carries the version of RomSieve and no information about your collection. Pre-releases are not
 announced. Uncheck **Check for updates on startup** to keep RomSieve from going online unless you ask it to.
+
+## RetroAchievements
+
+The **RetroAchievements** section of the preferences downloads the data the options of the
+[RetroAchievements](filters.md#retroachievements) frame of the Filters page compare: for each system, the games that
+have achievements and the hashes of the dumps they recognize.
+
+1. Create an account on [retroachievements.org](https://retroachievements.org) if needed.
+2. **Where do I find my key?** opens the settings page of your account, which shows its *Web API Key*. Copy it into
+   **API key**, where it shows masked.
+3. **Update the data** downloads the systems of the No-Intro DATs of the sort, which the sentence below the button
+   names, or every system RomSieve compares with **All systems**. The progress shows system by system, and **Stop**
+   interrupts the update while keeping the systems already downloaded; closing the preferences stops it too.
+
+The list of the downloaded systems then gives the date and the number of games of each, and the line below the title
+the date of the oldest.
+
+RomSieve only reaches RetroAchievements through this button, or through the
+[`retroachievements update`](command-line.md#options-of-retroachievements) command: never at startup, nor during a
+simulation or a sort. To spare the service, an update asks for one system at a time, with a pause between two, does
+not ask again for a system downloaded less than 24 hours ago, and stops at the first refusal. The button is greyed,
+with its reason in its tooltip:
+
+* without a key;
+* when RetroAchievements asked to wait: until the date it gave, one hour otherwise;
+* without a system to download: no No-Intro DAT of a [covered platform](filters.md#covered-dats), and **All
+  systems** unchecked;
+* when each system wanted was downloaded less than 24 hours ago: the tooltip gives the date of the next possible
+  update.
+
+An update that fails says so below the button (key refused, wait asked, server error, no answer), and the systems
+already downloaded keep their data. The games and their hashes change little: the log of a simulation only advises an
+update past 30 days.
+
+* **The key** is kept in plain text in `retroachievements.json`, next to the settings (readable by you alone on
+  Linux), never in `config.json` nor in a profile, and appears in no message. It is saved when the preferences close
+  and when an update starts; empty the field to remove it.
+* **The data** is kept in `retroachievements_cache.json`, next to the checksum cache (see
+  [where RomSieve stores its files](installation.md#where-romsieve-stores-its-files)), and is never pruned: a system
+  you no longer ask for keeps its data.
+* **All systems** is kept from one session to the next, but is not a sort setting: a profile does not change it.
 
 ## Performance settings
 

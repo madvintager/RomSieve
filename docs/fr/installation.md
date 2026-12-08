@@ -79,12 +79,14 @@ sudo pacman -S libx11 libice libsm fontconfig icu openssl
 | Réglages (`config.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` (ou `$XDG_CONFIG_HOME/RomSieve/`) |
 | Profils nommés (`profiles/*.json`) | `%APPDATA%\RomSieve\profiles\` | `~/.config/RomSieve/profiles/` |
 | Vos choix pour les patchs (`patch_links.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
+| Clé de l'API RetroAchievements (`retroachievements.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
 | Journaux des tris (`journals/`) | `%APPDATA%\RomSieve\journals\` | `~/.config/RomSieve/journals/` |
 | Journaux des exécutions (`logs/`) | `%APPDATA%\RomSieve\logs\` | `~/.config/RomSieve/logs/` |
 | Rapports d'erreur (`crashes/`) | `%APPDATA%\RomSieve\crashes\` | `~/.config/RomSieve/crashes/` |
 | Cache des sommes de contrôle (`crc_cache.json`) | `%LOCALAPPDATA%\RomSieve\` | `~/.cache/RomSieve/` (ou `$XDG_CACHE_HOME/RomSieve/`) |
 | Cache des en-têtes (`header_cache.json`) | `%LOCALAPPDATA%\RomSieve\` | `~/.cache/RomSieve/` (ou `$XDG_CACHE_HOME/RomSieve/`) |
 | Cache des en-têtes des DAT (`dat_header_cache.json`) | `%LOCALAPPDATA%\RomSieve\` | `~/.cache/RomSieve/` (ou `$XDG_CACHE_HOME/RomSieve/`) |
+| Données RetroAchievements (`retroachievements_cache.json`) | `%LOCALAPPDATA%\RomSieve\` | `~/.cache/RomSieve/` (ou `$XDG_CACHE_HOME/RomSieve/`) |
 
 * Les **réglages** sont enregistrés à la fermeture de RomSieve et avant chaque tri réel : le lancement suivant
   retrouve vos dossiers, vos filtres et la disposition de la fenêtre.

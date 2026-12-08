@@ -77,12 +77,14 @@ sudo pacman -S libx11 libice libsm fontconfig icu openssl
 | Settings (`config.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` (or `$XDG_CONFIG_HOME/RomSieve/`) |
 | Named profiles (`profiles/*.json`) | `%APPDATA%\RomSieve\profiles\` | `~/.config/RomSieve/profiles/` |
 | Your choices for the patches (`patch_links.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
+| RetroAchievements API key (`retroachievements.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
 | Journals of the sorts (`journals/`) | `%APPDATA%\RomSieve\journals\` | `~/.config/RomSieve/journals/` |
 | Logs of the runs (`logs/`) | `%APPDATA%\RomSieve\logs\` | `~/.config/RomSieve/logs/` |
 | Crash reports (`crashes/`) | `%APPDATA%\RomSieve\crashes\` | `~/.config/RomSieve/crashes/` |
 | Checksum cache (`crc_cache.json`) | `%LOCALAPPDATA%\RomSieve\` | `~/.cache/RomSieve/` (or `$XDG_CACHE_HOME/RomSieve/`) |
 | Header cache (`header_cache.json`) | `%LOCALAPPDATA%\RomSieve\` | `~/.cache/RomSieve/` (or `$XDG_CACHE_HOME/RomSieve/`) |
 | DAT header cache (`dat_header_cache.json`) | `%LOCALAPPDATA%\RomSieve\` | `~/.cache/RomSieve/` (or `$XDG_CACHE_HOME/RomSieve/`) |
+| RetroAchievements data (`retroachievements_cache.json`) | `%LOCALAPPDATA%\RomSieve\` | `~/.cache/RomSieve/` (or `$XDG_CACHE_HOME/RomSieve/`) |
 
 * The **settings** are saved when you close RomSieve and before each real sort: the next launch restores your
   folders, filters and window layout.
