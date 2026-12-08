@@ -167,8 +167,9 @@ No-Intro et Redump trié en un passage donne ainsi directement ce dossier.
 
 * RomSieve connaît plus d'une centaine de plateformes, relevées dans les fichiers de chaque frontend (et, pour MiSTer,
   dans les dossiers que créent ses scripts de mise à jour et dans la documentation de ses cores). Il reconnaît un DAT
-  No-Intro ou Redump par son nom d'en-tête, variantes comprises (`Nintendo - Game Boy (Private)`, `(Headered)`,
-  `(Parent-Clone)`...), et un DAT TOSEC par son système (`Commodore Amiga - Games - [ADF]` est un DAT Amiga).
+  No-Intro ou Redump par son nom d'en-tête, variantes et formats compris (`Nintendo - Game Boy (Private)`, `(Headered)`,
+  `(Parent-Clone)`, `Atari - Atari 7800 (A78)`, `Atari - Atari Lynx (LYX)`...), et un DAT TOSEC par son système
+  (`Commodore Amiga - Games - [ADF]` est un DAT Amiga).
 * Pour MiSTer, RomSieve connaît aussi les ordinateurs et les petites consoles qui ont un core (`Apple-II`, `BBCMicro`,
   `C16`, `PC8801`, `ChannelF`...). Un core qui lance plusieurs systèmes en reçoit tous les DAT : le Dragon va dans
   `CoCo2`, le Famicom Disk System dans `NES`, tous les MSX (MSX, MSX2, MSX2+, turbo R) dans `MSX`. Les autres frontends

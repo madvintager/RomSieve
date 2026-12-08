@@ -1474,6 +1474,12 @@ public sealed class CliApplication
                 PatchLinkService.PathNextTo(configPath),
                 sp.GetRequiredService<IChecksumService>(),
                 sp.GetRequiredService<ICrcCacheService>())));
+            services.Replace(ServiceDescriptor.Singleton<IRetroAchievementsService>(sp => new RetroAchievementsService(
+                RetroAchievementsService.CachePathNextTo(sp.GetRequiredService<ICrcCacheService>().CachePath),
+                RetroAchievementsService.KeyPathNextTo(configPath),
+                RetroAchievementsService.CreateHttpClient(),
+                sp.GetRequiredService<IFrontendPlatformService>(),
+                TimeProvider.System)));
         }
 
         return services.BuildServiceProvider();

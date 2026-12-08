@@ -16,11 +16,23 @@ public sealed partial class FrontendPlatformService : IFrontendPlatformService
     internal const string ResourceName = "RomSieve.Core.Resources.frontends.platforms.json";
 
     // Variants of a No-Intro or Redump DAT that keep its platform: "Nintendo - Game Boy (Private)",
-    // "Nintendo - Nintendo 64 (BigEndian)", "... (Parent-Clone)", and the "(Retool)" of a DAT Retool wrote
+    // "Nintendo - Nintendo 64 (BigEndian)", "... (Parent-Clone)", the "(Retool)" of a DAT Retool wrote, and the file
+    // formats of some DATs of No-Intro: "Atari - Atari 7800 (A78)" and "(BIN)", "Atari - Atari Lynx (LYX)" and "(LNX)",
+    // "Atari - Atari Jaguar (J64)", "Nintendo - Family Computer Disk System (FDS)" and "(QD)"
     private static readonly HashSet<string> VariantTags = new(StringComparer.OrdinalIgnoreCase)
     {
         "Parent-Clone", "Headered", "Headerless", "BigEndian", "ByteSwapped", "Decrypted", "Encrypted", "Private",
-        "Retool"
+        "Retool", "A78", "BIN", "LYX", "LNX", "J64", "FDS", "QD"
+    };
+
+    // Values of "retroachievements.method" in the table
+    private static readonly Dictionary<string, RetroAchievementsHashMethod> HashMethods = new(StringComparer.Ordinal)
+    {
+        ["md5"] = RetroAchievementsHashMethod.Md5,
+        ["md5_after_header"] = RetroAchievementsHashMethod.Md5AfterHeader,
+        ["md5_big_endian"] = RetroAchievementsHashMethod.Md5BigEndian,
+        ["md5_per_disk"] = RetroAchievementsHashMethod.Md5PerDisk,
+        ["custom"] = RetroAchievementsHashMethod.Custom
     };
 
     private readonly Dictionary<string, FrontendPlatform> _byName = new(StringComparer.OrdinalIgnoreCase);
@@ -135,6 +147,9 @@ public sealed partial class FrontendPlatformService : IFrontendPlatformService
             FindPlatform(datName, convention) is null ? FrontendFallback.UnknownDat : FrontendFallback.NoFolderForPlatform);
     }
 
+    public RetroAchievementsSystem? FindRetroAchievements(string? datName, NamingConvention convention = NamingConvention.Auto) =>
+        FindPlatform(datName, convention)?.RetroAchievements;
+
     /// <summary>
     /// Name of a DAT as the table is searched: spaces collapsed, without the end Redump gives its file names
     /// (<c> - Datfile (10914) (2026-06-15 11-55-46)</c>, <c> - Discs (207) (…)</c>), nor the parentheses that end a name
@@ -189,11 +204,31 @@ public sealed partial class FrontendPlatformService : IFrontendPlatformService
                 AgaPlatformId = entry.TryGetProperty("aga", out var aga) ? aga.GetString() : null,
                 Folders = ByFrontend(entry, "folders", value => value.GetString() ?? string.Empty),
                 Archives = ByFrontend(entry, "archives", value => (IReadOnlyList<string>)[.. value.EnumerateArray().Select(a => a.GetString() ?? string.Empty)]),
-                Formats = ByFrontend(entry, "formats", value => (IReadOnlyList<string>)[.. value.EnumerateArray().Select(f => f.GetString() ?? string.Empty)])
+                Formats = ByFrontend(entry, "formats", value => (IReadOnlyList<string>)[.. value.EnumerateArray().Select(f => f.GetString() ?? string.Empty)]),
+                RetroAchievements = entry.TryGetProperty("retroachievements", out var retroAchievements) ? RetroAchievementsOf(id, retroAchievements) : null
             });
         }
 
         return platforms;
+    }
+
+    private static RetroAchievementsSystem RetroAchievementsOf(string platformId, JsonElement value)
+    {
+        var ids = value.TryGetProperty("systems", out var systems) && systems.ValueKind == JsonValueKind.Array
+            ? systems.EnumerateArray().Select(s => s.TryGetInt32(out var id) ? id : 0).ToList()
+            : [];
+        if (ids.Count == 0 || ids.Any(id => id <= 0) || ids.Distinct().Count() != ids.Count)
+        {
+            throw new InvalidDataException($"Frontend table: the RetroAchievements systems of '{platformId}' are missing or invalid.");
+        }
+
+        var method = value.TryGetProperty("method", out var m) ? m.GetString() : null;
+        if (method is null || !HashMethods.TryGetValue(method, out var hashMethod))
+        {
+            throw new InvalidDataException($"Frontend table: unknown RetroAchievements method '{method}' of '{platformId}'.");
+        }
+
+        return new RetroAchievementsSystem(ids, hashMethod);
     }
 
     private static List<string> Strings(JsonElement entry, string property) =>

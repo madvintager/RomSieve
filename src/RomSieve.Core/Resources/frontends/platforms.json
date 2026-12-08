@@ -1,10 +1,11 @@
 {
-  "comment": ["Folder of each platform for each frontend, and the archives it accepts there (absent: unknown).", "Read by FrontendPlatformService; the tests check that every folder is a safe single segment.", "dats: header names of the No-Intro and Redump DATs, and TOSEC systems (text before the first ' - ').", "Sources (2026-11-13): Batocera es_systems.yml and its *.emulator.yml / *.core.yml; RetroPie-Setup platforms.cfg", "and helpers.sh; ES-DE resources/systems/linux/es_systems.xml; Recalbox package/recalbox-romfs2/systems/*/system.ini;", "MiSTer: the root folders of games/ on a card set up by its update scripts, and its documentation; the computers and", "the small consoles added on 2026-11-25 from the games/ folders and the docs/ of the cores of a card updated that month.", "formats: file extensions the frontend loads there (absent: unknown); MiSTer: those of the file entries of each core,", "read in the CONF_STR of its top-level .sv and the docs/ of the cores of that card (2026-11-26), only for the cores checked."],
+  "comment": ["Folder of each platform for each frontend, and the archives it accepts there (absent: unknown).", "Read by FrontendPlatformService; the tests check that every folder is a safe single segment.", "dats: header names of the No-Intro and Redump DATs, and TOSEC systems (text before the first ' - ').", "Sources (2026-11-13): Batocera es_systems.yml and its *.emulator.yml / *.core.yml; RetroPie-Setup platforms.cfg", "and helpers.sh; ES-DE resources/systems/linux/es_systems.xml; Recalbox package/recalbox-romfs2/systems/*/system.ini;", "MiSTer: the root folders of games/ on a card set up by its update scripts, and its documentation; the computers and", "the small consoles added on 2026-11-25 from the games/ folders and the docs/ of the cores of a card updated that month.", "formats: file extensions the frontend loads there (absent: unknown); MiSTer: those of the file entries of each core,", "read in the CONF_STR of its top-level .sv and the docs/ of the cores of that card (2026-11-26), only for the cores checked.", "retroachievements: the RetroAchievements systems of the platform (API_GetConsoleIDs, read on 2026-12-08) and how they hash a", "game (docs.retroachievements.org, game-identification; the A78 header checked on real files): md5, md5_after_header,", "md5_big_endian, md5_per_disk or custom. Only md5, md5_after_header and md5_big_endian are downloaded and compared."],
   "frontends": ["batocera", "retropie", "es-de", "recalbox", "mister"],
   "platforms": [
     {
       "id": "nes",
       "dats": ["Nintendo - Nintendo Entertainment System", "Nintendo Famicom & Entertainment System"],
+      "retroachievements": { "systems": [7], "method": "md5_after_header" },
       "folders": {
         "batocera": "nes",
         "retropie": "nes",
@@ -26,6 +27,7 @@
     {
       "id": "fds",
       "dats": ["Nintendo - Family Computer Disk System", "Nintendo Famicom Disk System"],
+      "retroachievements": { "systems": [81], "method": "md5_after_header" },
       "folders": {
         "batocera": "fds",
         "retropie": "fds",
@@ -47,6 +49,7 @@
     {
       "id": "snes",
       "dats": ["Nintendo - Super Nintendo Entertainment System", "Nintendo Super Famicom & Super Entertainment System"],
+      "retroachievements": { "systems": [3], "method": "md5_after_header" },
       "folders": {
         "batocera": "snes",
         "retropie": "snes",
@@ -65,6 +68,7 @@
     {
       "id": "n64",
       "dats": ["Nintendo - Nintendo 64", "Nintendo 64"],
+      "retroachievements": { "systems": [2], "method": "md5_big_endian" },
       "folders": {
         "batocera": "n64",
         "retropie": "n64",
@@ -83,6 +87,7 @@
     {
       "id": "gb",
       "dats": ["Nintendo - Game Boy", "Nintendo Game Boy"],
+      "retroachievements": { "systems": [4], "method": "md5" },
       "folders": {
         "batocera": "gb",
         "retropie": "gb",
@@ -101,6 +106,7 @@
     {
       "id": "gbc",
       "dats": ["Nintendo - Game Boy Color", "Nintendo Game Boy Color"],
+      "retroachievements": { "systems": [6], "method": "md5" },
       "folders": {
         "batocera": "gbc",
         "retropie": "gbc",
@@ -119,6 +125,7 @@
     {
       "id": "gba",
       "dats": ["Nintendo - Game Boy Advance", "Nintendo Game Boy Advance"],
+      "retroachievements": { "systems": [5], "method": "md5" },
       "folders": {
         "batocera": "gba",
         "retropie": "gba",
@@ -137,6 +144,7 @@
     {
       "id": "nds",
       "dats": ["Nintendo - Nintendo DS", "Nintendo DS"],
+      "retroachievements": { "systems": [18], "method": "custom" },
       "folders": {
         "batocera": "nds",
         "retropie": "nds",
@@ -153,6 +161,7 @@
     {
       "id": "virtualboy",
       "dats": ["Nintendo - Virtual Boy", "Nintendo Virtual Boy"],
+      "retroachievements": { "systems": [28], "method": "md5" },
       "folders": {
         "batocera": "virtualboy",
         "retropie": "virtualboy",
@@ -171,6 +180,7 @@
     {
       "id": "pokemini",
       "dats": ["Nintendo - Pokemon Mini", "Nintendo Pokemon Mini"],
+      "retroachievements": { "systems": [24], "method": "md5" },
       "folders": {
         "batocera": "pokemini",
         "retropie": "pokemini",
@@ -189,6 +199,7 @@
     {
       "id": "gamecube",
       "dats": ["Nintendo - GameCube", "Nintendo GameCube"],
+      "retroachievements": { "systems": [16], "method": "custom" },
       "folders": {
         "batocera": "gamecube",
         "retropie": "gc",
@@ -205,6 +216,7 @@
     {
       "id": "wii",
       "dats": ["Nintendo - Wii", "Nintendo Wii"],
+      "retroachievements": { "systems": [19], "method": "custom" },
       "folders": {
         "batocera": "wii",
         "retropie": "wii",
@@ -221,6 +233,7 @@
     {
       "id": "megadrive",
       "dats": ["Sega - Mega Drive - Genesis", "Sega Mega Drive & Genesis"],
+      "retroachievements": { "systems": [1], "method": "md5" },
       "folders": {
         "batocera": "megadrive",
         "retropie": "megadrive",
@@ -239,6 +252,7 @@
     {
       "id": "mastersystem",
       "dats": ["Sega - Master System - Mark III", "Sega Mark III & Master System"],
+      "retroachievements": { "systems": [11], "method": "md5" },
       "folders": {
         "batocera": "mastersystem",
         "retropie": "mastersystem",
@@ -257,6 +271,7 @@
     {
       "id": "gamegear",
       "dats": ["Sega - Game Gear", "Sega Game Gear"],
+      "retroachievements": { "systems": [15], "method": "md5" },
       "folders": {
         "batocera": "gamegear",
         "retropie": "gamegear",
@@ -275,6 +290,7 @@
     {
       "id": "sg1000",
       "dats": ["Sega - SG-1000", "Sega Game 1000"],
+      "retroachievements": { "systems": [33], "method": "md5" },
       "folders": {
         "batocera": "sg1000",
         "retropie": "sg-1000",
@@ -293,6 +309,7 @@
     {
       "id": "megacd",
       "dats": ["Sega - Mega CD & Sega CD", "Sega Mega-CD & Sega CD"],
+      "retroachievements": { "systems": [9], "method": "custom" },
       "folders": {
         "batocera": "megacd",
         "retropie": "segacd",
@@ -311,6 +328,7 @@
     {
       "id": "sega32x",
       "dats": ["Sega - 32X", "Sega 32X"],
+      "retroachievements": { "systems": [10], "method": "md5" },
       "folders": {
         "batocera": "sega32x",
         "retropie": "sega32x",
@@ -329,6 +347,7 @@
     {
       "id": "saturn",
       "dats": ["Sega - Saturn", "Sega Saturn"],
+      "retroachievements": { "systems": [39], "method": "custom" },
       "folders": {
         "batocera": "saturn",
         "retropie": "saturn",
@@ -347,6 +366,7 @@
     {
       "id": "dreamcast",
       "dats": ["Sega - Dreamcast", "Sega Dreamcast"],
+      "retroachievements": { "systems": [40], "method": "custom" },
       "folders": {
         "batocera": "dreamcast",
         "retropie": "dreamcast",
@@ -363,6 +383,7 @@
     {
       "id": "pcengine",
       "dats": ["NEC - PC Engine - TurboGrafx-16", "NEC PC-Engine & TurboGrafx-16"],
+      "retroachievements": { "systems": [8], "method": "md5_after_header" },
       "folders": {
         "batocera": "pcengine",
         "retropie": "pcengine",
@@ -381,6 +402,7 @@
     {
       "id": "pcenginecd",
       "dats": ["NEC - PC Engine CD & TurboGrafx CD", "NEC PC-Engine CD & TurboGrafx-16 CD"],
+      "retroachievements": { "systems": [76], "method": "custom" },
       "folders": {
         "batocera": "pcenginecd",
         "retropie": "pcengine",
@@ -399,6 +421,7 @@
     {
       "id": "ngp",
       "dats": ["SNK - NeoGeo Pocket", "SNK Neo-Geo Pocket"],
+      "retroachievements": { "systems": [14], "method": "md5" },
       "folders": {
         "batocera": "ngp",
         "retropie": "ngp",
@@ -417,6 +440,7 @@
     {
       "id": "ngpc",
       "dats": ["SNK - NeoGeo Pocket Color", "SNK Neo-Geo Pocket Color"],
+      "retroachievements": { "systems": [14], "method": "md5" },
       "folders": {
         "batocera": "ngpc",
         "retropie": "ngpc",
@@ -435,6 +459,7 @@
     {
       "id": "neogeocd",
       "dats": ["SNK - Neo Geo CD", "SNK Neo-Geo CD"],
+      "retroachievements": { "systems": [56], "method": "custom" },
       "folders": {
         "batocera": "neogeocd",
         "es-de": "neogeocd",
@@ -451,6 +476,7 @@
     {
       "id": "wonderswan",
       "dats": ["Bandai - WonderSwan", "Bandai WonderSwan"],
+      "retroachievements": { "systems": [53], "method": "md5" },
       "folders": {
         "batocera": "wswan",
         "retropie": "wonderswan",
@@ -469,6 +495,7 @@
     {
       "id": "wonderswancolor",
       "dats": ["Bandai - WonderSwan Color", "Bandai WonderSwan Color"],
+      "retroachievements": { "systems": [53], "method": "md5" },
       "folders": {
         "batocera": "wswanc",
         "retropie": "wonderswancolor",
@@ -487,6 +514,7 @@
     {
       "id": "atari2600",
       "dats": ["Atari - Atari 2600", "Atari 2600 & VCS"],
+      "retroachievements": { "systems": [25], "method": "md5" },
       "folders": {
         "batocera": "atari2600",
         "retropie": "atari2600",
@@ -523,6 +551,7 @@
     {
       "id": "atari7800",
       "dats": ["Atari - Atari 7800", "Atari 7800"],
+      "retroachievements": { "systems": [51], "method": "md5_after_header" },
       "folders": {
         "batocera": "atari7800",
         "retropie": "atari7800",
@@ -565,6 +594,7 @@
     {
       "id": "lynx",
       "dats": ["Atari - Atari Lynx", "Atari Lynx"],
+      "retroachievements": { "systems": [13], "method": "md5_after_header" },
       "folders": {
         "batocera": "lynx",
         "retropie": "atarilynx",
@@ -586,6 +616,7 @@
     {
       "id": "jaguar",
       "dats": ["Atari - Atari Jaguar", "Atari Jaguar"],
+      "retroachievements": { "systems": [17], "method": "md5" },
       "folders": {
         "batocera": "jaguar",
         "retropie": "atarijaguar",
@@ -622,6 +653,7 @@
     {
       "id": "colecovision",
       "dats": ["Coleco - ColecoVision", "Coleco ColecoVision"],
+      "retroachievements": { "systems": [44], "method": "md5" },
       "folders": {
         "batocera": "colecovision",
         "retropie": "coleco",
@@ -643,6 +675,7 @@
     {
       "id": "intellivision",
       "dats": ["Mattel - Intellivision", "Mattel Intellivision"],
+      "retroachievements": { "systems": [45], "method": "md5" },
       "folders": {
         "batocera": "intellivision",
         "retropie": "intellivision",
@@ -661,6 +694,7 @@
     {
       "id": "vectrex",
       "dats": ["GCE - Vectrex", "GCE Vectrex"],
+      "retroachievements": { "systems": [46], "method": "md5" },
       "folders": {
         "batocera": "vectrex",
         "retropie": "vectrex",
@@ -679,6 +713,7 @@
     {
       "id": "odyssey2",
       "dats": ["Magnavox - Odyssey 2", "Magnavox Odyssey2"],
+      "retroachievements": { "systems": [23], "method": "md5" },
       "folders": {
         "batocera": "odyssey2",
         "retropie": "videopac",
@@ -697,6 +732,7 @@
     {
       "id": "megaduck",
       "dats": ["Welback - Mega Duck", "Creatronic Mega Duck & Cougar Boy"],
+      "retroachievements": { "systems": [69], "method": "md5" },
       "folders": {
         "batocera": "megaduck",
         "es-de": "megaduck",
@@ -713,6 +749,7 @@
     {
       "id": "channelf",
       "dats": ["Fairchild VES & Channel F"],
+      "retroachievements": { "systems": [57], "method": "md5" },
       "folders": {
         "mister": "ChannelF"
       },
@@ -773,6 +810,7 @@
     {
       "id": "supervision",
       "dats": ["Watara Supervision"],
+      "retroachievements": { "systems": [63], "method": "md5" },
       "folders": {
         "mister": "SuperVision"
       },
@@ -853,6 +891,7 @@
     {
       "id": "psx",
       "dats": ["Sony - PlayStation", "Sony PlayStation"],
+      "retroachievements": { "systems": [12], "method": "custom" },
       "folders": {
         "batocera": "psx",
         "retropie": "psx",
@@ -871,6 +910,7 @@
     {
       "id": "ps2",
       "dats": ["Sony - PlayStation 2", "Sony PlayStation 2"],
+      "retroachievements": { "systems": [21], "method": "custom" },
       "folders": {
         "batocera": "ps2",
         "retropie": "ps2",
@@ -887,6 +927,7 @@
     {
       "id": "psp",
       "dats": ["Sony - PlayStation Portable", "Sony PlayStation Portable"],
+      "retroachievements": { "systems": [41], "method": "custom" },
       "folders": {
         "batocera": "psp",
         "retropie": "psp",
@@ -903,6 +944,7 @@
     {
       "id": "3do",
       "dats": ["Panasonic - 3DO Interactive Multiplayer", "3DO 3DO Interactive Multiplayer"],
+      "retroachievements": { "systems": [43], "method": "custom" },
       "folders": {
         "batocera": "3do",
         "retropie": "3do",
@@ -997,6 +1039,7 @@
     {
       "id": "amstradcpc",
       "dats": ["Amstrad - CPC", "Amstrad CPC"],
+      "retroachievements": { "systems": [37], "method": "md5_per_disk" },
       "folders": {
         "batocera": "amstradcpc",
         "retropie": "amstradcpc",
@@ -1100,6 +1143,7 @@
     {
       "id": "msx",
       "dats": ["Microsoft - MSX", "MSX MSX"],
+      "retroachievements": { "systems": [29], "method": "md5" },
       "folders": {
         "batocera": "msx1",
         "retropie": "msx",
@@ -1121,6 +1165,7 @@
     {
       "id": "msx2",
       "dats": ["Microsoft - MSX2", "MSX MSX2"],
+      "retroachievements": { "systems": [29], "method": "md5" },
       "folders": {
         "batocera": "msx2",
         "retropie": "msx",
@@ -1189,6 +1234,7 @@
     {
       "id": "apple2",
       "dats": ["Apple II"],
+      "retroachievements": { "systems": [38], "method": "md5_per_disk" },
       "folders": {
         "mister": "Apple-II"
       },
@@ -1670,6 +1716,7 @@
     {
       "id": "pc8801",
       "dats": ["NEC PC-8801"],
+      "retroachievements": { "systems": [47], "method": "md5_per_disk" },
       "folders": {
         "mister": "PC8801"
       },

@@ -1695,6 +1695,8 @@
   "log.patch_links_unreadable_preserved": "The file of your choices for the patches ({path}) could not be read: a copy is kept in {copy}, and your choices start again from scratch.",
   "log.patch_links_unreadable_kept": "The file of your choices for the patches ({path}) cannot be read and could not be copied: it is left as it is, unread, and no choice will be saved.",
   "log.patch_links_newer": "The file of your choices for the patches ({path}) was written by a newer version of RomSieve: it is left as it is, unread, and no choice will be saved.",
+  "log.retroachievements_cache_unreadable": "The cache of the RetroAchievements data ({path}) cannot be read: it is ignored, and the next update will write it again.",
+  "log.retroachievements_cache_newer": "The cache of the RetroAchievements data ({path}) was written by a newer version of RomSieve: it is ignored, and the next update will write it again.",
   "log.patch_links_read_failed": "The file of your choices for the patches ({path}) could not be read: {error}",
   "log.patch_links_write_failed": "Your choices for the patches could not be saved in {path}: {error}",
   "log.patch_undo_refused": "Renaming not undone, {name}: {reason}",

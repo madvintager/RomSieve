@@ -43,6 +43,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISortProcessorService, SortProcessorService>();
         // The update check owns its HTTP client, created once for the lifetime of the application
         services.AddSingleton<IUpdateCheckService>(_ => new UpdateCheckService(new HttpClient()));
+        // Its own HTTP client too (compressed answers, longer time out); the cache next to the CRC cache, wherever the
+        // application or the command line places it, and the key next to the configuration file
+        services.AddSingleton<IRetroAchievementsService>(sp => new RetroAchievementsService(
+            RetroAchievementsService.CachePathNextTo(sp.GetRequiredService<ICrcCacheService>().CachePath),
+            RetroAchievementsService.KeyPathNextTo(sp.GetRequiredService<IConfigurationService>().GetDefaultConfigPath()),
+            RetroAchievementsService.CreateHttpClient(),
+            sp.GetRequiredService<IFrontendPlatformService>(),
+            TimeProvider.System));
         return services;
     }
 }

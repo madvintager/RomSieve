@@ -182,9 +182,76 @@ public sealed class FrontendPlatformServiceTests
     [InlineData("Sharp MZ-800 & MZ-1500 - Games - [MZF]", "sharpmz")]
     [InlineData("Creatronic Mega Duck & Cougar Boy - Homebrew - Games", "megaduck")]
     [InlineData("TimeTop GameKing - Games", "gameking")]
+    [InlineData("Atari - Atari 7800 (A78) (20260903-044143)", "atari7800")]
+    [InlineData("Atari - Atari 7800 (BIN)", "atari7800")]
+    [InlineData("Atari - Atari Lynx (LYX) (20260625-122811)", "lynx")]
+    [InlineData("Atari - Atari Lynx (LNX)", "lynx")]
+    [InlineData("Atari - Atari Jaguar (J64) (20261112-031251)", "jaguar")]
+    [InlineData("Nintendo - Family Computer Disk System (FDS)", "fds")]
+    [InlineData("Nintendo - Family Computer Disk System (QD)", "fds")]
     public void RealDatNames_ShouldFindTheirPlatform(string datName, string platform)
     {
         Service.FindPlatform(datName)!.Id.Should().Be(platform);
+    }
+
+    // Systems read on 2026-12-08 (API_GetConsoleIDs), methods of the documentation of RetroAchievements; the header of
+    // the A78 files checked on real files (its version byte first, then ATARI7800)
+    [Theory]
+    [InlineData("Nintendo - Nintendo Entertainment System (Headered)", 7, RetroAchievementsHashMethod.Md5AfterHeader)]
+    [InlineData("Nintendo - Nintendo Entertainment System (Headerless)", 7, RetroAchievementsHashMethod.Md5AfterHeader)]
+    [InlineData("Nintendo - Family Computer Disk System (FDS)", 81, RetroAchievementsHashMethod.Md5AfterHeader)]
+    [InlineData("Nintendo - Super Nintendo Entertainment System", 3, RetroAchievementsHashMethod.Md5AfterHeader)]
+    [InlineData("NEC - PC Engine - TurboGrafx-16", 8, RetroAchievementsHashMethod.Md5AfterHeader)]
+    [InlineData("Atari - Atari Lynx (LYX)", 13, RetroAchievementsHashMethod.Md5AfterHeader)]
+    [InlineData("Atari - Atari 7800 (A78)", 51, RetroAchievementsHashMethod.Md5AfterHeader)]
+    [InlineData("Atari - Atari 7800 (BIN)", 51, RetroAchievementsHashMethod.Md5AfterHeader)]
+    [InlineData("Nintendo - Nintendo 64 (BigEndian)", 2, RetroAchievementsHashMethod.Md5BigEndian)]
+    [InlineData("Nintendo - Nintendo 64 (ByteSwapped)", 2, RetroAchievementsHashMethod.Md5BigEndian)]
+    [InlineData("Nintendo - Game Boy", 4, RetroAchievementsHashMethod.Md5)]
+    [InlineData("Sega - Mega Drive - Genesis", 1, RetroAchievementsHashMethod.Md5)]
+    [InlineData("Sega - Master System - Mark III", 11, RetroAchievementsHashMethod.Md5)]
+    [InlineData("Coleco - ColecoVision", 44, RetroAchievementsHashMethod.Md5)]
+    [InlineData("Atari - Atari Jaguar (J64)", 17, RetroAchievementsHashMethod.Md5)]
+    [InlineData("SNK - NeoGeo Pocket Color", 14, RetroAchievementsHashMethod.Md5)]
+    [InlineData("Bandai - WonderSwan Color", 53, RetroAchievementsHashMethod.Md5)]
+    [InlineData("Microsoft - MSX", 29, RetroAchievementsHashMethod.Md5)]
+    [InlineData("MSX MSX - Games - [ROM]", 29, RetroAchievementsHashMethod.Md5)]
+    [InlineData("Microsoft - MSX2", 29, RetroAchievementsHashMethod.Md5)]
+    [InlineData("Sony - PlayStation", 12, RetroAchievementsHashMethod.Custom)]
+    [InlineData("Nintendo - GameCube", 16, RetroAchievementsHashMethod.Custom)]
+    [InlineData("Nintendo - Nintendo DS", 18, RetroAchievementsHashMethod.Custom)]
+    [InlineData("Amstrad CPC - Games - [DSK]", 37, RetroAchievementsHashMethod.Md5PerDisk)]
+    [InlineData("Apple II - Games - [WOZ]", 38, RetroAchievementsHashMethod.Md5PerDisk)]
+    public void RetroAchievements_ShouldBeTheSystemOfThePlatformOfTheDat(string datName, int system, RetroAchievementsHashMethod method)
+    {
+        var found = Service.FindRetroAchievements(datName)!;
+
+        found.Ids.Should().Equal(system);
+        found.Method.Should().Be(method);
+        found.IsSupported.Should().Be(method is RetroAchievementsHashMethod.Md5 or RetroAchievementsHashMethod.Md5AfterHeader or RetroAchievementsHashMethod.Md5BigEndian);
+    }
+
+    [Theory]
+    [InlineData("Commodore Amiga - Games - [ADF]")]
+    [InlineData("Sinclair ZX Spectrum - Games - [TZX]")]
+    [InlineData("Unknown System - Games - [BIN]")]
+    [InlineData(null)]
+    public void RetroAchievements_ShouldBeNone_ForAPlatformWithout_OrAnUnknownDat(string? datName)
+    {
+        Service.FindRetroAchievements(datName).Should().BeNull();
+        Service.FindRetroAchievements("MAME 0.289", NamingConvention.Mame).Should().BeNull("the arcade of RetroAchievements is that of FBNeo");
+    }
+
+    [Fact]
+    public void RetroAchievementsSystems_ShouldBeActiveSystemsOfRetroAchievements()
+    {
+        // The active game systems API_GetConsoleIDs gave on 2026-12-08
+        int[] active = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 23, 24, 25, 27, 28, 29, 33, 37, 38, 39, 40, 41, 43,
+            44, 45, 46, 47, 49, 51, 53, 56, 57, 63, 69, 71, 72, 73, 74, 75, 76, 77, 78, 80, 81, 102];
+        var inTable = Service.Platforms.Where(p => p.RetroAchievements is not null).SelectMany(p => p.RetroAchievements!.Ids).ToList();
+
+        inTable.Should().NotBeEmpty().And.OnlyContain(id => active.Contains(id));
+        Service.Platforms.Should().NotContain(p => p.RetroAchievements != null && p.Conventions.Contains(NamingConvention.Mame));
     }
 
     // Another set of the same system, a manufacturer alone, a prefix of no system
@@ -393,6 +460,8 @@ public sealed class FrontendPlatformServiceTests
     [InlineData("Commodore Amiga - Games - [ADF] (TOSEC-v2025-01-30_CM)", "Commodore Amiga - Games - [ADF]")]
     [InlineData("Nintendo - Game Boy Advance (e-Reader) (Private)", "Nintendo - Game Boy Advance (e-Reader)")]
     [InlineData("  Sega -  32X ", "Sega - 32X")]
+    [InlineData("Atari - Atari 7800 (A78) (20260903-044143)", "Atari - Atari 7800")]
+    [InlineData("Atari - Atari Lynx (LYX) (Private)", "Atari - Atari Lynx")]
     [InlineData(null, "")]
     public void NormalizeDatName_ShouldOnlyDropWhatKeepsThePlatform(string? datName, string expected)
     {
@@ -405,8 +474,13 @@ public sealed class FrontendPlatformServiceTests
         var unknownFrontend = """{"platforms":[{"id":"x","dats":["X"],"folders":{"launchbox":"x"}}]}""";
         var unknownConvention = """{"platforms":[{"id":"x","conventions":["arcade"],"folders":{"batocera":"x"}}]}""";
         var noId = """{"platforms":[{"dats":["X"],"folders":{"batocera":"x"}}]}""";
+        var unknownMethod = """{"platforms":[{"id":"x","dats":["X"],"retroachievements":{"systems":[7],"method":"sha1"}}]}""";
+        var noSystem = """{"platforms":[{"id":"x","dats":["X"],"retroachievements":{"systems":[],"method":"md5"}}]}""";
+        var invalidSystem = """{"platforms":[{"id":"x","dats":["X"],"retroachievements":{"systems":[0],"method":"md5"}}]}""";
+        var twiceASystem = """{"platforms":[{"id":"x","dats":["X"],"retroachievements":{"systems":[7,7],"method":"md5"}}]}""";
+        var noMethod = """{"platforms":[{"id":"x","dats":["X"],"retroachievements":{"systems":[7]}}]}""";
 
-        foreach (var json in new[] { unknownFrontend, unknownConvention, noId })
+        foreach (var json in new[] { unknownFrontend, unknownConvention, noId, unknownMethod, noSystem, invalidSystem, twiceASystem, noMethod })
         {
             var read = () => FrontendPlatformService.ReadTable(new MemoryStream(Encoding.UTF8.GetBytes(json)));
             read.Should().Throw<Exception>(json);

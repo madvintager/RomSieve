@@ -63,6 +63,12 @@ public static class AppServiceCollectionExtensions
                 PatchLinkService.PathNextTo(configFilePath),
                 sp.GetRequiredService<IChecksumService>(),
                 sp.GetRequiredService<ICrcCacheService>())));
+            services.Replace(ServiceDescriptor.Singleton<IRetroAchievementsService>(sp => new RetroAchievementsService(
+                RetroAchievementsService.CachePathNextTo(sp.GetRequiredService<ICrcCacheService>().CachePath),
+                RetroAchievementsService.KeyPathNextTo(configFilePath),
+                RetroAchievementsService.CreateHttpClient(),
+                sp.GetRequiredService<IFrontendPlatformService>(),
+                TimeProvider.System)));
         }
 
         var provider = services.BuildServiceProvider();

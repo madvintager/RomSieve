@@ -37,6 +37,9 @@ public sealed class FrontendPlatform
     /// </summary>
     public IReadOnlyDictionary<FrontendTarget, IReadOnlyList<string>> Formats { get; init; } =
         new Dictionary<FrontendTarget, IReadOnlyList<string>>();
+
+    /// <summary>The RetroAchievements systems of the platform and how they hash a game; <c>null</c> for a platform without.</summary>
+    public RetroAchievementsSystem? RetroAchievements { get; init; }
 }
 
 /// <summary>Why the files of a DAT do not go into the folder of a platform of the table (<see cref="FrontendDestination"/>).</summary>

@@ -32,4 +32,10 @@ public interface IFrontendPlatformService
     /// the pattern and the window of a lot, so that they give the same folder.
     /// </summary>
     FrontendDestination Destination(string datName, NamingConvention convention, FrontendTarget frontend, ParsedRomName? item = null);
+
+    /// <summary>
+    /// The RetroAchievements systems of the platform of a DAT (<see cref="FindPlatform"/>) and how they hash a game;
+    /// <c>null</c> for a DAT the table does not know or a platform without RetroAchievements.
+    /// </summary>
+    RetroAchievementsSystem? FindRetroAchievements(string? datName, NamingConvention convention = NamingConvention.Auto);
 }

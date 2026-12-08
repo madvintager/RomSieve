@@ -167,8 +167,9 @@ in one pass thus gives that folder directly.
 
 * RomSieve knows more than a hundred platforms, read from the files of each frontend (and, for MiSTer, from the folders
   its update scripts create and the documentation of its cores). It recognizes a No-Intro or Redump DAT by its header
-  name, variants included (`Nintendo - Game Boy (Private)`, `(Headered)`, `(Parent-Clone)`...), and a TOSEC DAT by its
-  system (`Commodore Amiga - Games - [ADF]` is an Amiga DAT).
+  name, variants and formats included (`Nintendo - Game Boy (Private)`, `(Headered)`, `(Parent-Clone)`,
+  `Atari - Atari 7800 (A78)`, `Atari - Atari Lynx (LYX)`...), and a TOSEC DAT by its system
+  (`Commodore Amiga - Games - [ADF]` is an Amiga DAT).
 * For MiSTer, RomSieve also knows the computers and the small consoles that have a core (`Apple-II`, `BBCMicro`, `C16`,
   `PC8801`, `ChannelF`...). A core that runs several systems gets all their DATs: the Dragon goes into `CoCo2`, the
   Famicom Disk System into `NES`, every MSX (MSX, MSX2, MSX2+, turbo R) into `MSX`. The other frontends keep the
