@@ -62,6 +62,7 @@ public sealed partial class GuiTests
         {
             var vm = CreateViewModel();
             vm.Priorities.OneGameOneRom = true;
+            vm.NoIntroFilters.UseRetroAchievements = true;
             var window = new MainWindow { DataContext = vm };
             window.Show();
             vm.Navigation.CurrentStep = WorkflowStep.Languages;
@@ -107,7 +108,14 @@ public sealed partial class GuiTests
             vm.TosecFilters.AmigaTarget = AmigaTarget.Aga;
             vm.Priorities.ShowConvention(NamingConvention.Auto, DatCloneRelations.Unknown);
             Settle(window);
-            texts[TiebreakCriterion.ParentClone].Classes.Should().NotContain("no-effect");
+
+            // The parent / clone criterion is the last of the list, which scrolls
+            list.ScrollIntoView(list.ItemCount - 1);
+            Settle(window);
+            list.GetRealizedContainers()
+                .Select(c => ((ListBoxItem)c).GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "LblCriterionName"))
+                .Single(t => ((TiebreakCriterionItemViewModel)t.DataContext!).Criterion == TiebreakCriterion.ParentClone)
+                .Classes.Should().NotContain("no-effect");
             window.FindControl<TextBlock>("LblTiebreakNoEffectNote")!.Opacity.Should().Be(0, "the note keeps its room without being seen");
 
             button.Flyout.Hide();

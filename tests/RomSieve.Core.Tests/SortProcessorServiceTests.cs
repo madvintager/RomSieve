@@ -2522,6 +2522,8 @@ public sealed class SortProcessorServiceTests : IDisposable
 
         public IReadOnlyList<DamagedArchiveMember> FindDamagedMembers(string archivePath, IChecksumService checksumService, CancellationToken cancellationToken = default) =>
             checksumService.FindDamagedMembers(archivePath, cancellationToken);
+
+        public Task<string?> GetRetroAchievementsMd5Async(string path, string? member, string form, Func<Task<string?>> compute) => compute();
     }
 
     /// <summary>

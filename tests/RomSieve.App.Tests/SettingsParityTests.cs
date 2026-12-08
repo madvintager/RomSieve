@@ -41,7 +41,9 @@ public sealed class SettingsParityTests
         """{ "source_dir": " C:/src ", "extra_source_dirs": [" D:/nas ", "", "E:/old", "D:/nas"] }""",
         """{ "source_dir": "", "extra_source_dirs": ["D:/nas"] }""",
         """{ "source_dir": "C:/src", "extra_source_dirs": "D:/nas" }""",
-        """{ "extra_source_dirs": 3 }"""
+        """{ "extra_source_dirs": 3 }""",
+        """{ "use_retroachievements": true, "retroachievements_only": true }""",
+        """{ "use_retroachievements": "yes", "retroachievements_only": 1 }"""
     ];
 
     [Theory]

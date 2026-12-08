@@ -156,6 +156,12 @@ public sealed class SortSettings
     /// <summary>Excludes the BIOS of the No-Intro and Redump names (<c>[BIOS]</c>).</summary>
     public bool NoIntroExcludeBios { get; set; }
 
+    /// <summary>Compares the files of the No-Intro DATs with the RetroAchievements data of the cache.</summary>
+    public bool UseRetroAchievements { get; set; }
+
+    /// <summary>Keeps only the releases RetroAchievements recognizes, on the DATs its data covers.</summary>
+    public bool RetroAchievementsOnly { get; set; }
+
     // MAME machines
     public bool MameExcludeBios { get; set; }
     public bool MameExcludeDevices { get; set; }

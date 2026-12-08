@@ -36,13 +36,16 @@ public static class TiebreakOrder
 
     // Cartridges, but also the floppy disks of the No-Intro floppy DATs ("Acorn - Archimedes": "(Disk 1)", ".adf" or
     // ".jfd"): a set to complete and a format to prefer. The dates of the development versions ("(Proto) (1999-10-07)")
-    // separate two builds of a game
+    // separate two builds of a game. The RetroAchievements data only covers No-Intro DATs: its criterion comes after the
+    // original release (a bad dump or a hack never wins by it) and before the country (between "(Europe)" and "(USA)",
+    // the recognized release wins); without its option, it has no effect
     private static readonly TiebreakCriterion[] NoIntroOrder =
     [
         TiebreakCriterion.LanguageRank,
         TiebreakCriterion.CompleteMultidiskSet,
         TiebreakCriterion.GoodDump,
         TiebreakCriterion.OriginalRelease,
+        TiebreakCriterion.RetroAchievements,
         TiebreakCriterion.CountryRank,
         TiebreakCriterion.VideoStandard,
         TiebreakCriterion.MediaFidelity,

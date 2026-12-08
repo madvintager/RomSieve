@@ -88,6 +88,26 @@ public sealed class SortSettingsSerializerTests
     }
 
     [Fact]
+    public void RetroAchievementsOptions_ShouldBeOffByDefault_AndBeWrittenReadBackAndGivenToTheSort()
+    {
+        var defaults = SortSettingsSerializer.Read(new Dictionary<string, object?>());
+        defaults.UseRetroAchievements.Should().BeFalse();
+        defaults.RetroAchievementsOnly.Should().BeFalse();
+
+        var data = new Dictionary<string, object?>(StringComparer.Ordinal);
+        SortSettingsSerializer.Write(new SortSettings { UseRetroAchievements = true, RetroAchievementsOnly = true }, data);
+        data["use_retroachievements"].Should().Be(true);
+        data["retroachievements_only"].Should().Be(true);
+
+        var read = SortSettingsSerializer.Read(Parse(JsonSerializer.Serialize(data)));
+        read.UseRetroAchievements.Should().BeTrue();
+        read.RetroAchievementsOnly.Should().BeTrue();
+        var filters = SortSettingsSerializer.ToSortConfig(read).Filters;
+        filters.UseRetroAchievements.Should().BeTrue();
+        filters.RetroAchievementsOnly.Should().BeTrue();
+    }
+
+    [Fact]
     public void GameFolderPlacement_ShouldBeWrittenAndReadBack()
     {
         var data = new Dictionary<string, object?>(StringComparer.Ordinal);

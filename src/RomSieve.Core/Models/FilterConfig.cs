@@ -71,6 +71,19 @@ public sealed class FilterConfig
     /// <summary>Excludes the BIOS of the No-Intro and Redump names (<c>[BIOS]</c>), whatever the category of their DAT.</summary>
     public bool NoIntroExcludeBios { get; set; } = false;
 
+    /// <summary>
+    /// Compares the files of the No-Intro DATs with the RetroAchievements data of the cache
+    /// (<see cref="ParsedRomName.RetroAchievements"/>): gives its effect to <see cref="TiebreakCriterion.RetroAchievements"/>
+    /// and makes <see cref="RetroAchievementsOnly"/> available. Without it, nothing is compared and no winner changes.
+    /// </summary>
+    public bool UseRetroAchievements { get; set; } = false;
+
+    /// <summary>
+    /// With <see cref="UseRetroAchievements"/>, excludes each release of a covered DAT that RetroAchievements does not
+    /// recognize; a release whose recognition is unknown (a DAT the data does not cover) is never excluded.
+    /// </summary>
+    public bool RetroAchievementsOnly { get; set; } = false;
+
     // MAME machines (with the No-Intro / Redump options above)
     public bool MameExcludeBios { get; set; } = false;
     public bool MameExcludeDevices { get; set; } = false;

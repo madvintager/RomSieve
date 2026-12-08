@@ -1,5 +1,5 @@
 {
-  "comment": ["Folder of each platform for each frontend, and the archives it accepts there (absent: unknown).", "Read by FrontendPlatformService; the tests check that every folder is a safe single segment.", "dats: header names of the No-Intro and Redump DATs, and TOSEC systems (text before the first ' - ').", "Sources (2026-11-13): Batocera es_systems.yml and its *.emulator.yml / *.core.yml; RetroPie-Setup platforms.cfg", "and helpers.sh; ES-DE resources/systems/linux/es_systems.xml; Recalbox package/recalbox-romfs2/systems/*/system.ini;", "MiSTer: the root folders of games/ on a card set up by its update scripts, and its documentation; the computers and", "the small consoles added on 2026-11-25 from the games/ folders and the docs/ of the cores of a card updated that month.", "formats: file extensions the frontend loads there (absent: unknown); MiSTer: those of the file entries of each core,", "read in the CONF_STR of its top-level .sv and the docs/ of the cores of that card (2026-11-26), only for the cores checked.", "retroachievements: the RetroAchievements systems of the platform (API_GetConsoleIDs, read on 2026-12-08) and how they hash a", "game (docs.retroachievements.org, game-identification; the A78 header checked on real files): md5, md5_after_header,", "md5_big_endian, md5_per_disk or custom. Only md5, md5_after_header and md5_big_endian are downloaded and compared."],
+  "comment": ["Folder of each platform for each frontend, and the archives it accepts there (absent: unknown).", "Read by FrontendPlatformService; the tests check that every folder is a safe single segment.", "dats: header names of the No-Intro and Redump DATs, and TOSEC systems (text before the first ' - ').", "Sources (2026-11-13): Batocera es_systems.yml and its *.emulator.yml / *.core.yml; RetroPie-Setup platforms.cfg", "and helpers.sh; ES-DE resources/systems/linux/es_systems.xml; Recalbox package/recalbox-romfs2/systems/*/system.ini;", "MiSTer: the root folders of games/ on a card set up by its update scripts, and its documentation; the computers and", "the small consoles added on 2026-11-25 from the games/ folders and the docs/ of the cores of a card updated that month.", "formats: file extensions the frontend loads there (absent: unknown); MiSTer: those of the file entries of each core,", "read in the CONF_STR of its top-level .sv and the docs/ of the cores of that card (2026-11-26), only for the cores checked.", "retroachievements: the RetroAchievements systems of the platform (API_GetConsoleIDs, read on 2026-12-08) and how they hash a", "game (docs.retroachievements.org, game-identification; the A78 header checked on real files): md5, md5_after_header,", "md5_big_endian, md5_per_disk or custom. Only md5, md5_after_header and md5_big_endian are downloaded and compared.", "supergrafx added on 2026-12-08 from the same files: Batocera es_systems.yml, ES-DE es_systems.xml, Recalbox", "systems/supergrafx/system.ini, RetroPie lr-beetle-supergrafx.sh (the pcengine system) and the TurboGrafx16 core of MiSTer", "(.sgx files in TGFX16); the archives Batocera accepts there are unknown."],
   "frontends": ["batocera", "retropie", "es-de", "recalbox", "mister"],
   "platforms": [
     {
@@ -393,6 +393,24 @@
       },
       "archives": {
         "batocera": ["zip", "7z"],
+        "retropie": ["zip", "7z"],
+        "es-de": ["zip", "7z"],
+        "recalbox": ["zip", "7z"],
+        "mister": ["zip"]
+      }
+    },
+    {
+      "id": "supergrafx",
+      "dats": ["NEC - PC Engine SuperGrafx"],
+      "retroachievements": { "systems": [8], "method": "md5_after_header" },
+      "folders": {
+        "batocera": "supergrafx",
+        "retropie": "pcengine",
+        "es-de": "supergrafx",
+        "recalbox": "supergrafx",
+        "mister": "TGFX16"
+      },
+      "archives": {
         "retropie": ["zip", "7z"],
         "es-de": ["zip", "7z"],
         "recalbox": ["zip", "7z"],

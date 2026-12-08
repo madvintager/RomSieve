@@ -105,19 +105,37 @@ public sealed class RetroAchievementsData
     /// The game of one of <paramref name="systemIds"/> a hash belongs to, searched in these systems only (a ROM can exist on
     /// two systems, its achievements working on one of them); <c>null</c> when none has it.
     /// </summary>
-    public RetroAchievementsGame? Find(IEnumerable<int> systemIds, string md5)
+    public RetroAchievementsGame? Find(IEnumerable<int> systemIds, string md5) => FindWithSystem(systemIds, md5)?.Game;
+
+    /// <summary>The game a hash belongs to and its system, as <see cref="Find"/> searches it; <c>null</c> when none has it.</summary>
+    public (RetroAchievementsGame Game, int SystemId)? FindWithSystem(IEnumerable<int> systemIds, string md5)
     {
         ArgumentNullException.ThrowIfNull(systemIds);
         foreach (var id in systemIds)
         {
             if (Systems.TryGetValue(id, out var system) && system.FindByMd5(md5) is { } game)
             {
-                return game;
+                return (game, id);
             }
         }
 
         return null;
     }
+}
+
+/// <summary>
+/// What RetroAchievements says of a file of a DAT its data covers (<see cref="ParsedRomName.RetroAchievements"/>): the
+/// game whose hashes hold the hash of the file, or <c>null</c> when none does (not recognized). A file whose recognition
+/// is unknown (a DAT the data does not cover, a file that could not be read) has no recognition at all.
+/// </summary>
+/// <param name="Game">The game recognized; <c>null</c> for a file RetroAchievements does not recognize.</param>
+/// <param name="SystemId">The RetroAchievements system the hash was searched in, or found in.</param>
+public sealed record RetroAchievementsRecognition(RetroAchievementsGame? Game, int SystemId)
+{
+    /// <summary>Not recognized in <paramref name="systemId"/>.</summary>
+    public static RetroAchievementsRecognition NotRecognized(int systemId) => new(null, systemId);
+
+    public bool IsRecognized => Game is not null;
 }
 
 /// <summary>The cached data as read from the disk, with the warning of a file that could not be read.</summary>

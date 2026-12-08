@@ -350,6 +350,15 @@ public sealed partial class PrioritiesViewModel : ConfigSectionViewModel
         }
     }
 
+    /// <summary>Greys out the RetroAchievements criterion unless the RetroAchievements data is used.</summary>
+    public void ShowRetroAchievements(bool isUsed)
+    {
+        foreach (var order in CriteriaOrders)
+        {
+            order.ShowRetroAchievements(isUsed);
+        }
+    }
+
     /// <summary>Options that only apply to the 1G1R deduplication (including the TOSEC options of the section).</summary>
     public bool Are1G1ROptionsEnabled => !IsRunning && OneGameOneRom;
     public bool IsFallbackLanguagesEnabled => !IsRunning && FilterLanguages;

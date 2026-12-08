@@ -113,6 +113,14 @@ public interface IHeaderCache
     /// intact archive is cached too. Its exceptions are thrown, and nothing is cached then.
     /// </summary>
     IReadOnlyList<DamagedArchiveMember> FindDamagedMembers(string archivePath, IChecksumService checksumService, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Hash RetroAchievements gives a file of the disk, or a member of an archive (<paramref name="member"/>), hashed as
+    /// <paramref name="form"/> says (the rule of its system: <see cref="Services.RetroAchievementsMatcher"/>), computed by
+    /// <paramref name="compute"/> unless the file was hashed so since it last changed. A <c>null</c> hash (a file that
+    /// could not be read) is never cached; the exceptions of <paramref name="compute"/> are thrown, and nothing is cached then.
+    /// </summary>
+    Task<string?> GetRetroAchievementsMd5Async(string path, string? member, string form, Func<Task<string?>> compute);
 }
 
 /// <summary>

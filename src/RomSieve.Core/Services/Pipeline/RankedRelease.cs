@@ -40,6 +40,12 @@ public sealed class RankedRelease
 
     /// <summary>Rank of the release for the chosen ZX Spectrum, the lowest first (<see cref="SpectrumMachines.GetRank"/>).</summary>
     public int SpectrumRank { get; init; }
+
+    /// <summary>
+    /// The game of RetroAchievements one of the files of the release is recognized as (<see cref="ParsedRomName.RetroAchievements"/>);
+    /// <c>null</c> when none is recognized, or not known to be.
+    /// </summary>
+    public RetroAchievementsGame? RetroAchievementsGame { get; init; }
     public int Completeness { get; set; }
 
     /// <summary>

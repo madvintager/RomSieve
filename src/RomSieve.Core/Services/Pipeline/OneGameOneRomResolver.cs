@@ -169,6 +169,10 @@ public sealed partial class OneGameOneRomResolver
         // Only the AGA machines run both the AGA and the OCS versions of a game, which are then one game
         var isAgaTarget = filters.AmigaTarget == AmigaTarget.Aga;
 
+        // A recognized release wins over one that is not, or whose recognition is unknown; never without the option
+        var usesRetroAchievements = filters.UseRetroAchievements;
+        int RetroAchievementsRank(RankedRelease r) => r.RetroAchievementsGame is null ? 1 : 0;
+
         var comparisons = new Dictionary<TiebreakCriterion, Comparison<RankedRelease>>
         {
             [TiebreakCriterion.LanguageRank] = (a, b) => (a.Rank ?? UnrankedValue).CompareTo(b.Rank ?? UnrankedValue),
@@ -181,6 +185,8 @@ public sealed partial class OneGameOneRomResolver
                 b.OriginalScore.CompareTo(a.OriginalScore) is var byScore and not 0
                     ? byScore
                     : a.IsLaterLabelRerelease.CompareTo(b.IsLaterLabelRerelease),
+            [TiebreakCriterion.RetroAchievements] = (a, b) =>
+                usesRetroAchievements ? RetroAchievementsRank(a).CompareTo(RetroAchievementsRank(b)) : 0,
             [TiebreakCriterion.DriverStatus] = (a, b) => a.DriverRank.CompareTo(b.DriverRank),
             [TiebreakCriterion.CountryRank] = (a, b) => (a.CountryRank ?? UnrankedValue).CompareTo(b.CountryRank ?? UnrankedValue),
             [TiebreakCriterion.VideoStandard] = (a, b) => GetVideoMatchScore(b.VideoStd, prefVideo).CompareTo(GetVideoMatchScore(a.VideoStd, prefVideo)),
@@ -534,6 +540,7 @@ public sealed partial class OneGameOneRomResolver
             DriverRank = GetDriverRank(sampleParsed.Machine?.DriverStatus ?? sampleParsed.SoftwareSupport),
             AmigaRank = AmigaChipsets.GetAgaRank(sampleParsed),
             SpectrumRank = SpectrumMachines.GetRank(sampleParsed, _config.Filters.SpectrumTarget),
+            RetroAchievementsGame = relItems.Select(it => it.Parsed.RetroAchievements?.Game).FirstOrDefault(game => game is not null),
             Completeness = completeness,
             Media = media,
             IsCompleteMultidisk = setOf?.IsCompleteMultidisk ?? 1,
@@ -993,6 +1000,12 @@ public sealed partial class OneGameOneRomResolver
 
             case TiebreakCriterion.OriginalRelease:
                 return FormatOriginalReleaseTiebreak(winner, loser);
+
+            case TiebreakCriterion.RetroAchievements:
+                return LocalizedMessage.Create(
+                    "reason.1g1r_reason_retroachievements",
+                    ("game", winner.RetroAchievementsGame?.Title ?? string.Empty),
+                    ("id", winner.RetroAchievementsGame?.Id ?? 0));
 
             case TiebreakCriterion.DriverStatus:
                 return LocalizedMessage.Create(

@@ -12,8 +12,9 @@ namespace RomSieve.Core.Services;
 /// and the size it had when it was read. Loaded at its first use, since it may weigh several megabytes (the members
 /// of a whole MAME collection), and written to a temporary file then moved, so that an interrupted write never leaves
 /// a truncated cache. The verification of the content of the archives (<see cref="SortConfig.VerifyArchiveContents"/>),
-/// which decompresses them, is kept as well (<c>verified</c>). A missing, corrupted or other-format file gives an empty
-/// cache.
+/// which decompresses them, is kept as well (<c>verified</c>), and the hash RetroAchievements gives a file or a member
+/// read for it (<c>retroachievements</c>, <see cref="GetRetroAchievementsMd5Async"/>). A missing, corrupted or
+/// other-format file gives an empty cache; a version that does not know a section ignores it and keeps the others.
 /// </summary>
 public sealed class HeaderCacheService : IHeaderCache
 {
@@ -26,6 +27,7 @@ public sealed class HeaderCacheService : IHeaderCache
     private ConcurrentDictionary<string, ArchiveEntry> _archives = new(StringComparer.Ordinal);
     private ConcurrentDictionary<string, ChdEntry> _chds = new(StringComparer.Ordinal);
     private ConcurrentDictionary<string, VerificationEntry> _verifications = new(StringComparer.Ordinal);
+    private ConcurrentDictionary<string, RetroAchievementsEntry> _retroAchievements = new(StringComparer.Ordinal);
     private volatile bool _isLoaded;
     private volatile bool _dirty;
 
@@ -38,6 +40,11 @@ public sealed class HeaderCacheService : IHeaderCache
     private sealed record ChdEntry(FileStamp Stamp, ChdInfo Info);
 
     private sealed record VerificationEntry(FileStamp Stamp, IReadOnlyList<DamagedArchiveMember> Damaged);
+
+    // The hashes of a file (an empty member) or of the members of an archive, each with the form it was hashed as
+    private sealed record RetroAchievementsHashOf(string Member, string Form, string Md5);
+
+    private sealed record RetroAchievementsEntry(FileStamp Stamp, IReadOnlyList<RetroAchievementsHashOf> Hashes);
 
     public string CachePath { get; }
 
@@ -108,6 +115,40 @@ public sealed class HeaderCacheService : IHeaderCache
         return damaged;
     }
 
+    public async Task<string?> GetRetroAchievementsMd5Async(string path, string? member, string form, Func<Task<string?>> compute)
+    {
+        ArgumentNullException.ThrowIfNull(compute);
+        EnsureLoaded();
+        var key = Path.GetFullPath(path);
+        var memberName = member ?? string.Empty;
+        var stamp = GetStamp(key);
+        if (stamp is { } current
+            && _retroAchievements.TryGetValue(key, out var cached)
+            && cached.Stamp == current
+            && cached.Hashes.FirstOrDefault(h => h.Member == memberName && h.Form == form) is { } hit)
+        {
+            return hit.Md5;
+        }
+
+        // The stamp is taken before the read: a file changed meanwhile is hashed again next time
+        var md5 = await compute().ConfigureAwait(false);
+        if (stamp is { } readStamp && md5 is not null)
+        {
+            _retroAchievements.AddOrUpdate(
+                key,
+                _ => new RetroAchievementsEntry(readStamp, [new RetroAchievementsHashOf(memberName, form, md5)]),
+                (_, old) => new RetroAchievementsEntry(
+                    readStamp,
+                    [
+                        .. old.Stamp == readStamp ? old.Hashes.Where(h => h.Member != memberName || h.Form != form) : [],
+                        new RetroAchievementsHashOf(memberName, form, md5)
+                    ]));
+            _dirty = true;
+        }
+
+        return md5;
+    }
+
     /// <summary>Forgets what was loaded: the file is read again at the next use.</summary>
     public void Reload()
     {
@@ -116,6 +157,7 @@ public sealed class HeaderCacheService : IHeaderCache
             _archives = new(StringComparer.Ordinal);
             _chds = new(StringComparer.Ordinal);
             _verifications = new(StringComparer.Ordinal);
+            _retroAchievements = new(StringComparer.Ordinal);
             _isLoaded = false;
             _dirty = false;
         }
@@ -229,6 +271,25 @@ public sealed class HeaderCacheService : IHeaderCache
         }
         writer.WriteEndObject();
 
+        writer.WriteStartObject("retroachievements");
+        foreach (var (path, entry) in _retroAchievements.OrderBy(kvp => kvp.Key, StringComparer.Ordinal))
+        {
+            writer.WriteStartArray(path);
+            WriteStamp(writer, entry.Stamp);
+            writer.WriteStartArray();
+            foreach (var hash in entry.Hashes.OrderBy(h => h.Member, StringComparer.Ordinal).ThenBy(h => h.Form, StringComparer.Ordinal))
+            {
+                writer.WriteStartArray();
+                writer.WriteStringValue(hash.Member);
+                writer.WriteStringValue(hash.Form);
+                writer.WriteStringValue(hash.Md5);
+                writer.WriteEndArray();
+            }
+            writer.WriteEndArray();
+            writer.WriteEndArray();
+        }
+        writer.WriteEndObject();
+
         writer.WriteEndObject();
     }
 
@@ -267,6 +328,7 @@ public sealed class HeaderCacheService : IHeaderCache
                 _archives.Clear();
                 _chds.Clear();
                 _verifications.Clear();
+                _retroAchievements.Clear();
             }
 
             _isLoaded = true;
@@ -324,6 +386,19 @@ public sealed class HeaderCacheService : IHeaderCache
                     .Select(m => new DamagedArchiveMember(m[0].GetString() ?? string.Empty, m[1].GetString() ?? string.Empty, m[2].GetString(), m[3].GetString()))
                     .ToList();
                 _verifications[prop.Name] = new VerificationEntry(ReadStamp(arr), damaged);
+            }
+        }
+
+        if (root.TryGetProperty("retroachievements", out var retroAchievements) && retroAchievements.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in retroAchievements.EnumerateObject())
+            {
+                var arr = prop.Value;
+                var hashes = arr[2].EnumerateArray()
+                    .Select(h => new RetroAchievementsHashOf(h[0].GetString() ?? string.Empty, h[1].GetString() ?? string.Empty, h[2].GetString() ?? string.Empty))
+                    .Where(h => h.Md5.Length > 0)
+                    .ToList();
+                _retroAchievements[prop.Name] = new RetroAchievementsEntry(ReadStamp(arr), hashes);
             }
         }
     }

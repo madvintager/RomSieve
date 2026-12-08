@@ -61,6 +61,17 @@ public sealed partial class NoIntroFiltersViewModel : ConfigSectionViewModel
     private bool _excludeBios;
 
     /// <summary>
+    /// Compares the files of the No-Intro DATs with the RetroAchievements data (<see cref="SortSettings.UseRetroAchievements"/>):
+    /// options of the No-Intro DATs, the only ones the data covers.
+    /// </summary>
+    [ObservableProperty]
+    private bool _useRetroAchievements;
+
+    /// <summary>Keeps only the releases RetroAchievements recognizes (<see cref="SortSettings.RetroAchievementsOnly"/>).</summary>
+    [ObservableProperty]
+    private bool _retroAchievementsOnly;
+
+    /// <summary>
     /// Filters the files missing from the DAT by their name too (<see cref="SortSettings.FilterNotInDat"/>): an option of
     /// every convention, kept by this section like those of the MAME machines.
     /// </summary>
@@ -187,6 +198,8 @@ public sealed partial class NoIntroFiltersViewModel : ConfigSectionViewModel
         settings.NoIntroExcludedDatCategories = ExcludedDatCategories.ToList();
         settings.NoIntroExcludeUncategorized = ExcludeUncategorized;
         settings.NoIntroExcludeBios = ExcludeBios;
+        settings.UseRetroAchievements = UseRetroAchievements;
+        settings.RetroAchievementsOnly = RetroAchievementsOnly;
         settings.FilterNotInDat = FilterNotInDat;
         settings.MameExcludeBios = ExcludeMameBios;
         settings.MameExcludeDevices = ExcludeMameDevices;
@@ -226,6 +239,8 @@ public sealed partial class NoIntroFiltersViewModel : ConfigSectionViewModel
         ExcludedDatCategories = settings.NoIntroExcludedDatCategories.ToList();
         ExcludeUncategorized = settings.NoIntroExcludeUncategorized;
         ExcludeBios = settings.NoIntroExcludeBios;
+        UseRetroAchievements = settings.UseRetroAchievements;
+        RetroAchievementsOnly = settings.RetroAchievementsOnly;
         FilterNotInDat = settings.FilterNotInDat;
         ExcludeMameBios = settings.MameExcludeBios;
         ExcludeMameDevices = settings.MameExcludeDevices;

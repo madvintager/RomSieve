@@ -160,11 +160,12 @@ public sealed partial class TiebreakOrderViewModel : ViewModelBase
     public IReadOnlyList<TiebreakCriterion> Order => Items.Select(i => i.Criterion).ToList();
 
     // Collection and settings that the criteria are evaluated against (ShowApplicability, ShowAmigaTarget,
-    // ShowSpectrumTarget, ShowPreferences)
+    // ShowSpectrumTarget, ShowRetroAchievements, ShowPreferences)
     private DatCloneRelations _cloneRelations = DatCloneRelations.Unknown;
     private DatNameTraits? _nameTraits;
     private AmigaTarget? _amigaTarget;
     private SpectrumTarget? _spectrumTarget;
+    private bool? _useRetroAchievements;
     private VideoPreference? _preferredVideo;
     private MediaPreference? _preferredMediaType;
 
@@ -232,12 +233,20 @@ public sealed partial class TiebreakOrderViewModel : ViewModelBase
         RefreshItemStates();
     }
 
+    /// <summary>Greys out the RetroAchievements criterion unless the RetroAchievements data is used (<paramref name="isUsed"/>).</summary>
+    public void ShowRetroAchievements(bool isUsed)
+    {
+        _useRetroAchievements = isUsed;
+        RefreshItemStates();
+    }
+
     private void RefreshItemStates()
     {
         foreach (var item in Items)
         {
             item.NoEffectReason = TiebreakApplicability.GetNoEffectReason(
-                item.Criterion, Convention, _cloneRelations, _amigaTarget, _preferredVideo, _preferredMediaType, _nameTraits, _spectrumTarget);
+                item.Criterion, Convention, _cloneRelations, _amigaTarget, _preferredVideo, _preferredMediaType, _nameTraits, _spectrumTarget,
+                _useRetroAchievements);
             item.NoEffectText = item.NoEffectReason is { } reason ? _localization.Format(reason) : null;
             item.DecidedGames = _decisions is null ? null : _decisions.GetValueOrDefault(item.Criterion);
             var decidedText = item.DecidedGames switch

@@ -169,6 +169,7 @@ public sealed class FrontendPlatformServiceTests
     [InlineData("Sega - Mega CD & Sega CD", "megacd")]
     [InlineData("NEC - PC Engine - TurboGrafx-16", "pcengine")]
     [InlineData("NEC - PC Engine CD & TurboGrafx CD", "pcenginecd")]
+    [InlineData("NEC - PC Engine SuperGrafx (20250913-112105)", "supergrafx")]
     [InlineData("Microsoft - MSX2", "msx2")]
     [InlineData("Bandai - WonderSwan Color", "wonderswancolor")]
     [InlineData("Sony - PlayStation Portable (Decrypted)", "psp")]
@@ -202,6 +203,7 @@ public sealed class FrontendPlatformServiceTests
     [InlineData("Nintendo - Family Computer Disk System (FDS)", 81, RetroAchievementsHashMethod.Md5AfterHeader)]
     [InlineData("Nintendo - Super Nintendo Entertainment System", 3, RetroAchievementsHashMethod.Md5AfterHeader)]
     [InlineData("NEC - PC Engine - TurboGrafx-16", 8, RetroAchievementsHashMethod.Md5AfterHeader)]
+    [InlineData("NEC - PC Engine SuperGrafx", 8, RetroAchievementsHashMethod.Md5AfterHeader)]
     [InlineData("Atari - Atari Lynx (LYX)", 13, RetroAchievementsHashMethod.Md5AfterHeader)]
     [InlineData("Atari - Atari 7800 (A78)", 51, RetroAchievementsHashMethod.Md5AfterHeader)]
     [InlineData("Atari - Atari 7800 (BIN)", 51, RetroAchievementsHashMethod.Md5AfterHeader)]
@@ -311,6 +313,9 @@ public sealed class FrontendPlatformServiceTests
         Folder("Bandai - WonderSwan", FrontendTarget.RetroPie).Should().Be("wonderswan");
         Folder("Commodore - Amiga CD32", FrontendTarget.RetroPie).Should().Be("amiga");
         Folder("Nintendo - GameCube", FrontendTarget.RetroPie).Should().Be("gc");
+        Folder("NEC - PC Engine SuperGrafx", FrontendTarget.Batocera).Should().Be("supergrafx");
+        Folder("NEC - PC Engine SuperGrafx", FrontendTarget.RetroPie).Should().Be("pcengine");
+        Folder("NEC - PC Engine SuperGrafx", FrontendTarget.MiSTer).Should().Be("TGFX16");
     }
 
     // Folders of the games/ of a MiSTer card, read with the docs/ of its cores: one core runs several systems (the

@@ -18,8 +18,8 @@ public sealed class TiebreakOrderTests
             TiebreakCriterion.SpectrumMachine, CountryRank, VideoStandard, PreferredMediaType, MediaFidelity, LanguageCount,
             RegionAffinity, TiebreakCriterion.Version, Revision, Date, Completeness);
         TiebreakOrder.Default(NamingConvention.NoIntro).Should().Equal(
-            LanguageRank, CompleteMultidiskSet, GoodDump, OriginalRelease, CountryRank, VideoStandard, MediaFidelity, LanguageCount,
-            RegionAffinity, TiebreakCriterion.Version, Revision, Date, Completeness, ParentClone);
+            LanguageRank, CompleteMultidiskSet, GoodDump, OriginalRelease, TiebreakCriterion.RetroAchievements, CountryRank, VideoStandard,
+            MediaFidelity, LanguageCount, RegionAffinity, TiebreakCriterion.Version, Revision, Date, Completeness, ParentClone);
         TiebreakOrder.Default(NamingConvention.Redump).Should().Equal(
             LanguageRank, CompleteMultidiskSet, OriginalRelease, CountryRank, VideoStandard, MediaFidelity, LanguageCount, RegionAffinity,
             TiebreakCriterion.Version, Revision, Date, Completeness, ParentClone);
@@ -29,10 +29,10 @@ public sealed class TiebreakOrderTests
     }
 
     [Theory]
-    [InlineData(NamingConvention.Tosec, new[] { DriverStatus, ParentClone })]
+    [InlineData(NamingConvention.Tosec, new[] { TiebreakCriterion.RetroAchievements, DriverStatus, ParentClone })]
     [InlineData(NamingConvention.NoIntro, new[] { TiebreakCriterion.AmigaChipset, TiebreakCriterion.SpectrumMachine, DriverStatus, PreferredMediaType })]
-    [InlineData(NamingConvention.Redump, new[] { TiebreakCriterion.AmigaChipset, TiebreakCriterion.SpectrumMachine, GoodDump, DriverStatus, PreferredMediaType })]
-    [InlineData(NamingConvention.Mame, new[] { TiebreakCriterion.AmigaChipset, TiebreakCriterion.SpectrumMachine, GoodDump, VideoStandard, PreferredMediaType, MediaFidelity, LanguageCount, Completeness })]
+    [InlineData(NamingConvention.Redump, new[] { TiebreakCriterion.AmigaChipset, TiebreakCriterion.SpectrumMachine, GoodDump, TiebreakCriterion.RetroAchievements, DriverStatus, PreferredMediaType })]
+    [InlineData(NamingConvention.Mame, new[] { TiebreakCriterion.AmigaChipset, TiebreakCriterion.SpectrumMachine, GoodDump, TiebreakCriterion.RetroAchievements, VideoStandard, PreferredMediaType, MediaFidelity, LanguageCount, Completeness })]
     public void CriteriaOf_ShouldLeaveOutTheCriteriaThatCannotSeparateTwoReleasesOfTheConvention(NamingConvention convention, TiebreakCriterion[] leftOut)
     {
         var all = Enum.GetValues<TiebreakCriterion>().Where(c => c is not None and not Name);
@@ -86,7 +86,22 @@ public sealed class TiebreakOrderTests
         // The revision, the date and the parent follow the version as by default; the set, the dump... follow the language
         order.Should().Equal(
             TiebreakCriterion.Version, Revision, Date, Completeness, ParentClone,
-            LanguageRank, CompleteMultidiskSet, GoodDump, OriginalRelease, CountryRank, VideoStandard, MediaFidelity, LanguageCount, RegionAffinity);
+            LanguageRank, CompleteMultidiskSet, GoodDump, OriginalRelease, TiebreakCriterion.RetroAchievements, CountryRank, VideoStandard,
+            MediaFidelity, LanguageCount, RegionAffinity);
+    }
+
+    [Fact]
+    public void AStoredNoIntroOrderWithoutTheRetroAchievementsCriterion_ShouldGetItRightAfterTheOriginalRelease()
+    {
+        // An order saved by a version without the criterion, the original release moved after the country
+        var order = TiebreakOrder.Normalize(
+            [LanguageRank, CompleteMultidiskSet, GoodDump, CountryRank, OriginalRelease, VideoStandard, MediaFidelity, LanguageCount,
+             RegionAffinity, TiebreakCriterion.Version, Revision, Date, Completeness, ParentClone],
+            NamingConvention.NoIntro);
+
+        order.Should().Equal(
+            LanguageRank, CompleteMultidiskSet, GoodDump, CountryRank, OriginalRelease, TiebreakCriterion.RetroAchievements, VideoStandard,
+            MediaFidelity, LanguageCount, RegionAffinity, TiebreakCriterion.Version, Revision, Date, Completeness, ParentClone);
     }
 
     [Fact]
@@ -127,15 +142,15 @@ public sealed class TiebreakOrderTests
     {
         IReadOnlyList<TiebreakCriterion> custom =
         [
-            TiebreakCriterion.Version, LanguageRank, CompleteMultidiskSet, OriginalRelease, GoodDump, CountryRank, VideoStandard, MediaFidelity,
-            LanguageCount, RegionAffinity, Revision, Date, Completeness, ParentClone
+            TiebreakCriterion.Version, LanguageRank, CompleteMultidiskSet, OriginalRelease, TiebreakCriterion.RetroAchievements, GoodDump,
+            CountryRank, VideoStandard, MediaFidelity, LanguageCount, RegionAffinity, Revision, Date, Completeness, ParentClone
         ];
 
         var countryFirst = TiebreakOrder.ApplyRegionMode(custom, NamingConvention.NoIntro, RegionPriorityMode.CountryFirst);
 
         countryFirst.Should().Equal(
-            TiebreakCriterion.Version, CountryRank, CompleteMultidiskSet, OriginalRelease, GoodDump, LanguageRank, VideoStandard, MediaFidelity,
-            LanguageCount, RegionAffinity, Revision, Date, Completeness, ParentClone);
+            TiebreakCriterion.Version, CountryRank, CompleteMultidiskSet, OriginalRelease, TiebreakCriterion.RetroAchievements, GoodDump,
+            LanguageRank, VideoStandard, MediaFidelity, LanguageCount, RegionAffinity, Revision, Date, Completeness, ParentClone);
         TiebreakOrder.ApplyRegionMode(countryFirst, NamingConvention.NoIntro, RegionPriorityMode.CountryFirst).Should().Equal(countryFirst, "an order that follows the mode is kept");
         TiebreakOrder.ApplyRegionMode(countryFirst, NamingConvention.NoIntro, RegionPriorityMode.LanguageFirst).Should().Equal(custom);
     }
@@ -156,6 +171,7 @@ public sealed class TiebreakOrderTests
         OriginalRelease.ToConfigString().Should().Be("original_release");
         RegionAffinity.ToConfigString().Should().Be("region_affinity");
         Completeness.ToConfigString().Should().Be("completeness");
+        TiebreakCriterion.RetroAchievements.ToConfigString().Should().Be("retroachievements");
         EnumExtensions.TryParseTiebreakCriterion("speed", out _).Should().BeFalse();
         EnumExtensions.TryParseTiebreakCriterion(" Version ", out var trimmed).Should().BeTrue();
         trimmed.Should().Be(TiebreakCriterion.Version);

@@ -52,8 +52,9 @@ public sealed class TiebreakApplicabilityViewModelTests : IDisposable
         var noIntro = vm.Priorities.NoIntroCriteriaOrder;
         var tosec = vm.Priorities.TosecCriteriaOrder;
 
-        GreyedOut(noIntro).Should().Equal(TiebreakCriterion.VideoStandard, TiebreakCriterion.ParentClone);
+        GreyedOut(noIntro).Should().Equal(TiebreakCriterion.RetroAchievements, TiebreakCriterion.VideoStandard, TiebreakCriterion.ParentClone);
         noIntro.HasCriteriaWithoutEffect.Should().BeTrue();
+        Item(noIntro, TiebreakCriterion.RetroAchievements).NoEffectText.Should().Be(vm.I18n["tiebreak.no_effect_retroachievements_off"]);
         Item(noIntro, TiebreakCriterion.ParentClone).NoEffectText.Should().Be(vm.I18n["tiebreak.no_effect_no_dat"]);
         Item(noIntro, TiebreakCriterion.VideoStandard).NoEffectText.Should().Be(vm.I18n["tiebreak.no_effect_no_preference"]);
         Item(noIntro, TiebreakCriterion.Version).NoEffectText.Should().BeNull();
@@ -74,8 +75,8 @@ public sealed class TiebreakApplicabilityViewModelTests : IDisposable
         var order = vm.Priorities.ShownCriteriaOrder;
         order.Should().BeSameAs(vm.Priorities.NoIntroCriteriaOrder);
 
-        // All the files of the DAT are .sfc: no format to prefer
-        GreyedOut(order).Should().Equal(TiebreakCriterion.MediaFidelity);
+        // All the files of the DAT are .sfc: no format to prefer; the RetroAchievements data is not used
+        GreyedOut(order).Should().Equal(TiebreakCriterion.RetroAchievements, TiebreakCriterion.MediaFidelity);
         Item(order, TiebreakCriterion.MediaFidelity).NoEffectText.Should().Be(vm.I18n["tiebreak.no_effect_one_format_in_dat"]);
         order.Order.Should().NotContain([TiebreakCriterion.AmigaChipset, TiebreakCriterion.DriverStatus, TiebreakCriterion.PreferredMediaType]);
     }
@@ -212,7 +213,25 @@ public sealed class TiebreakApplicabilityViewModelTests : IDisposable
 
         order.Items.Select(i => i.Criterion).Should().NotEqual(itemsBefore);
         Item(order, TiebreakCriterion.ParentClone).HasNoEffect.Should().BeTrue();
-        GreyedOut(order).Should().HaveCount(2);
+        GreyedOut(order).Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void RetroAchievementsCriterion_ShouldOnlyHaveAnEffectWithTheRetroAchievementsData()
+    {
+        var vm = CreateViewModel();
+        var noIntro = vm.Priorities.NoIntroCriteriaOrder;
+        Item(noIntro, TiebreakCriterion.RetroAchievements).HasNoEffect.Should().BeTrue();
+
+        vm.NoIntroFilters.UseRetroAchievements = true;
+
+        Item(noIntro, TiebreakCriterion.RetroAchievements).HasNoEffect.Should().BeFalse();
+        vm.Priorities.TosecCriteriaOrder.Order.Should().NotContain(TiebreakCriterion.RetroAchievements, "no TOSEC DAT is covered");
+        vm.Priorities.RedumpCriteriaOrder.Order.Should().NotContain(TiebreakCriterion.RetroAchievements, "no disc system is covered");
+
+        vm.NoIntroFilters.UseRetroAchievements = false;
+
+        Item(noIntro, TiebreakCriterion.RetroAchievements).HasNoEffect.Should().BeTrue();
     }
 
     [Fact]
@@ -236,6 +255,7 @@ public sealed class TiebreakApplicabilityViewModelTests : IDisposable
         vm.TosecFilters.AmigaTarget = AmigaTarget.Aga;
         vm.Priorities.PreferredVideo = VideoPreference.Pal;
         vm.TosecFilters.PreferredMediaType = MediaPreference.Floppy;
+        vm.NoIntroFilters.UseRetroAchievements = true;
 
         vm.Priorities.ShowConvention(NamingConvention.Auto, DatCloneRelations.Unknown);
 

@@ -474,6 +474,7 @@ public static class EnumExtensions
         (TiebreakCriterion.SpectrumMachine, "spectrum_machine"),
         (TiebreakCriterion.GoodDump, "good_dump"),
         (TiebreakCriterion.OriginalRelease, "original_release"),
+        (TiebreakCriterion.RetroAchievements, "retroachievements"),
         (TiebreakCriterion.DriverStatus, "driver_status"),
         (TiebreakCriterion.CountryRank, "country"),
         (TiebreakCriterion.VideoStandard, "video"),

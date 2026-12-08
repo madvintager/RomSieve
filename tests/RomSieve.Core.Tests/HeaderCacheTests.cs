@@ -262,6 +262,60 @@ public sealed class HeaderCacheTests : IDisposable
         _checksum.ChdReads.Should().Be(0);
     }
 
+    [Fact]
+    public async Task RetroAchievementsHashes_ShouldBeKeptByFileMemberAndFormUntilTheFileChanges()
+    {
+        var file = _tmp.WriteText("game.nes", "NES DATA");
+        var zip = Zip("games.zip", ("a.nes", "A"), ("b.nes", "B"));
+        var cache = new HeaderCacheService(_cachePath);
+        var computed = 0;
+        Func<Task<string?>> Compute(string md5) => () =>
+        {
+            computed++;
+            return Task.FromResult<string?>(md5);
+        };
+
+        (await cache.GetRetroAchievementsMd5Async(file, null, "md5afterheader:7", Compute("aa"))).Should().Be("aa");
+        (await cache.GetRetroAchievementsMd5Async(zip, "a.nes", "md5afterheader:7", Compute("bb"))).Should().Be("bb");
+        (await cache.GetRetroAchievementsMd5Async(zip, "b.nes", "md5afterheader:7", Compute("cc"))).Should().Be("cc");
+        computed.Should().Be(3);
+
+        // Another instance, as after a restart, serves them; another member or another form is computed
+        await cache.SaveAsync();
+        var reloaded = new HeaderCacheService(_cachePath);
+        (await reloaded.GetRetroAchievementsMd5Async(file, null, "md5afterheader:7", Compute("xx"))).Should().Be("aa");
+        (await reloaded.GetRetroAchievementsMd5Async(zip, "a.nes", "md5afterheader:7", Compute("xx"))).Should().Be("bb");
+        (await reloaded.GetRetroAchievementsMd5Async(zip, "b.nes", "md5afterheader:7", Compute("xx"))).Should().Be("cc");
+        computed.Should().Be(3);
+        (await reloaded.GetRetroAchievementsMd5Async(zip, "a.nes", "md5bigendian:2", Compute("dd"))).Should().Be("dd");
+        computed.Should().Be(4);
+
+        // A changed file is hashed again
+        File.WriteAllText(file, "NES DATA, CHANGED");
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
+        (await reloaded.GetRetroAchievementsMd5Async(file, null, "md5afterheader:7", Compute("ee"))).Should().Be("ee");
+        computed.Should().Be(5);
+    }
+
+    [Fact]
+    public async Task UnknownRetroAchievementsHash_ShouldNotBeCached()
+    {
+        var file = _tmp.WriteText("game.nes", "NES DATA");
+        var cache = new HeaderCacheService(_cachePath);
+        var computed = 0;
+
+        for (var i = 0; i < 2; i++)
+        {
+            (await cache.GetRetroAchievementsMd5Async(file, null, "md5afterheader:7", () =>
+            {
+                computed++;
+                return Task.FromResult<string?>(null);
+            })).Should().BeNull();
+        }
+
+        computed.Should().Be(2);
+    }
+
     private static string Crc(string content) => Crc32.HashToUInt32(Encoding.ASCII.GetBytes(content)).ToString("x8");
 
     private static string Describe(ProcessItem item) =>

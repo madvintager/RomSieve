@@ -35,6 +35,14 @@ public enum TiebreakCriterion
     /// <summary>The original release: no crack, trainer, hack, bootleg, fix, translation, development version or re-release.</summary>
     OriginalRelease,
 
+    /// <summary>
+    /// A release RetroAchievements recognizes (<see cref="ParsedRomName.RetroAchievements"/>), to play with its
+    /// achievements: one of its files has a hash of a RetroAchievements game. Only with
+    /// <see cref="FilterConfig.UseRetroAchievements"/>, on the No-Intro DATs its data covers; right after the original
+    /// release in the default order of No-Intro, the only one it is part of.
+    /// </summary>
+    RetroAchievements,
+
     /// <summary>Emulation status of a MAME machine: good, then imperfect, then preliminary (no effect on other files).</summary>
     DriverStatus,
 

@@ -121,6 +121,8 @@ public static class SortSettingsSerializer
         data[ConfigSchema.ExcludedDatCategoriesKey] = s.NoIntroExcludedDatCategories.ToList();
         data["nointro_exclude_uncategorized"] = s.NoIntroExcludeUncategorized;
         data["nointro_exclude_bios"] = s.NoIntroExcludeBios;
+        data["use_retroachievements"] = s.UseRetroAchievements;
+        data["retroachievements_only"] = s.RetroAchievementsOnly;
 
         // MAME machines
         data["mame_exclude_bios"] = s.MameExcludeBios;
@@ -248,6 +250,8 @@ public static class SortSettingsSerializer
                 NoIntroExcludedDatCategories = s.NoIntroExcludedDatCategories.ToList(),
                 NoIntroExcludeUncategorized = s.NoIntroExcludeUncategorized,
                 NoIntroExcludeBios = s.NoIntroExcludeBios,
+                UseRetroAchievements = s.UseRetroAchievements,
+                RetroAchievementsOnly = s.RetroAchievementsOnly,
 
                 MameExcludeBios = s.MameExcludeBios,
                 MameExcludeDevices = s.MameExcludeDevices,
@@ -392,6 +396,8 @@ public static class SortSettingsSerializer
         }
         if (TryGetBool(data, "nointro_exclude_uncategorized", out var eun)) s.NoIntroExcludeUncategorized = eun;
         if (TryGetBool(data, "nointro_exclude_bios", out var eb)) s.NoIntroExcludeBios = eb;
+        if (TryGetBool(data, "use_retroachievements", out var ura)) s.UseRetroAchievements = ura;
+        if (TryGetBool(data, "retroachievements_only", out var rao)) s.RetroAchievementsOnly = rao;
         if (TryGetBool(data, "mame_exclude_bios", out var mb)) s.MameExcludeBios = mb;
         if (TryGetBool(data, "mame_exclude_devices", out var md)) s.MameExcludeDevices = md;
         if (TryGetBool(data, "mame_exclude_mechanical", out var mm)) s.MameExcludeMechanical = mm;

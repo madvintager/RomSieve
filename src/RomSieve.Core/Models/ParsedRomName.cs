@@ -193,6 +193,15 @@ public sealed partial record ParsedRomName
     /// </summary>
     public bool IsUncategorizedInDat { get; init; }
 
+    /// <summary>
+    /// What RetroAchievements says of the file (<see cref="Services.RetroAchievementsMatcher"/>), set by the pipeline with
+    /// <see cref="FilterConfig.UseRetroAchievements"/> for a file identified with a No-Intro DAT that the data covers;
+    /// <c>null</c> when it is unknown: without the option, for any other DAT, without a DAT, and for a file that could not
+    /// be read. Read by the filter (<see cref="FilterConfig.RetroAchievementsOnly"/>) and the 1G1R criterion
+    /// (<see cref="TiebreakCriterion.RetroAchievements"/>), which the recalculation of a game reads without comparing again.
+    /// </summary>
+    public RetroAchievementsRecognition? RetroAchievements { get; init; }
+
     /// <summary>What the MAME DAT says of the machine (BIOS, device, mechanical, emulation status); null for any other file.</summary>
     public MameMachineInfo? Machine { get; init; }
 

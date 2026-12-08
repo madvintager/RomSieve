@@ -81,6 +81,11 @@ public sealed class FilterEvaluator : IFilterEvaluator
             if (config.NoIntroExcludeRereleases && item.IsRerelease)
                 return (false, LocalizedMessage.Create("reason.rerelease_excluded", ("tag", item.RereleaseTag ?? "Re-release")));
 
+            // Last: what the release is and how it was dumped explain its exclusion first. Only a release of a DAT the
+            // data covers is recognized or not; an unknown one is never excluded
+            if (config.UseRetroAchievements && config.RetroAchievementsOnly && item.RetroAchievements is { IsRecognized: false })
+                return (false, LocalizedMessage.Create("reason.retroachievements_not_recognized"));
+
             return (true, null);
         }
 

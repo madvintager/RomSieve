@@ -61,6 +61,8 @@ public static partial class TiebreakApplicability
     /// compare the releases to them; <see langword="null"/> when not known, nothing being then claimed.
     /// <paramref name="nameTraits"/> is what the names of the files of the DAT tell, <see langword="null"/> when not
     /// known (no DAT, a DAT being read, a lot of DATs, or files that may keep another name, CHDs matched by their name).
+    /// <paramref name="useRetroAchievements"/> is <see cref="FilterConfig.UseRetroAchievements"/>, <see langword="null"/>
+    /// when not known.
     /// </summary>
     public static LocalizedMessage? GetNoEffectReason(
         TiebreakCriterion criterion,
@@ -70,7 +72,8 @@ public static partial class TiebreakApplicability
         VideoPreference? preferredVideo = null,
         MediaPreference? preferredMediaType = null,
         DatNameTraits? nameTraits = null,
-        SpectrumTarget? spectrumTarget = null) => criterion switch
+        SpectrumTarget? spectrumTarget = null,
+        bool? useRetroAchievements = null) => criterion switch
         {
             _ when !TiebreakOrder.CriteriaOf(convention).Contains(criterion) =>
                 LocalizedMessage.Create("tiebreak.no_effect_convention"),
@@ -82,6 +85,8 @@ public static partial class TiebreakApplicability
                 LocalizedMessage.Create("tiebreak.no_effect_spectrum_target"),
             TiebreakCriterion.SpectrumMachine when nameTraits is { HasSpectrumMachineMarks: false } =>
                 LocalizedMessage.Create("tiebreak.no_effect_no_spectrum_machine_in_dat"),
+            TiebreakCriterion.RetroAchievements when useRetroAchievements == false =>
+                LocalizedMessage.Create("tiebreak.no_effect_retroachievements_off"),
             TiebreakCriterion.VideoStandard when preferredVideo == VideoPreference.None =>
                 LocalizedMessage.Create("tiebreak.no_effect_no_preference"),
             TiebreakCriterion.PreferredMediaType when preferredMediaType == MediaPreference.None =>

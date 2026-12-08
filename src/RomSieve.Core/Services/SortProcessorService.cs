@@ -27,6 +27,7 @@ public sealed class SortProcessorService : ISortProcessorService
     private readonly IFrontendPlatformService _frontends;
     private readonly ILocalizationService _i18n;
     private readonly IOperationJournalService? _journalService;
+    private readonly IRetroAchievementsService? _retroAchievements;
 
     /// <summary>Test hook applied to the transfer executor of each run (its own hooks: failing streams, volumes).</summary>
     internal Action<FileTransferExecutor>? ConfigureTransferExecutor { get; set; }
@@ -39,6 +40,9 @@ public sealed class SortProcessorService : ISortProcessorService
     /// or kept in memory as they are read, which must give the same results.
     /// </summary>
     internal bool LoadLotDatsOnDemand { get; set; } = true;
+
+    /// <summary>Test hook: the clock the age of the RetroAchievements data is measured with.</summary>
+    internal TimeProvider Clock { get; set; } = TimeProvider.System;
 
     public ICrcCacheService CrcCache => _crcCache;
 
@@ -75,8 +79,11 @@ public sealed class SortProcessorService : ISortProcessorService
         ICrcCacheService crcCache,
         IPatchLinkService patchLinks,
         IFrontendPlatformService frontends,
-        IOperationJournalService? journalService = null)
+        IOperationJournalService? journalService = null,
+        IRetroAchievementsService? retroAchievements = null)
     {
+        // No RetroAchievements service: a run with the RetroAchievements option behaves as one without data
+        _retroAchievements = retroAchievements;
         _frontends = frontends;
         _patchService = patchService;
         _patchLinks = patchLinks;
@@ -253,6 +260,22 @@ public sealed class SortProcessorService : ISortProcessorService
         }
 
         NameSingleDat(config, datCatalog, itemsToProcess);
+
+        // What RetroAchievements says of the files of the No-Intro DATs, before the filters and the 1G1R read it
+        if (RetroAchievementsMatcherFor(config, sortsMameSets, Log) is { } retroAchievements)
+        {
+            ReportStep(progress, LocalizedMessage.Create("progress.retroachievements"));
+            try
+            {
+                await retroAchievements.MatchAsync(itemsToProcess, datCatalog?.SingleDatName(config.DatFile), cancellationToken).ConfigureAwait(false);
+                retroAchievements.LogDataDate();
+            }
+            finally
+            {
+                // The hashes computed so far are kept, even by an interrupted run
+                await _crcCache.SaveAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
 
         SelectReleases(config, itemsToProcess, datCatalog, gameMatchedRoms, progress, Log, lotIdentifier is null
             ? null
@@ -784,6 +807,12 @@ public sealed class SortProcessorService : ISortProcessorService
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (RetroAchievementsMatcherFor(config, SortsMameSets(config, datCatalog), log) is { } retroAchievements)
+        {
+            retroAchievements.MatchCatalog(items, datCatalog.SingleDatName(config.DatFile));
+            retroAchievements.LogDataDate();
+        }
+
         SelectReleases(config, items, datCatalog, gameMatchedRoms, progress, log, gameMatchedRomsOfDat);
 
         var filteredDat = CreateFilteredDat(datCatalog, items.Where(it => it.Status == FileStatus.Valid).ToList());
@@ -1130,6 +1159,7 @@ public sealed class SortProcessorService : ISortProcessorService
         CancellationToken cancellationToken)
     {
         var dats = lot.Dats!;
+        var retroAchievements = RetroAchievementsMatcherFor(config, sortsMameSets: false, log);
         for (var index = 0; index < dats.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -1139,6 +1169,7 @@ public sealed class SortProcessorService : ISortProcessorService
             {
                 var matched = new Dictionary<string, IReadOnlyDictionary<string, HashSet<string>>>(StringComparer.OrdinalIgnoreCase);
                 var items = ClassifyLotCatalog(config, [dat], matched, cancellationToken, tagsDats: dats.Count >= 2);
+                retroAchievements?.MatchCatalog(items, dat.Name);
                 SelectReleases(config, items, lot, new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase), null, log, matched.GetValueOrDefault);
                 yield return (dat, index, items);
             }
@@ -1150,7 +1181,39 @@ public sealed class SortProcessorService : ISortProcessorService
                 }
             }
         }
+
+        retroAchievements?.LogDataDate();
     }
+
+    /// <summary>
+    /// The step that compares the files with the RetroAchievements data, with its data read from the cache, or <c>null</c>
+    /// when it does not run: without the option, for MAME sets or software lists, or without data (which the log says).
+    /// </summary>
+    private RetroAchievementsMatcher? RetroAchievementsMatcherFor(SortConfig config, bool sortsMameSets, Action<LogLevel, LocalizedMessage> log)
+    {
+        if (!RetroAchievementsMatcher.Applies(config, sortsMameSets))
+        {
+            return null;
+        }
+
+        var snapshot = _retroAchievements?.Load();
+        if (snapshot?.Warning is { } warning)
+        {
+            log(LogLevel.Warn, warning);
+        }
+
+        if (snapshot is null || snapshot.Data.Systems.Count == 0)
+        {
+            log(LogLevel.Warn, LocalizedMessage.Create("log.retroachievements_no_data"));
+            return null;
+        }
+
+        return new RetroAchievementsMatcher(config, snapshot.Data, _frontends, _checksumService, _crcCache.Headers, _filterService, log, Clock);
+    }
+
+    // Whether the catalog alone is of MAME sets or software lists, which RetroAchievements does not cover
+    private static bool SortsMameSets(SortConfig config, DatCatalog datCatalog) =>
+        datCatalog.SoftwareLists is not null || MameSetIdentifier.GetSetConvention(config, datCatalog).IsMameSets();
 
     /// <summary>
     /// Items of the games of every DAT of a lot (<see cref="EntryClassifier.ClassifyCatalog"/>), each with its DAT as a

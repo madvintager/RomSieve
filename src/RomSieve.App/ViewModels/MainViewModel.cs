@@ -321,6 +321,16 @@ public sealed partial class MainViewModel : ViewModelBase
         Priorities.ShowAmigaTarget(TosecFilters.AmigaTarget);
         Priorities.ShowSpectrumTarget(TosecFilters.SpectrumTarget);
 
+        // The RetroAchievements criterion has no effect without the RetroAchievements data
+        NoIntroFilters.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(NoIntroFiltersViewModel.UseRetroAchievements))
+            {
+                Priorities.ShowRetroAchievements(NoIntroFilters.UseRetroAchievements);
+            }
+        };
+        Priorities.ShowRetroAchievements(NoIntroFilters.UseRetroAchievements);
+
         // A count of decided games next to a 1G1R criterion opens the table on those games
         foreach (var order in Priorities.CriteriaOrders)
         {
