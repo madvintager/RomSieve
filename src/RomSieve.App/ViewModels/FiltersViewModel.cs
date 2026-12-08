@@ -183,6 +183,28 @@ public sealed class FiltersViewModel : ViewModelBase
         IsFilterNotInDatApplicable ? "filters.tooltip_filter_not_in_dat" : "filters.tooltip_filter_not_in_dat_mame");
 
     // =========================================================================
+    // RetroAchievements
+    // =========================================================================
+
+    /// <summary>
+    /// Whether the RetroAchievements options have an effect: not in a MAME run or with software lists, whatever the
+    /// convention shown, as RetroAchievements only covers No-Intro DATs. Greyed then (reduced to their title and a sentence
+    /// with the MAME options), their tooltip saying why.
+    /// </summary>
+    public bool IsRetroAchievementsApplicable => !_isMameConvention && !_isSoftwareListConvention;
+
+    /// <summary>The filter of the versions RetroAchievements recognizes: greyed without the RetroAchievements data.</summary>
+    public bool IsRetroAchievementsOnlyEnabled => IsRetroAchievementsApplicable && NoIntro.UseRetroAchievements;
+
+    public string UseRetroAchievementsTooltip => _localization.Tr(
+        IsRetroAchievementsApplicable ? "filters.tooltip_use_retroachievements" : "filters.tooltip_retroachievements_no_effect");
+
+    public string RetroAchievementsOnlyTooltip => _localization.Tr(
+        !IsRetroAchievementsApplicable ? "filters.tooltip_retroachievements_no_effect"
+        : NoIntro.UseRetroAchievements ? "filters.tooltip_retroachievements_only"
+        : "filters.tooltip_retroachievements_only_off");
+
+    // =========================================================================
     // MAME machines
     // =========================================================================
 
@@ -594,7 +616,16 @@ public sealed class FiltersViewModel : ViewModelBase
             OnPropertyChanged(nameof(KeepMameUnemulatedSound));
             OnPropertyChanged(nameof(KeepMameAlternateSets));
             OnPropertyChanged(nameof(KeepBios));
+            NotifyRetroAchievementsChanged();
         }
+    }
+
+    private void NotifyRetroAchievementsChanged()
+    {
+        OnPropertyChanged(nameof(IsRetroAchievementsApplicable));
+        OnPropertyChanged(nameof(IsRetroAchievementsOnlyEnabled));
+        OnPropertyChanged(nameof(UseRetroAchievementsTooltip));
+        OnPropertyChanged(nameof(RetroAchievementsOnlyTooltip));
     }
 
     private void OnDatCategoriesPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -632,6 +663,7 @@ public sealed class FiltersViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsFilterNotInDatApplicable));
         OnPropertyChanged(nameof(FilterNotInDatTooltip));
         OnPropertyChanged(nameof(IsSmartMultidiskApplicable));
+        NotifyRetroAchievementsChanged();
         OnPropertyChanged(nameof(UnlicensedTooltip));
         OnPropertyChanged(nameof(RereleasesTooltip));
         OnPropertyChanged(nameof(BiosTooltip));

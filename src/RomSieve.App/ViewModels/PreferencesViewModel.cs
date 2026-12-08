@@ -11,7 +11,7 @@ namespace RomSieve.App.ViewModels;
 /// <summary>
 /// Preferences window: language and theme of the interface (owned here, applied at once and saved by the
 /// <see cref="MainViewModel"/> as interface state), update checks (<see cref="UpdateCheckerViewModel"/>), the
-/// parallelism of the CRC computation, and the About section (version, license and third-party notices). The
+/// parallelism of the CRC computation, the RetroAchievements data (<see cref="RetroAchievementsViewModel"/>), and the About section (version, license and third-party notices). The
 /// parallelism stays a sort option of <see cref="DirectoriesViewModel"/>
 /// (<see cref="SortSettings.HashingParallelism"/>, saved in the profiles): only its place on screen differs.
 /// </summary>
@@ -32,13 +32,15 @@ public sealed partial class PreferencesViewModel : ViewModelBase
         IDialogService dialogService,
         UiStringsIndexer i18n,
         UpdateCheckerViewModel updates,
-        DirectoriesViewModel directories)
+        DirectoriesViewModel directories,
+        RetroAchievementsViewModel retroAchievements)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
         I18n = i18n ?? throw new ArgumentNullException(nameof(i18n));
         Updates = updates ?? throw new ArgumentNullException(nameof(updates));
         Directories = directories ?? throw new ArgumentNullException(nameof(directories));
+        RetroAchievements = retroAchievements ?? throw new ArgumentNullException(nameof(retroAchievements));
 
         _uiLocale = localization.CurrentLocale;
         foreach (var (code, label) in localization.GetAvailableLocales())
@@ -60,6 +62,9 @@ public sealed partial class PreferencesViewModel : ViewModelBase
 
     /// <summary>Owner of the parallelism of the CRC computation, a sort option.</summary>
     public DirectoriesViewModel Directories { get; }
+
+    /// <summary>The RetroAchievements data: key, update, systems of the cache.</summary>
+    public RetroAchievementsViewModel RetroAchievements { get; }
 
     /// <summary>Languages of the interface, each one named in its own language.</summary>
     public ObservableCollection<SelectOptionItem<string>> AvailableLocaleOptions { get; } = [];
@@ -94,9 +99,29 @@ public sealed partial class PreferencesViewModel : ViewModelBase
 
     public string ThirdPartyNoticesPath => Path.Combine(ApplicationDirectory, ThirdPartyNoticesFileName);
 
-    /// <summary>Opens the preferences window.</summary>
+    /// <summary>
+    /// Opens the preferences window, with the RetroAchievements systems of the DATs chosen now; the key typed is kept once
+    /// it is closed, and an update still running is stopped.
+    /// </summary>
     [RelayCommand]
-    public Task OpenAsync() => _dialogService.ShowPreferencesAsync(this);
+    public async Task OpenAsync()
+    {
+        RetroAchievements.Refresh();
+        try
+        {
+            await _dialogService.ShowPreferencesAsync(this);
+        }
+        finally
+        {
+            // An update does not go on once its window is closed: the systems already downloaded stay in the cache
+            if (RetroAchievements.IsUpdating)
+            {
+                RetroAchievements.UpdateCancelCommand.Execute(null);
+            }
+
+            RetroAchievements.SaveKey();
+        }
+    }
 
     /// <summary>
     /// Opens the third-party notices with the application of the system. A missing file, or one that no application

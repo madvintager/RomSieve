@@ -97,6 +97,9 @@ public sealed partial class GuiTests
             // Badge of the files transferred with a row, next to its source name
             data.Add(variant, "RelatedBadgeForegroundBrush", "RelatedBadgeBackgroundBrush", 4.5);
 
+            // Badge of a version RetroAchievements recognizes, next to the status badge
+            data.Add(variant, "RetroAchievementsBadgeForegroundBrush", "RetroAchievementsBadgeBackgroundBrush", 4.5);
+
             // Status colors and bold chips: WCAG AA for large or bold text and graphical objects
 
             foreach (var chip in new[] { "Total", "Valid", "Excluded", "Unmatched", "Duplicates", "Changed", "Selection" })
@@ -115,6 +118,9 @@ public sealed partial class GuiTests
             data.Add(variant, "SizeWarningForegroundBrush", "StatsBannerBackgroundBrush", 4.5);
             data.Add(variant, "DatInfoOkForegroundBrush", "PanelBackgroundBrush", 3.0);
             data.Add(variant, "DatInfoErrorForegroundBrush", "PanelBackgroundBrush", 3.0);
+
+            // An update of the RetroAchievements data that failed, in the preferences window
+            data.Add(variant, "DatInfoErrorForegroundBrush", "WindowBackgroundBrush", 3.0);
         }
 
         foreach (var variant in new[] { "Light", "Dark" })

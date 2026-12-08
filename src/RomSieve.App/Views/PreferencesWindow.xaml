@@ -50,6 +50,34 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="3" />
     </Style>
+    <Style Selector="TextBox">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    </Style>
+    <Style Selector="TextBlock.note.error">
+      <Setter Property="Foreground" Value="{DynamicResource DatInfoErrorForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.cell-muted">
+      <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+    <!-- A link: underlined text, without the background and the border of a button -->
+    <Style Selector="Button.link">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.link /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.link TextBlock">
+      <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
   </Window.Styles>
 
   <DockPanel Margin="16,14">
@@ -140,6 +168,109 @@
                  Classes="note"
                  Margin="0,6,0,0"
                  Text="{Binding I18n[prefs.hashing_note]}" />
+
+      <!-- RetroAchievements: the key of the user, the update of the data (on demand only), the systems of the cache -->
+      <TextBlock Classes="section-title" Margin="0,16,0,2" Text="{Binding I18n[prefs.section_retroachievements]}" />
+      <TextBlock x:Name="LblRaStatus"
+                 Classes="note"
+                 Margin="0,0,0,6"
+                 Text="{Binding RetroAchievements.DataStatusText}" />
+      <Grid x:Name="PanelRaKey" RowDefinitions="Auto,Auto">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+          <ColumnDefinition Width="8" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="LblRaKey"
+                   Grid.Column="0"
+                   VerticalAlignment="Center"
+                   Text="{Binding I18n[prefs.ra_key]}" />
+        <!-- Masked, never shown in a message; kept in its own file when the window closes -->
+        <TextBox x:Name="EditRaKey"
+                 Grid.Column="2"
+                 PasswordChar="●"
+                 AutomationProperties.Name="{Binding I18n[prefs.ra_key]}"
+                 ToolTip.Tip="{Binding I18n[prefs.ra_tooltip_key]}"
+                 IsEnabled="{Binding !RetroAchievements.IsUpdating}"
+                 Text="{Binding RetroAchievements.ApiKey, Mode=TwoWay}" />
+        <Button x:Name="BtnRaKeyPage"
+                Grid.Row="1"
+                Grid.Column="2"
+                Classes="link"
+                Margin="0,2,0,0"
+                HorizontalAlignment="Left"
+                ToolTip.Tip="{Binding I18n[prefs.ra_tooltip_key_page]}"
+                Command="{Binding RetroAchievements.OpenKeyPageCommand}">
+          <TextBlock Text="{Binding I18n[prefs.ra_key_page]}" />
+        </Button>
+      </Grid>
+      <!-- The update, or its stop while it runs; greyed with its reason (no key, a wait the server asked for, data of
+           less than 24 hours) -->
+      <WrapPanel x:Name="PanelRaUpdate" Margin="0,8,0,0" ItemSpacing="10" LineSpacing="4">
+        <Button x:Name="BtnRaUpdate"
+                Content="{Binding I18n[prefs.ra_btn_update]}"
+                ToolTip.Tip="{Binding RetroAchievements.UpdateTooltip}"
+                ToolTip.ShowOnDisabled="True"
+                IsVisible="{Binding !RetroAchievements.IsUpdating}"
+                Command="{Binding RetroAchievements.UpdateCommand}" />
+        <Button x:Name="BtnRaStop"
+                Content="{Binding I18n[prefs.ra_btn_stop]}"
+                ToolTip.Tip="{Binding I18n[prefs.ra_tooltip_stop]}"
+                IsVisible="{Binding RetroAchievements.IsUpdating}"
+                Command="{Binding RetroAchievements.UpdateCancelCommand}" />
+        <CheckBox x:Name="ChkRaAllSystems"
+                  Content="{Binding I18n[prefs.ra_chk_all_systems]}"
+                  ToolTip.Tip="{Binding I18n[prefs.ra_tooltip_all_systems]}"
+                  IsEnabled="{Binding !RetroAchievements.IsUpdating}"
+                  IsChecked="{Binding RetroAchievements.AllSystems, Mode=TwoWay}" />
+      </WrapPanel>
+      <TextBlock x:Name="LblRaWanted"
+                 Classes="note"
+                 Margin="0,4,0,0"
+                 Text="{Binding RetroAchievements.WantedSystemsText}" />
+      <StackPanel x:Name="PanelRaProgress" Margin="0,6,0,0" Spacing="2" IsVisible="{Binding RetroAchievements.IsUpdating}">
+        <ProgressBar x:Name="ProgressRaUpdate"
+                     Height="6"
+                     MinHeight="6"
+                     Minimum="0"
+                     Foreground="{DynamicResource ProgressFillBrush}"
+                     Background="{DynamicResource ProgressTrackBrush}"
+                     Maximum="{Binding RetroAchievements.ProgressMaximum}"
+                     Value="{Binding RetroAchievements.ProgressValue}" />
+        <TextBlock x:Name="LblRaProgress"
+                   Classes="note"
+                   TextTrimming="CharacterEllipsis"
+                   Text="{Binding RetroAchievements.ProgressText}" />
+      </StackPanel>
+      <TextBlock x:Name="LblRaResult"
+                 Classes="note"
+                 Classes.error="{Binding RetroAchievements.IsResultError}"
+                 Margin="0,6,0,0"
+                 IsVisible="{Binding RetroAchievements.HasResult}"
+                 Text="{Binding RetroAchievements.ResultText}" />
+      <!-- The systems of the cache: five rows in sight, the others by scrolling -->
+      <Border x:Name="PanelRaSystems"
+              Margin="0,8,0,0"
+              Padding="6,3"
+              CornerRadius="3"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource ControlBorderBrush}"
+              Background="{DynamicResource SurfaceBrush}"
+              IsVisible="{Binding RetroAchievements.HasSystems}">
+        <ScrollViewer x:Name="ScrollRaSystems" MaxHeight="80" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl x:Name="ListRaSystems" ItemsSource="{Binding RetroAchievements.Systems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RetroAchievementsSystemRow">
+                <Grid ColumnDefinitions="*,8,Auto,12,Auto" Height="16">
+                  <TextBlock Grid.Column="0" TextTrimming="CharacterEllipsis" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                  <TextBlock Grid.Column="2" Classes="cell-muted" Text="{Binding DownloadedText}" />
+                  <TextBlock Grid.Column="4" Classes="cell-muted" MinWidth="70" TextAlignment="Right" Text="{Binding GamesText}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
 
       <!-- About: version, license, and the licenses of the third-party components the executables embed -->
       <TextBlock Classes="section-title" Margin="0,16,0,6" Text="{Binding I18n[prefs.section_about]}" />

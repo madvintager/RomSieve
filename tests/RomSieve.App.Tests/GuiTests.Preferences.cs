@@ -235,6 +235,13 @@ public sealed partial class GuiTests
                              window.FindControl<Button>("BtnCheckUpdates")!,
                              window.FindControl<ComboBox>("ComboHashingParallelism")!,
                              window.FindControl<TextBlock>("LblHashingNote")!,
+                             window.FindControl<TextBlock>("LblRaStatus")!,
+                             window.FindControl<TextBlock>("LblRaKey")!,
+                             window.FindControl<TextBox>("EditRaKey")!,
+                             window.FindControl<Button>("BtnRaKeyPage")!,
+                             window.FindControl<Button>("BtnRaUpdate")!,
+                             window.FindControl<CheckBox>("ChkRaAllSystems")!,
+                             window.FindControl<TextBlock>("LblRaWanted")!,
                              window.FindControl<TextBlock>("LblAboutVersion")!,
                              window.FindControl<TextBlock>("LblAboutLicense")!,
                              window.FindControl<Button>("BtnThirdPartyNotices")!

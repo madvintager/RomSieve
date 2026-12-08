@@ -196,6 +196,22 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
         return string.IsNullOrWhiteSpace(DatHeaderName) ? null : new DatPlacement(DatHeaderName);
     }
 
+    /// <summary>
+    /// The DATs of the sort with their convention: the DATs checked of a lot, the DAT chosen otherwise (with the convention
+    /// its content shows); none without a DAT, for a folder of software lists, or while a folder is read.
+    /// </summary>
+    public IReadOnlyList<(string Name, NamingConvention Convention)> ChosenDats()
+    {
+        if (DatLot.IsLot)
+        {
+            return [.. DatLot.Entries.Where(e => e.IsIncluded).Select(e => (e.Name, e.Convention))];
+        }
+
+        return HoldsSeveralDats || string.IsNullOrWhiteSpace(DatHeaderName) || DetectedDatConvention is not { } convention
+            ? []
+            : [(DatHeaderName, convention)];
+    }
+
     // The DATs checked are being written to ExcludedDats, which must not check them again
     private bool _syncingLot;
 

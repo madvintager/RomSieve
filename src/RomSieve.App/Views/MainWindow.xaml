@@ -2268,6 +2268,47 @@
                              TextWrapping="Wrap"
                              Text="{Binding Filters.DatCategoriesStatusText}" />
                 </StackPanel>
+
+                <!-- RetroAchievements: the 1G1R criterion and the filter of the versions it recognizes, options of every
+                     convention that only act on the No-Intro DATs it covers. Greyed for software lists; reduced to its
+                     title and a sentence with the MAME options, which leave no room for it -->
+                <StackPanel x:Name="GrpFilterRetroAchievements" Margin="0,12,0,0" Spacing="4">
+                  <!-- With the MAME options, the sentence sits on the line of the title -->
+                  <WrapPanel ItemSpacing="8">
+                    <TextBlock x:Name="LblRetroAchievements"
+                               Classes="section-title"
+                               Text="{Binding I18n[filters.grp_retroachievements]}"
+                               ToolTip.Tip="{Binding I18n[filters.tooltip_retroachievements]}" />
+                    <TextBlock x:Name="LblRetroAchievementsMame"
+                               Classes="form-hint"
+                               VerticalAlignment="Center"
+                               Text="{Binding I18n[filters.retroachievements_no_effect_mame]}"
+                               IsVisible="{Binding Filters.AreMameOptionsShown}" />
+                  </WrapPanel>
+                  <TextBlock x:Name="LblRetroAchievementsStatus"
+                             Classes="form-hint"
+                             TextWrapping="Wrap"
+                             Text="{Binding RetroAchievements.FiltersStatusText}"
+                             IsVisible="{Binding !Filters.AreMameOptionsShown}" />
+                  <StackPanel x:Name="PanelRetroAchievements" Spacing="4" IsVisible="{Binding !Filters.AreMameOptionsShown}">
+                    <CheckBox x:Name="ChkUseRetroAchievements"
+                              FontSize="11"
+                              ToolTip.Tip="{Binding Filters.UseRetroAchievementsTooltip}"
+                              ToolTip.ShowOnDisabled="True"
+                              IsEnabled="{Binding Filters.IsRetroAchievementsApplicable}"
+                              IsChecked="{Binding NoIntroFilters.UseRetroAchievements, Mode=TwoWay}">
+                      <TextBlock TextWrapping="Wrap" Text="{Binding I18n[filters.chk_use_retroachievements]}" />
+                    </CheckBox>
+                    <CheckBox x:Name="ChkRetroAchievementsOnly"
+                              FontSize="11"
+                              ToolTip.Tip="{Binding Filters.RetroAchievementsOnlyTooltip}"
+                              ToolTip.ShowOnDisabled="True"
+                              IsEnabled="{Binding Filters.IsRetroAchievementsOnlyEnabled}"
+                              IsChecked="{Binding NoIntroFilters.RetroAchievementsOnly, Mode=TwoWay}">
+                      <TextBlock TextWrapping="Wrap" Text="{Binding I18n[filters.chk_retroachievements_only]}" />
+                    </CheckBox>
+                  </StackPanel>
+                </StackPanel>
               </StackPanel>
 
               <!-- Column 2: content to keep, worded positively: a checked box keeps its category, the opposite of its
@@ -3927,7 +3968,7 @@
                   <Grid x:Name="GridDetail"
                         IsVisible="{Binding PreviewTable.SelectedPreviewItem, Converter={x:Static ObjectConverters.IsNotNull}}"
                         ColumnDefinitions="Auto,8,*,16,Auto,8,Auto"
-                        RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                        RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                     <!-- The same gap under every line, carried by its texts rather than by spacer rows: a hidden line (no
                          CHD, no MAME set...) then leaves no gap of its own, and the lines stay evenly spaced -->
                     <Grid.Styles>
@@ -3987,6 +4028,13 @@
                     <SelectableTextBlock x:Name="LblDetailPatch" Grid.Row="10" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
                                          Text="{Binding PreviewTable.SelectedPreviewItem.DetailPatchText}"
                                          IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailPatchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                    <!-- What RetroAchievements says of the file: the game it recognizes, or not recognized -->
+                    <TextBlock Grid.Row="11" Grid.Column="0" FontSize="11" FontWeight="SemiBold"
+                               Text="{Binding I18n[panel4.detail_retroachievements]}"
+                               IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailRetroAchievementsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                    <SelectableTextBlock x:Name="LblDetailRetroAchievements" Grid.Row="11" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
+                                         Text="{Binding PreviewTable.SelectedPreviewItem.DetailRetroAchievementsText}"
+                                         IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailRetroAchievementsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
                     <!-- What the MAME set holds compared with its machine -->
                     <TextBlock Grid.Row="4" Grid.Column="0" FontSize="11" FontWeight="SemiBold"
                                Text="{Binding I18n[panel4.detail_mame_set]}"
@@ -4298,6 +4346,19 @@
                                        FontSize="11"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource PatchedBadgeForegroundBrush}" />
+                          </Border>
+                          <!-- Version RetroAchievements recognizes (the file, or one of the files of a game) -->
+                          <Border x:Name="RetroAchievementsBadge"
+                                  IsVisible="{Binding IsRetroAchievementsRecognized}"
+                                  VerticalAlignment="Center"
+                                  Padding="6,0"
+                                  CornerRadius="3"
+                                  Background="{DynamicResource RetroAchievementsBadgeBackgroundBrush}"
+                                  ToolTip.Tip="{Binding RetroAchievementsTooltip}">
+                            <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).I18n[panel4.badge_retroachievements]}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource RetroAchievementsBadgeForegroundBrush}" />
                           </Border>
                         </StackPanel>
                       </DataTemplate>

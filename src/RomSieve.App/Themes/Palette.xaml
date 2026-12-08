@@ -102,6 +102,9 @@
       <!-- Badge of a patched version, in the preview table -->
       <SolidColorBrush x:Key="PatchedBadgeForegroundBrush" Color="#7B1F55" />
       <SolidColorBrush x:Key="PatchedBadgeBackgroundBrush" Color="#FBE4F0" />
+      <!-- Badge of a version RetroAchievements recognizes, in the preview table -->
+      <SolidColorBrush x:Key="RetroAchievementsBadgeForegroundBrush" Color="#00564F" />
+      <SolidColorBrush x:Key="RetroAchievementsBadgeBackgroundBrush" Color="#D7F2EE" />
       <!-- Badge of the files transferred with a row (tracks, CHDs), next to its source name -->
       <SolidColorBrush x:Key="RelatedBadgeForegroundBrush" Color="#334155" />
       <SolidColorBrush x:Key="RelatedBadgeBackgroundBrush" Color="#E6EBF1" />
@@ -249,6 +252,9 @@
       <!-- Badge of a patched version, in the preview table -->
       <SolidColorBrush x:Key="PatchedBadgeForegroundBrush" Color="#F5A9CF" />
       <SolidColorBrush x:Key="PatchedBadgeBackgroundBrush" Color="#3A1B2C" />
+      <!-- Badge of a version RetroAchievements recognizes, in the preview table -->
+      <SolidColorBrush x:Key="RetroAchievementsBadgeForegroundBrush" Color="#7FDBCF" />
+      <SolidColorBrush x:Key="RetroAchievementsBadgeBackgroundBrush" Color="#10332F" />
       <!-- Badge of the files transferred with a row (tracks, CHDs), next to its source name -->
       <SolidColorBrush x:Key="RelatedBadgeForegroundBrush" Color="#CBD5E1" />
       <SolidColorBrush x:Key="RelatedBadgeBackgroundBrush" Color="#2B3440" />

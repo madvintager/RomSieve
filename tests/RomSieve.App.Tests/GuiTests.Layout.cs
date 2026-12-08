@@ -60,6 +60,10 @@ public sealed partial class GuiTests
                 var page = window.FindControl<Control>("PageFilters")!;
                 window.FindControl<Border>("GrpFilterMame")!.IsEffectivelyVisible.Should().BeTrue();
                 window.FindControl<TextBlock>("LblMameEmulationWarning")!.IsEffectivelyVisible.Should().BeTrue();
+
+                // RetroAchievements reduced to its title and a sentence, as it covers no MAME set
+                window.FindControl<TextBlock>("LblRetroAchievementsMame")!.IsEffectivelyVisible.Should().BeTrue();
+                window.FindControl<Control>("PanelRetroAchievements")!.IsVisible.Should().BeFalse();
                 var scroller = page.GetVisualDescendants().OfType<ScrollViewer>().First();
                 scroller.Extent.Width.Should().BeLessThanOrEqualTo(scroller.Viewport.Width + 1, "the page never scrolls sideways");
 
@@ -105,6 +109,9 @@ public sealed partial class GuiTests
                 var boxes = window.FindControl<ItemsControl>("ListDatCategories")!.GetVisualDescendants().OfType<CheckBox>().ToList();
                 boxes.Should().HaveCount(DatCategory.Known.Count + 1, "the uncategorized games have their box after the categories");
                 boxes.Should().OnlyContain(c => c.IsEffectivelyVisible);
+                window.FindControl<CheckBox>("ChkUseRetroAchievements")!.IsEffectivelyVisible.Should().BeTrue();
+                window.FindControl<CheckBox>("ChkRetroAchievementsOnly")!.IsEffectivelyVisible.Should().BeTrue();
+                window.FindControl<TextBlock>("LblRetroAchievementsMame")!.IsVisible.Should().BeFalse();
                 var scroller = page.GetVisualDescendants().OfType<ScrollViewer>().First();
                 scroller.Extent.Width.Should().BeLessThanOrEqualTo(scroller.Viewport.Width + 1, "the page never scrolls sideways");
 

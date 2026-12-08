@@ -227,6 +227,13 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     [ObservableProperty]
     private string _detailChdText = string.Empty;
 
+    /// <summary>
+    /// What RetroAchievements says of the file of the row (the game it recognizes, or not recognized), for the detail
+    /// panel; empty when it is unknown (RetroAchievements data not used, DAT it does not cover, file not read).
+    /// </summary>
+    [ObservableProperty]
+    private string _detailRetroAchievementsText = string.Empty;
+
     /// <summary>Sort key for the Disc column: <c>(DiscNum, DiscTotal, RawLabel)</c>.</summary>
     public (int DiscNum, int DiscTotal, string RawLabel) DiskSortKey { get; private set; }
 
@@ -296,6 +303,9 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
         IsRequiredSet = IsRequiredMameSet(Item);
         IsPatched = Item.Patch is not null;
         (DetailPatchLabel, DetailPatchText) = FormatDetailPatch(Item, _localization);
+        IsRetroAchievementsRecognized = parsed.RetroAchievements is { IsRecognized: true };
+        DetailRetroAchievementsText = FormatRetroAchievements(parsed.RetroAchievements, _localization);
+        RetroAchievementsTooltip = IsRetroAchievementsRecognized ? DetailRetroAchievementsText : string.Empty;
 
         var (diskText, sortKey) = FormatItemDisk(parsed, _localization);
         DiskDisplay = diskText;
@@ -651,6 +661,23 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     /// with the CRC32 the patch was matched by, and the text that gave it when it comes from a readme; for an original
     /// ROM, the names of its patched versions; nothing otherwise.
     /// </summary>
+    /// <summary>
+    /// What RetroAchievements says of a file: the game it recognizes, its number, achievements and points, or not
+    /// recognized; empty when it is unknown.
+    /// </summary>
+    public static string FormatRetroAchievements(RetroAchievementsRecognition? recognition, ILocalizationService localization) =>
+        recognition switch
+        {
+            null => string.Empty,
+            { Game: { } game } => localization.Tr(
+                "panel4.detail_ra_recognized",
+                ("game", game.Title),
+                ("id", game.Id),
+                ("achievements", game.Achievements),
+                ("points", game.Points)),
+            _ => localization.Tr("panel4.detail_ra_not_recognized")
+        };
+
     public static (string Label, string Text) FormatDetailPatch(ProcessItem item, ILocalizationService localization)
     {
         if (item.Patch is { } patch)

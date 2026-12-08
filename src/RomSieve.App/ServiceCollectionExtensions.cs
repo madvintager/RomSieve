@@ -32,7 +32,8 @@ public static class AppServiceCollectionExtensions
         IDialogService dialogService,
         string? configFilePath = null,
         IUpdateCheckService? updateCheckService = null,
-        ILocalizationService? localization = null)
+        ILocalizationService? localization = null,
+        IRetroAchievementsService? retroAchievementsService = null)
     {
         ArgumentNullException.ThrowIfNull(dialogService);
         var services = new ServiceCollection();
@@ -71,6 +72,12 @@ public static class AppServiceCollectionExtensions
                 TimeProvider.System)));
         }
 
+        // A service of the tests, which reaches no network
+        if (retroAchievementsService is not null)
+        {
+            services.Replace(ServiceDescriptor.Singleton(retroAchievementsService));
+        }
+
         var provider = services.BuildServiceProvider();
         return new MainViewModel(
             provider.GetRequiredService<ISortProcessorService>(),
@@ -87,6 +94,7 @@ public static class AppServiceCollectionExtensions
             provider.GetRequiredService<IPatchNamingService>(),
             provider.GetRequiredService<IPatchLinkService>(),
             provider.GetRequiredService<IFrontendPlatformService>(),
+            provider.GetRequiredService<IRetroAchievementsService>(),
             configFilePath);
     }
 }

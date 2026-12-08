@@ -1162,6 +1162,8 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
         header.IsForcedWinner = rows.Any(r => r.IsForcedWinner);
         header.IsRequiredSet = rows.Any(r => r.IsRequiredSet);
         header.IsPatched = rows.Any(r => r.IsPatched);
+        header.IsRetroAchievementsRecognized = rows.Any(r => r.IsRetroAchievementsRecognized);
+        header.RetroAchievementsTooltip = _localization.Tr("panel4.tooltip_ra_group");
         header.Change = rows.Any(r => r.Change == PreviewRowChange.Modified)
             ? PreviewRowChange.Modified
             : rows.Any(r => r.Change == PreviewRowChange.Added)

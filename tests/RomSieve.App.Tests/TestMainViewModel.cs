@@ -17,7 +17,8 @@ internal static class TestMainViewModel
     public static MainViewModel Create(
         IDialogService? dialogService = null,
         string? configFilePath = null,
-        IUpdateCheckService? updateCheckService = null) =>
+        IUpdateCheckService? updateCheckService = null,
+        IRetroAchievementsService? retroAchievementsService = null) =>
         AppServiceCollectionExtensions.CreateMainViewModel(
-            dialogService ?? new HeadlessDialogService(), configFilePath, updateCheckService, new LocalizationService(Locale));
+            dialogService ?? new HeadlessDialogService(), configFilePath, updateCheckService, new LocalizationService(Locale), retroAchievementsService);
 }

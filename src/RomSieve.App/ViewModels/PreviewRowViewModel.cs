@@ -114,6 +114,17 @@ public abstract partial class PreviewRowViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isPatched;
 
+    /// <summary>
+    /// Whether RetroAchievements recognizes the file of the row (<see cref="ParsedRomName.RetroAchievements"/>), or, for
+    /// the header of a game, one of its files: shows an "RA" badge.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isRetroAchievementsRecognized;
+
+    /// <summary>The game RetroAchievements recognizes in the row, for the tooltip of its badge; empty otherwise.</summary>
+    [ObservableProperty]
+    private string _retroAchievementsTooltip = string.Empty;
+
     /// <summary>Whether the row is a file shown below the header of its game, which the view indents.</summary>
     [ObservableProperty]
     private bool _isGroupMember;

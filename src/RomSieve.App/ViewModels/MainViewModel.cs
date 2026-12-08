@@ -64,6 +64,7 @@ public sealed partial class MainViewModel : ViewModelBase
         IPatchNamingService patchNaming,
         IPatchLinkService patchLinks,
         IFrontendPlatformService frontends,
+        IRetroAchievementsService retroAchievements,
         string? configFilePath = null)
     {
         _processorService = processorService ?? throw new ArgumentNullException(nameof(processorService));
@@ -247,7 +248,15 @@ public sealed partial class MainViewModel : ViewModelBase
             _localization,
             () => SaveConfigurationAsync(_configFilePath));
 
-        Preferences = new PreferencesViewModel(_localization, _dialogService, I18n, Updates, Directories);
+        RetroAchievements = new RetroAchievementsViewModel(
+            retroAchievements ?? throw new ArgumentNullException(nameof(retroAchievements)),
+            frontends,
+            _localization,
+            _dialogService,
+            I18n,
+            Directories.ChosenDats);
+
+        Preferences = new PreferencesViewModel(_localization, _dialogService, I18n, Updates, Directories, RetroAchievements);
 
         Navigation = new NavigationViewModel(
             _localization,
@@ -351,6 +360,9 @@ public sealed partial class MainViewModel : ViewModelBase
 
         Execution.RefreshUndoAvailability();
         PartialSort.Refresh();
+
+        // The state of the RetroAchievements data, under its options of the Filters page; nothing reaches the network
+        _ = RetroAchievements.LoadAsync();
     }
 
     // =========================================================================
@@ -391,6 +403,9 @@ public sealed partial class MainViewModel : ViewModelBase
 
     /// <summary>Preferences window: language, theme, update checks, CRC computation, About section.</summary>
     public PreferencesViewModel Preferences { get; }
+
+    /// <summary>The RetroAchievements data: section of the preferences, state under the options of the Filters page.</summary>
+    public RetroAchievementsViewModel RetroAchievements { get; }
 
     /// <summary>Steps of the main window: collection, selection (filters, languages), output, results.</summary>
     public NavigationViewModel Navigation { get; }
@@ -722,7 +737,8 @@ public sealed partial class MainViewModel : ViewModelBase
             // Columns known by this version: a column added later takes its default visibility
             ["preview_columns"] = PreviewTableViewModel.ColumnIds.ToList(),
             ["preview_detail_expanded"] = PreviewTable.IsDetailPanelExpanded,
-            ["preview_grouped_by_game"] = PreviewTable.IsGroupedByGame
+            ["preview_grouped_by_game"] = PreviewTable.IsGroupedByGame,
+            [RetroAchievementsViewModel.AllSystemsKey] = RetroAchievements.AllSystems
         };
 
         Updates.WriteTo(data);
@@ -779,6 +795,11 @@ public sealed partial class MainViewModel : ViewModelBase
         if (TryGetBool(data, "preview_grouped_by_game", out var groupedByGame))
         {
             PreviewTable.IsGroupedByGame = groupedByGame;
+        }
+
+        if (TryGetBool(data, RetroAchievementsViewModel.AllSystemsKey, out var allSystems))
+        {
+            RetroAchievements.AllSystems = allSystems;
         }
 
         Directories.RefreshConventionState();
@@ -1069,6 +1090,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Updates.RefreshTranslations();
         Export.RefreshTranslations();
         Patches.RefreshTranslations();
+        RetroAchievements.RefreshTranslations();
         OnPropertyChanged(nameof(OpenSelectedPatchText));
     }
 
