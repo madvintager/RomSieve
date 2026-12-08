@@ -72,6 +72,10 @@ public sealed class CliApplication
     private readonly Option<string> _outputOption = new("--output", "-o") { Required = true };
     private readonly Option<bool> _namesOption = new("--names");
     private readonly Option<string> _auditOutputOption = new("--output", "-o") { Required = true };
+    private readonly Option<bool> _allSystemsOption = new("--all-systems");
+
+    /// <summary>Environment variable of the key of the RetroAchievements API, which takes precedence over its file.</summary>
+    internal const string RetroAchievementsKeyVariable = "ROMSIEVE_RA_API_KEY";
 
     /// <param name="output">Messages and logs.</param>
     /// <param name="error">Errors that stop a command.</param>
@@ -82,6 +86,12 @@ public sealed class CliApplication
         _error = error;
         _defaultConfigPath = Path.GetFullPath(defaultConfigPath ?? _configService.GetDefaultConfigPath());
     }
+
+    /// <summary>Test hook: answers the requests of a RetroAchievements update in place of the network.</summary>
+    internal HttpMessageHandler? RetroAchievementsHandler { get; init; }
+
+    /// <summary>Test hook: reads an environment variable (<see cref="RetroAchievementsKeyVariable"/>).</summary>
+    internal Func<string, string?> ReadEnvironmentVariable { get; init; } = Environment.GetEnvironmentVariable;
 
     public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
     {
@@ -210,6 +220,7 @@ public sealed class CliApplication
         _namesOption.Description = Tr("cli.option_names");
         _auditOutputOption.Description = Tr("cli.option_output_audit");
         _auditOutputOption.HelpName = Tr("cli.help_file");
+        _allSystemsOption.Description = Tr("cli.option_all_systems");
 
         var run = new Command("run", Tr("cli.command_run"))
         {
@@ -252,9 +263,21 @@ public sealed class CliApplication
         };
         patches.SetAction((parseResult, cancellationToken) => PatchesAsync(parseResult, cancellationToken));
 
+        var retroAchievementsStatus = new Command("status", Tr("cli.command_ra_status"));
+        retroAchievementsStatus.SetAction(RetroAchievementsStatus);
+        var retroAchievementsUpdate = new Command("update", Tr("cli.command_ra_update"))
+        {
+            _profileOption, _datOption, _datRecursiveOption, _datOnlyOption, _allSystemsOption
+        };
+        retroAchievementsUpdate.SetAction((parseResult, cancellationToken) => UpdateRetroAchievementsAsync(parseResult, cancellationToken));
+        var retroAchievements = new Command("retroachievements", Tr("cli.command_retroachievements"))
+        {
+            retroAchievementsStatus, retroAchievementsUpdate
+        };
+
         var root = new RootCommand(Tr("cli.description"))
         {
-            _configOption, _langOption, _quietOption, run, undo, dat, audit, quarantine, profiles, patches
+            _configOption, _langOption, _quietOption, run, undo, dat, audit, quarantine, profiles, patches, retroAchievements
         };
 
         // System.CommandLine does not translate the description of its help option in every language
@@ -343,11 +366,17 @@ public sealed class CliApplication
         // The notes about the frontend (DATs without a platform, archives it does not read, platforms that gather several
         // DATs) are said again in the summary, where they are not lost among the files
         var frontendNotes = new List<LogMessage>();
+        var retroAchievementsNotes = new List<LogMessage>();
         var log = new SynchronousProgress<LogMessage>(message =>
         {
             if (message.Message.Key.StartsWith("log.frontend_", StringComparison.Ordinal))
             {
                 frontendNotes.Add(message);
+            }
+
+            if (message.Message.Key.StartsWith("log.retroachievements", StringComparison.Ordinal))
+            {
+                retroAchievementsNotes.Add(message);
             }
 
             if (!quiet || message.Level is LogLevel.Warn or LogLevel.Error)
@@ -376,6 +405,7 @@ public sealed class CliApplication
         }
 
         WriteFrontendSummary(config.Frontend, frontendNotes);
+        WriteRetroAchievementsSummary(config.Filters, retroAchievementsNotes);
         if ((missListPath is not null || fixDatPath is not null) && result.Stats.DescribeLotExportScope() is { } scope)
         {
             WriteLine($"[{LogLevel.Info.ToTag()}] {_localization.Format(scope)}");
@@ -1239,6 +1269,241 @@ public sealed class CliApplication
     }
 
     // =========================================================================
+    // RetroAchievements
+    // =========================================================================
+
+    /// <summary>
+    /// Shows the RetroAchievements data of the cache, without reaching the network: each system with its games and the
+    /// date of its data, the date before which the server asked not to update, and where the key comes from (never the
+    /// key itself).
+    /// </summary>
+    private int RetroAchievementsStatus(ParseResult parseResult)
+    {
+        var configPath = GetConfigPath(parseResult);
+        using var services = BuildServices(configPath);
+        var service = services.GetRequiredService<IRetroAchievementsService>();
+        var platforms = services.GetRequiredService<IFrontendPlatformService>();
+
+        WriteLine(KeySource(service) switch
+        {
+            RetroAchievementsKeySource.Environment => Tr("cli.ra_key_from_env"),
+            RetroAchievementsKeySource.File => Tr("cli.ra_key_from_file", ("path", service.KeyPath)),
+            _ => Tr("cli.ra_key_none")
+        });
+
+        var snapshot = service.Load();
+        if (snapshot.Warning is { } warning)
+        {
+            WriteLine($"[{LogLevel.Warn.ToTag()}] {_localization.Format(warning)}");
+        }
+
+        var data = snapshot.Data;
+        if (data.Systems.Count == 0)
+        {
+            WriteLine(Tr("cli.ra_status_none", ("path", service.CachePath)));
+        }
+        else
+        {
+            WriteLine(_localization.Format(LocalizedMessage.Create(
+                "cli.ra_status_header",
+                ("path", service.CachePath),
+                ("systems", LocalizedMessage.Count("retroachievements.systems", data.Systems.Count)))));
+            foreach (var (name, system) in data.Systems.Values
+                         .Select(system => (Name: RetroAchievementsReport.SystemName(system.Id, platforms, _localization), System: system))
+                         .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                WriteLine(_localization.Format(LocalizedMessage.Create(
+                    "cli.ra_status_line",
+                    ("system", name),
+                    ("id", system.Id),
+                    ("games", LocalizedMessage.Count("retroachievements.games", system.Games.Count)),
+                    ("date", RetroAchievementsReport.FormatDate(system.DownloadedAt)))));
+            }
+        }
+
+        if (data.RetryAfter is { } retryAfter && retryAfter > DateTimeOffset.UtcNow)
+        {
+            WriteLine(Tr("cli.ra_status_retry_after", ("date", RetroAchievementsReport.FormatDateTime(retryAfter))));
+        }
+
+        return ExitCodes.Success;
+    }
+
+    /// <summary>
+    /// Downloads the RetroAchievements data of the systems of the No-Intro DATs of the options (a DAT, or the DATs of a
+    /// lot that <c>excluded_dats</c> and <c>--dat-only</c> keep), or of every system with <c>--all-systems</c>, with the
+    /// rules of <see cref="IRetroAchievementsService.UpdateAsync"/>: a system downloaded less than 24 hours ago is not asked
+    /// again (not an error), nothing is asked before the date the server gave. The key comes from
+    /// <see cref="RetroAchievementsKeyVariable"/>, otherwise from the file the interface saves, never from an option (it
+    /// would stay in the history of the shell); it is never written nor shown.
+    /// </summary>
+    /// <returns>3 without a key or without a system to download, 4 when the update failed or was refused, 5 when cancelled.</returns>
+    private async Task<int> UpdateRetroAchievementsAsync(ParseResult parseResult, CancellationToken cancellationToken)
+    {
+        var quiet = parseResult.GetValue(_quietOption);
+        var configPath = GetConfigPath(parseResult);
+        var (settings, settingsError) = await LoadSettingsAsync(parseResult, configPath, quiet);
+        if (settings is null)
+        {
+            return settingsError;
+        }
+
+        ApplyOverrides(parseResult, settings);
+        using var services = BuildServices(configPath);
+        var service = services.GetRequiredService<IRetroAchievementsService>();
+        var platforms = services.GetRequiredService<IFrontendPlatformService>();
+
+        var apiKey = ReadApiKey(service);
+        if (apiKey is null)
+        {
+            return Fail(ExitCodes.InvalidConfiguration, Tr("cli.ra_no_key", ("path", service.KeyPath)));
+        }
+
+        IReadOnlyList<int> wanted;
+        if (parseResult.GetValue(_allSystemsOption))
+        {
+            wanted = service.SupportedSystems;
+        }
+        else
+        {
+            var (dats, datsError) = ChosenDats(parseResult, settings, services.GetRequiredService<IDatService>());
+            if (dats is null)
+            {
+                return datsError;
+            }
+
+            wanted = RetroAchievementsReport.WantedSystems(dats, platforms, service.SupportedSystems);
+        }
+
+        if (wanted.Count == 0)
+        {
+            return Fail(ExitCodes.InvalidConfiguration, Tr("cli.ra_no_system"));
+        }
+
+        string Name(int id) => RetroAchievementsReport.SystemName(id, platforms, _localization);
+        if (!quiet)
+        {
+            WriteLine(Tr("cli.ra_wanted", ("systems", string.Join(", ", wanted.Select(Name)))));
+        }
+
+        var progress = new SynchronousProgress<RetroAchievementsUpdateProgress>(p =>
+        {
+            if (!quiet)
+            {
+                WriteLine(Tr("retroachievements.progress", ("system", Name(p.SystemId)), ("done", p.Done + 1), ("total", p.Total)));
+            }
+        });
+        var result = await service.UpdateAsync(apiKey, wanted, progress, cancellationToken);
+
+        foreach (var outcome in result.Systems)
+        {
+            var name = Name(outcome.SystemId);
+            var line = outcome.Status switch
+            {
+                RetroAchievementsSystemStatus.Downloaded => _localization.Format(LocalizedMessage.Create(
+                    "cli.ra_system_downloaded",
+                    ("system", name),
+                    ("games", LocalizedMessage.Count("retroachievements.games", outcome.GameCount)))),
+                RetroAchievementsSystemStatus.UpToDate => Tr(
+                    "cli.ra_system_up_to_date",
+                    ("system", name),
+                    ("date", result.Data.Systems.TryGetValue(outcome.SystemId, out var cached) ? RetroAchievementsReport.FormatDate(cached.DownloadedAt) : "?")),
+                RetroAchievementsSystemStatus.Failed when outcome.HttpStatus is { } status => Tr("cli.ra_system_failed", ("system", name), ("status", status)),
+                RetroAchievementsSystemStatus.Failed => Tr("cli.ra_system_failed_no_status", ("system", name)),
+                RetroAchievementsSystemStatus.NotRequested => Tr("cli.ra_system_not_requested", ("system", name)),
+                _ => null
+            };
+
+            // The lines of the systems, even quiet when one failed
+            if (line is not null && (!quiet || outcome.Status is RetroAchievementsSystemStatus.Failed))
+            {
+                WriteLine(line);
+            }
+        }
+
+        var summary = _localization.Format(RetroAchievementsReport.Describe(result, Name, service.CachePath, DateTimeOffset.UtcNow));
+        if (result.Stop == RetroAchievementsUpdateStop.Cancelled)
+        {
+            return Fail(ExitCodes.Cancelled, summary);
+        }
+
+        if (!result.Succeeded)
+        {
+            return Fail(ExitCodes.CompletedWithErrors, summary);
+        }
+
+        WriteLine(summary);
+        return ExitCodes.Success;
+    }
+
+    private enum RetroAchievementsKeySource
+    {
+        None,
+        Environment,
+        File
+    }
+
+    private RetroAchievementsKeySource KeySource(IRetroAchievementsService service) =>
+        !string.IsNullOrWhiteSpace(ReadEnvironmentVariable(RetroAchievementsKeyVariable)) ? RetroAchievementsKeySource.Environment
+        : !string.IsNullOrWhiteSpace(service.LoadApiKey()) ? RetroAchievementsKeySource.File
+        : RetroAchievementsKeySource.None;
+
+    // The key of the environment variable, otherwise that of the file of the interface
+    private string? ReadApiKey(IRetroAchievementsService service) =>
+        ReadEnvironmentVariable(RetroAchievementsKeyVariable) is { } fromEnvironment && !string.IsNullOrWhiteSpace(fromEnvironment)
+            ? fromEnvironment.Trim()
+            : service.LoadApiKey() is { } fromFile && !string.IsNullOrWhiteSpace(fromFile) ? fromFile.Trim() : null;
+
+    /// <summary>
+    /// The DATs of the options with their convention, read from their headers alone: the DAT, or the DATs of a lot that
+    /// <c>excluded_dats</c> and <c>--dat-only</c> keep; none without a DAT. A DAT that is missing or unreadable is refused
+    /// (code 3), as are the options of a lot (<see cref="ChooseLotDats"/>).
+    /// </summary>
+    private (IReadOnlyList<(string Name, NamingConvention Convention)>? Dats, int ExitCode) ChosenDats(
+        ParseResult parseResult,
+        SortSettings settings,
+        IDatService datService)
+    {
+        if (string.IsNullOrWhiteSpace(settings.DatFile))
+        {
+            return ([], ExitCodes.Success);
+        }
+
+        var datFile = SortSettingsSerializer.ToSortConfig(settings).DatFile;
+        if (!File.Exists(datFile) && !Directory.Exists(datFile))
+        {
+            return (null, Fail(ExitCodes.InvalidConfiguration, Tr("log.dat_file_not_found", ("path", datFile))));
+        }
+
+        if (ChooseLotDats(parseResult, settings, datService, out var lot) is { } lotError)
+        {
+            return (null, lotError);
+        }
+
+        if (lot is not null)
+        {
+            var excluded = new HashSet<string>(settings.ExcludedDats, StringComparer.OrdinalIgnoreCase);
+            return ([.. lot.Where(entry => !excluded.Contains(entry.Name)).Select(entry => (entry.Name, entry.Convention))], ExitCodes.Success);
+        }
+
+        if (datService.HoldsSeveralDats(datFile))
+        {
+            // MAME software lists: no system of RetroAchievements
+            return ([], ExitCodes.Success);
+        }
+
+        try
+        {
+            var header = datService.ReadDatPreview(datFile).Header;
+            return ([(header.Name, header.Convention)], ExitCodes.Success);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (null, Fail(ExitCodes.InvalidConfiguration, Tr("log.dat_load_error", ("error", ex.Message))));
+        }
+    }
+
+    // =========================================================================
     // Options of a run
     // =========================================================================
 
@@ -1462,7 +1727,20 @@ public sealed class CliApplication
         services.AddRomSieveCore();
         services.Replace(ServiceDescriptor.Singleton<ILocalizationService>(_localization));
         services.Replace(ServiceDescriptor.Singleton<IConfigurationService>(_configService));
-        if (!string.Equals(configPath, Path.GetFullPath(_configService.GetDefaultConfigPath()), StringComparison.OrdinalIgnoreCase))
+        var isOwnConfiguration = string.Equals(configPath, Path.GetFullPath(_configService.GetDefaultConfigPath()), StringComparison.OrdinalIgnoreCase);
+        if (!isOwnConfiguration || RetroAchievementsHandler is not null)
+        {
+            services.Replace(ServiceDescriptor.Singleton<IRetroAchievementsService>(sp => new RetroAchievementsService(
+                RetroAchievementsService.CachePathNextTo(sp.GetRequiredService<ICrcCacheService>().CachePath),
+                RetroAchievementsService.KeyPathNextTo(configPath),
+                RetroAchievementsHandler is { } handler
+                    ? new HttpClient(handler, disposeHandler: false) { Timeout = RetroAchievementsService.RequestTimeout }
+                    : RetroAchievementsService.CreateHttpClient(),
+                sp.GetRequiredService<IFrontendPlatformService>(),
+                TimeProvider.System)));
+        }
+
+        if (!isOwnConfiguration)
         {
             services.Replace(ServiceDescriptor.Singleton<ICrcCacheService>(_ => new CrcCacheService(
                 Path.Combine(Path.GetDirectoryName(configPath) ?? string.Empty, "crc_cache.json"))));
@@ -1474,12 +1752,6 @@ public sealed class CliApplication
                 PatchLinkService.PathNextTo(configPath),
                 sp.GetRequiredService<IChecksumService>(),
                 sp.GetRequiredService<ICrcCacheService>())));
-            services.Replace(ServiceDescriptor.Singleton<IRetroAchievementsService>(sp => new RetroAchievementsService(
-                RetroAchievementsService.CachePathNextTo(sp.GetRequiredService<ICrcCacheService>().CachePath),
-                RetroAchievementsService.KeyPathNextTo(configPath),
-                RetroAchievementsService.CreateHttpClient(),
-                sp.GetRequiredService<IFrontendPlatformService>(),
-                TimeProvider.System)));
         }
 
         return services.BuildServiceProvider();
@@ -1557,6 +1829,21 @@ public sealed class CliApplication
         }
 
         WriteLine(Tr("cli.summary_frontend", ("frontend", frontend.DisplayName())));
+        foreach (var note in notes)
+        {
+            WriteLine($"  [{note.Level.ToTag()}] {_localization.Format(note.Message)}");
+        }
+    }
+
+    // Whether the RetroAchievements data was used, and what it said of each DAT and of its date, even quiet
+    private void WriteRetroAchievementsSummary(FilterConfig filters, IReadOnlyList<LogMessage> notes)
+    {
+        if (!filters.UseRetroAchievements)
+        {
+            return;
+        }
+
+        WriteLine(Tr(filters.RetroAchievementsOnly ? "cli.summary_retroachievements_only" : "cli.summary_retroachievements"));
         foreach (var note in notes)
         {
             WriteLine($"  [{note.Level.ToTag()}] {_localization.Format(note.Message)}");

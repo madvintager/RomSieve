@@ -12,13 +12,13 @@ public static class ExitCodes
     /// <summary>Invalid arguments: unknown option, missing or invalid value, incompatible options.</summary>
     public const int InvalidArguments = 2;
 
-    /// <summary>Invalid configuration: configuration file or profile missing or unreadable, source, DAT or destination not found, destination overlapping the source, pattern that starts with the quarantine or the marker, pattern of the patched versions that would leave the destination.</summary>
+    /// <summary>Invalid configuration: configuration file or profile missing or unreadable, source, DAT or destination not found, destination overlapping the source, pattern that starts with the quarantine or the marker, pattern of the patched versions that would leave the destination, RetroAchievements update without a key or without a system to download.</summary>
     public const int InvalidConfiguration = 3;
 
-    /// <summary>The run ended, but some files are in error, an export failed, some operations could not be undone, or some items of the quarantine could not be deleted.</summary>
+    /// <summary>The run ended, but some files are in error, an export failed, some operations could not be undone, some items of the quarantine could not be deleted, or a RetroAchievements update failed or was refused (key refused, server that asks to wait, server error, no answer).</summary>
     public const int CompletedWithErrors = 4;
 
-    /// <summary>The run was cancelled (Ctrl+C).</summary>
+    /// <summary>The run, or a RetroAchievements update, was cancelled (Ctrl+C).</summary>
     public const int Cancelled = 5;
 
     /// <summary>A destructive operation needs a confirmation: <c>--yes</c> (also to empty the quarantine or to rename patches), or <c>--append</c> / <c>--purge --yes</c> for a non-empty destination.</summary>

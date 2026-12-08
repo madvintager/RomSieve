@@ -247,8 +247,8 @@ public sealed class RetroAchievementsViewModelTests : IDisposable
     }
 
     [Theory]
-    [InlineData(RetroAchievementsUpdateStop.KeyRefused, "prefs.ra_result_key_refused")]
-    [InlineData(RetroAchievementsUpdateStop.NetworkError, "prefs.ra_result_network_error")]
+    [InlineData(RetroAchievementsUpdateStop.KeyRefused, "retroachievements.result_key_refused")]
+    [InlineData(RetroAchievementsUpdateStop.NetworkError, "retroachievements.result_network_error")]
     public async Task Update_StoppedByARefusal_ShouldSayItAsAnError(RetroAchievementsUpdateStop stop, string key)
     {
         WithGameBoyDat();
@@ -279,7 +279,7 @@ public sealed class RetroAchievementsViewModelTests : IDisposable
         await vm.UpdateCommand.ExecuteAsync(null);
 
         var date = Local(retryAfter, "yyyy-MM-dd HH:mm");
-        vm.ResultText.Should().Be(_localization.Tr("prefs.ra_result_retry_after", ("date", date)));
+        vm.ResultText.Should().Be(_localization.Tr("retroachievements.result_retry_after", ("date", date)));
         vm.CanUpdate.Should().BeFalse();
         vm.UpdateTooltip.Should().Be(_localization.Tr("prefs.ra_blocked_retry_after", ("date", date)));
     }
@@ -294,14 +294,14 @@ public sealed class RetroAchievementsViewModelTests : IDisposable
             RetroAchievementsData.Empty, [], RetroAchievementsUpdateStop.ServerError, 503));
 
         await vm.UpdateCommand.ExecuteAsync(null);
-        vm.ResultText.Should().Be(_localization.Tr("prefs.ra_result_server_error", ("status", 503)));
+        vm.ResultText.Should().Be(_localization.Tr("retroachievements.result_server_error", ("status", 503)));
 
         _service.OnUpdate = (_, _) => Task.FromResult(new RetroAchievementsUpdateResult(
             RetroAchievementsData.Empty,
             [new RetroAchievementsSystemOutcome(GameBoy, RetroAchievementsSystemStatus.Failed, 0)],
             RetroAchievementsUpdateStop.None));
         await vm.UpdateCommand.ExecuteAsync(null);
-        vm.ResultText.Should().Be(_localization.Tr("prefs.ra_result_failed", ("systems", "Nintendo - Game Boy")));
+        vm.ResultText.Should().Be(_localization.Tr("retroachievements.result_failed", ("systems", "Nintendo - Game Boy")));
         vm.IsResultError.Should().BeTrue();
     }
 
@@ -346,7 +346,7 @@ public sealed class RetroAchievementsViewModelTests : IDisposable
 
         vm.IsUpdating.Should().BeFalse();
         vm.ProgressText.Should().BeEmpty();
-        vm.ResultText.Should().Be(_localization.Tr("prefs.ra_result_cancelled"));
+        vm.ResultText.Should().Be(_localization.Tr("retroachievements.result_cancelled"));
         vm.IsResultError.Should().BeFalse("stopping is the choice of the user");
     }
 

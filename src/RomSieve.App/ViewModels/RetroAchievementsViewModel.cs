@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RomSieve.App.Abstractions;
@@ -34,9 +33,6 @@ public sealed partial class RetroAchievementsViewModel : ViewModelBase
 
     /// <summary>Page of the account of the user at RetroAchievements, which shows the key of the API.</summary>
     public const string KeyPageUrl = "https://retroachievements.org/settings";
-
-    private const string DateFormat = "yyyy-MM-dd";
-    private const string DateTimeFormat = "yyyy-MM-dd HH:mm";
 
     private readonly IRetroAchievementsService _service;
     private readonly IFrontendPlatformService _platforms;
@@ -150,7 +146,7 @@ public sealed partial class RetroAchievementsViewModel : ViewModelBase
         var now = _clock.GetUtcNow();
         if (_data.RetryAfter is { } retryAfter && retryAfter > now)
         {
-            return LocalizedMessage.Create("prefs.ra_blocked_retry_after", ("date", LocalTime(retryAfter, DateTimeFormat)));
+            return LocalizedMessage.Create("prefs.ra_blocked_retry_after", ("date", RetroAchievementsReport.FormatDateTime(retryAfter)));
         }
 
         var wanted = WantedSystems();
@@ -163,7 +159,7 @@ public sealed partial class RetroAchievementsViewModel : ViewModelBase
         if (downloaded.All(at => at is { } time && now - time < RetroAchievementsService.MinimumInterval))
         {
             var next = downloaded.Min(at => at!.Value) + RetroAchievementsService.MinimumInterval;
-            return LocalizedMessage.Create("prefs.ra_blocked_up_to_date", ("date", LocalTime(next, DateTimeFormat)));
+            return LocalizedMessage.Create("prefs.ra_blocked_up_to_date", ("date", RetroAchievementsReport.FormatDateTime(next)));
         }
 
         return null;
@@ -242,7 +238,7 @@ public sealed partial class RetroAchievementsViewModel : ViewModelBase
                 ProgressMaximum = Math.Max(1, p.Total);
                 ProgressValue = p.Done;
                 ProgressText = _localization.Tr(
-                    "prefs.ra_progress",
+                    "retroachievements.progress",
                     ("system", SystemName(p.SystemId)),
                     ("done", p.Done + 1),
                     ("total", p.Total));
@@ -250,7 +246,7 @@ public sealed partial class RetroAchievementsViewModel : ViewModelBase
             var result = await _service.UpdateAsync(ApiKey.Trim(), wanted, progress, cancellationToken).ConfigureAwait(true);
             _cacheWarning = null;
             ShowData(result.Data);
-            ShowResult(Describe(result), isError: !result.Succeeded && result.Stop != RetroAchievementsUpdateStop.Cancelled);
+            ShowResult(RetroAchievementsReport.Describe(result, SystemName, _service.CachePath, _clock.GetUtcNow()), isError: !result.Succeeded && result.Stop != RetroAchievementsUpdateStop.Cancelled);
         }
         finally
         {
@@ -266,20 +262,7 @@ public sealed partial class RetroAchievementsViewModel : ViewModelBase
     internal IReadOnlyList<int> WantedSystems()
     {
         var supported = _service.SupportedSystems;
-        if (AllSystems)
-        {
-            return supported;
-        }
-
-        // Only the No-Intro DATs are covered: a TOSEC DAT of a platform RetroAchievements knows asks for nothing (R3)
-        return [.. _chosenDats()
-            .Where(dat => dat.Convention == NamingConvention.NoIntro)
-            .Select(dat => _platforms.FindRetroAchievements(dat.Name, dat.Convention))
-            .Where(system => system is { IsSupported: true })
-            .SelectMany(system => system!.Ids)
-            .Where(supported.Contains)
-            .Distinct()
-            .Order()];
+        return AllSystems ? supported : RetroAchievementsReport.WantedSystems(_chosenDats(), _platforms, supported);
     }
 
     public void RefreshTranslations()
@@ -298,8 +281,8 @@ public sealed partial class RetroAchievementsViewModel : ViewModelBase
                      .Select(s => new RetroAchievementsSystemRow(
                          s.Id,
                          SystemName(s.Id),
-                         LocalTime(s.DownloadedAt, DateFormat),
-                         _localization.Format(LocalizedMessage.Count("prefs.ra_games", s.Games.Count))))
+                         RetroAchievementsReport.FormatDate(s.DownloadedAt),
+                         _localization.Format(LocalizedMessage.Count("retroachievements.games", s.Games.Count))))
                      .OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             Systems.Add(system);
@@ -336,37 +319,10 @@ public sealed partial class RetroAchievementsViewModel : ViewModelBase
         var oldest = _data.Systems.Values.Min(s => s.DownloadedAt);
         return LocalizedMessage.Create(
             forFilters ? "filters.ra_status" : "prefs.ra_status",
-            ("systems", LocalizedMessage.Count("prefs.ra_systems", _data.Systems.Count)),
-            ("date", LocalTime(oldest, DateFormat)));
-    }
-
-    // What an update did: the systems downloaded and up to date, those that failed, or why it stopped
-    private LocalizedMessage Describe(RetroAchievementsUpdateResult result)
-    {
-        var failed = result.Systems.Where(s => s.Status == RetroAchievementsSystemStatus.Failed).Select(s => SystemName(s.SystemId)).ToList();
-        return result.Stop switch
-        {
-            RetroAchievementsUpdateStop.KeyRefused => LocalizedMessage.Create("prefs.ra_result_key_refused"),
-            RetroAchievementsUpdateStop.TooManyRequests or RetroAchievementsUpdateStop.RetryLater => LocalizedMessage.Create(
-                "prefs.ra_result_retry_after",
-                ("date", LocalTime(result.Data.RetryAfter ?? _clock.GetUtcNow(), DateTimeFormat))),
-            RetroAchievementsUpdateStop.ServerError => LocalizedMessage.Create("prefs.ra_result_server_error", ("status", result.HttpStatus ?? 0)),
-            RetroAchievementsUpdateStop.NetworkError => LocalizedMessage.Create("prefs.ra_result_network_error"),
-            RetroAchievementsUpdateStop.CacheNotWritten => LocalizedMessage.Create("prefs.ra_result_cache_not_written", ("path", _service.CachePath)),
-            RetroAchievementsUpdateStop.Cancelled => LocalizedMessage.Create("prefs.ra_result_cancelled"),
-            _ when failed.Count > 0 => LocalizedMessage.Create("prefs.ra_result_failed", ("systems", string.Join(", ", failed))),
-            _ => LocalizedMessage.Create(
-                "prefs.ra_result_done",
-                ("downloaded", LocalizedMessage.Count("prefs.ra_downloaded", result.Systems.Count(s => s.Status == RetroAchievementsSystemStatus.Downloaded))),
-                ("up_to_date", LocalizedMessage.Count("prefs.ra_up_to_date", result.Systems.Count(s => s.Status == RetroAchievementsSystemStatus.UpToDate))))
-        };
+            ("systems", LocalizedMessage.Count("retroachievements.systems", _data.Systems.Count)),
+            ("date", RetroAchievementsReport.FormatDate(oldest)));
     }
 
     /// <summary>The name of a system: that of the first DAT of the first platform of the table that has it.</summary>
-    internal string SystemName(int id) =>
-        _platforms.Platforms.FirstOrDefault(p => p.RetroAchievements?.Ids.Contains(id) == true && p.DatNames.Count > 0)?.DatNames[0]
-        ?? _localization.Tr("prefs.ra_system_unknown", ("id", id));
-
-    private static string LocalTime(DateTimeOffset time, string format) =>
-        time.ToLocalTime().ToString(format, CultureInfo.InvariantCulture);
+    internal string SystemName(int id) => RetroAchievementsReport.SystemName(id, _platforms, _localization);
 }
