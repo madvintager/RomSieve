@@ -402,6 +402,16 @@ section.new .also h3 {
   color: #ff4fa3;
 }
 
+/* The RA badge of the table; its negative margin keeps the columns of the tree aligned */
+.tree .badge {
+  margin: 0 -0.2em;
+  padding: 0 0.2em;
+  border-radius: 4px;
+  font-weight: 700;
+  color: #151026;
+  background: #ff4fa3;
+}
+
 .checklist {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));

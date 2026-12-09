@@ -64,7 +64,7 @@
       </div>
 
       <div class="hero-text">
-        <a class="new-badge" href="#new"><span class="pill">New in 1.5</span>Several sources and catalog audit →</a>
+        <a class="new-badge" href="#new"><span class="pill">New in 1.6</span>RetroAchievements →</a>
         <h1>Your ROM collection, sorted.</h1>
         <p class="lead">RomSieve checks your games against their DAT, keeps the best release of each one in your
           languages, and rebuilds a clean folder tree. You see every move before a single file is touched.</p>
@@ -89,64 +89,40 @@
   <main>
     <section class="new" id="new">
       <div class="wrap">
-        <span class="kicker">New in version 1.5</span>
-        <h2>Your whole collection, one sort</h2>
-        <p class="section-lead">Sort every disk and folder you own in one pass, and see what your settings keep of each
-          game of a DAT before you sort a single file.</p>
+        <span class="kicker">New in version 1.6</span>
+        <h2>Play with your achievements</h2>
+        <p class="section-lead">RomSieve now reads the data of RetroAchievements, and keeps for you the release of each
+          game whose achievements trigger.</p>
 
         <div class="feature">
           <div class="feature-text">
-            <h3>Several sources, sorted together</h3>
-            <p>Add your folders to the Source list: several disks, a NAS, recent downloads, an older collection to
-              merge. RomSieve sorts them as one collection.</p>
+            <h3>The release that has achievements</h3>
+            <p>RetroAchievements only triggers the achievements of a game with the dumps it recognizes. RomSieve compares
+              your files with its hashes, and a new 1G1R criterion, Recognized by RetroAchievements, prefers the
+              release it recognizes.</p>
             <ul>
-              <li>1G1R picks the best release of each game among all the sources, and a file found twice is written
-                once.</li>
-              <li>A multi-disk set is completed from one source to another, and the Miss List, the fixdat and the
-                statistics cover them all.</li>
-              <li>A source that cannot be found, such as an unplugged disk, stops the sort: 1G1R never chooses among
-                half a collection.</li>
+              <li>Only versions recognized by RetroAchievements keeps just the games you can play with
+                achievements.</li>
+              <li>The No-Intro DATs of cartridge consoles, from the Atari 2600 to the Game Boy Advance and the
+                Nintendo 64, with the header rules of RetroAchievements.</li>
+              <li>The RA badge in the table, and the game, its achievements and points in the details.</li>
             </ul>
-            <p class="more"><a href="guide/en/quick-start.html#several-sources">Several sources in the guide</a></p>
+            <p class="more"><a href="guide/en/filters.html#retroachievements">RetroAchievements in the guide</a></p>
           </div>
-          <pre class="tree" aria-label="Three source folders sorted into one Amiga folder"><span class="folder">Sources</span>
- 1  D:\Retro\Amiga\Unsorted
- 2  E:\Old collection\Amiga
- 3  \\NAS\Retro\Amiga\New
-<span class="dat">        ↓  one sort</span>
-<span class="folder">Amiga/</span>
-├── Another World (1991)(Delphine)(FR)[!].adf  <span class="dat">← 2</span>
-├── <span class="added">Lemmings (1991)(Psygnosis)(FR)[!].adf</span>      <span class="dat">← 1 and 3, once</span>
-└── Lionheart (1993)(Thalion)(GB)[!].adf       <span class="dat">← 3</span></pre>
-        </div>
-
-        <div class="feature flip">
-          <div class="feature-text">
-            <h3>Audit a catalog, without a single ROM</h3>
-            <p>Choose a DAT, or a whole pack of DATs, and see what your filters, languages and 1G1R keep of each of its
-              games, and why. No source is read and no file is written.</p>
-            <ul>
-              <li>Kept or left out, the reason, the release 1G1R prefers and the criterion that decided.</li>
-              <li>For a pack of DATs, the ROMs several DATs share, and the DAT a sort would write them with.</li>
-              <li>A CSV or JSON report, also from the command line: a whole TOSEC pack in about a minute.</li>
-            </ul>
-            <p class="more"><a href="guide/en/exports.html#audit-of-the-catalog-no-source">The audit in the guide</a></p>
-          </div>
-          <picture class="screenshot">
-            <source type="image/webp" srcset="images/catalog_audit_dark.webp" media="(prefers-color-scheme: dark)">
-            <img src="images/catalog_audit.webp" width="1200" height="712" loading="lazy"
-              alt="The Audit of the catalog window: each game of the DAT with its status, its reason and the 1G1R criterion that decided">
-          </picture>
+          <pre class="tree" aria-label="Of two releases of a game, 1G1R keeps the one RetroAchievements recognizes"><span class="folder">Sega - Mega Drive - Genesis</span>  <span class="dat">one game, two releases</span>
+├── Game (Europe) (Rev 1).md  Duplicate  <span class="dat">← the later revision</span>
+└── <span class="added">Game (Europe).md</span>          Valid <span class="badge">RA</span>   <span class="dat">← its achievements trigger</span></pre>
         </div>
 
         <div class="also">
-          <h3>Also in 1.5</h3>
+          <h3>Also in 1.6</h3>
           <ul class="checklist">
-            <li>Frontends: a game that several DATs of one platform keep can be written only once.</li>
-            <li>More than a hundred platforms, with the computers and small consoles of MiSTer.</li>
-            <li>Different TOSEC games that share a title are both kept.</li>
-            <li>An Uncategorized box among the DAT categories.</li>
-            <li>DATs dropped straight on the window.</li>
+            <li>The data downloaded on request only, with the key of your account: never at startup, nor during a
+              sort.</li>
+            <li><code>romsieve-cli retroachievements</code> shows and updates the data from the command line.</li>
+            <li>The SuperGrafx among the platforms of the frontends.</li>
+            <li>A guide page on <a href="guide/en/naming-conventions-and-dats.html#where-to-get-dats">where to get
+              DATs</a>.</li>
           </ul>
         </div>
       </div>
@@ -168,7 +144,7 @@
             <span class="tag">No-Intro</span>
             <h3>Cartridge consoles</h3>
             <p>NES, SNES, Mega Drive, Game Boy, GBA, N64… Regions, revisions, betas and demos, parent and clone
-              releases.</p>
+              releases, and the releases RetroAchievements recognizes.</p>
           </div>
           <div class="card">
             <span class="tag">Redump</span>
@@ -297,6 +273,25 @@
     ├── Seiken Densetsu 3 (Japan).sfc
     └── <span class="added">Seiken Densetsu 3 (Japan) [T-En].sfc</span></pre>
         </div>
+
+        <div class="feature flip">
+          <div class="feature-text">
+            <h2>Audit a catalog, without a single ROM</h2>
+            <p>Choose a DAT, or a whole pack of DATs, and see what your filters, languages and 1G1R keep of each of its
+              games, and why. No source is read and no file is written.</p>
+            <ul>
+              <li>Kept or left out, the reason, the release 1G1R prefers and the criterion that decided.</li>
+              <li>For a pack of DATs, the ROMs several DATs share, and the DAT a sort would write them with.</li>
+              <li>A CSV or JSON report, also from the command line: a whole TOSEC pack in about a minute.</li>
+            </ul>
+            <p class="more"><a href="guide/en/exports.html#audit-of-the-catalog-no-source">The audit in the guide</a></p>
+          </div>
+          <picture class="screenshot">
+            <source type="image/webp" srcset="images/catalog_audit_dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/catalog_audit.webp" width="1200" height="712" loading="lazy"
+              alt="The Audit of the catalog window: each game of the DAT with its status, its reason and the 1G1R criterion that decided">
+          </picture>
+        </div>
       </div>
     </section>
 
@@ -319,6 +314,7 @@
       <div class="wrap">
         <h2>And also</h2>
         <ul class="checklist">
+          <li>Several source folders, disks or NAS, sorted as one collection.</li>
           <li>Files identified by size and CRC32 (SHA-1 optional), even badly named ones.</li>
           <li>ZIP, 7z and RAR archives read without extraction.</li>
           <li>DATs read straight from their ZIP, 7z or RAR archive.</li>
@@ -331,6 +327,7 @@
           <div><span class="prompt">$ </span>romsieve-cli run --dat ~/dats/No-Intro --frontend batocera --execute</div>
           <div><span class="prompt">$ </span>romsieve-cli audit --dat ~/dats/TOSEC --output audit.csv</div>
           <div><span class="prompt">$ </span>romsieve-cli run --patches ~/patches --patch-only --execute</div>
+          <div><span class="prompt">$ </span>romsieve-cli retroachievements update</div>
           <div><span class="prompt">$ </span>romsieve-cli undo --yes</div>
         </div>
         <p>The command line, <code>romsieve-cli</code>, runs the same sort with the same safeguards, for scripts and
@@ -346,6 +343,7 @@
         <div class="guide-links">
           <a href="guide/en/quick-start.html">Quick start</a>
           <a href="guide/en/installation.html">Installation</a>
+          <a href="guide/en/naming-conventions-and-dats.html#where-to-get-dats">Where to get DATs</a>
           <a href="guide/en/command-line.html">Command line</a>
           <a href="guide/en/index.html">The whole guide</a>
         </div>
