@@ -94,7 +94,7 @@ public sealed class PatchLinkMatchingTests : IDisposable
     /// <summary>Records the choice of the user for the patch whose content is <paramref name="patch"/>.</summary>
     private async Task ChooseAsync(byte[] patch, PatchLink link)
     {
-        var saved = await _services.PatchLinks.UpdateAsync([new(PatchKey.Of(patch), link)], (_, message) => throw new InvalidOperationException(message.Key));
+        var saved = await _services.PatchLinks.UpdateAsync([new(new(PatchKey.Of(patch), link.PatchName), link)], (_, message) => throw new InvalidOperationException(message.Key));
         saved.Should().BeTrue();
     }
 

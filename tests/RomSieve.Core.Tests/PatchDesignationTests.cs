@@ -72,7 +72,7 @@ public sealed class PatchDesignationTests : IDisposable
     private Task<SortExecutionResult> SimulateAsync(string dat) => _services.Processor.ExecuteAsync(Config(dat), isDryRun: true);
 
     private async Task ChooseAsync(byte[] patch, PatchLink link) =>
-        (await _services.PatchLinks.UpdateAsync([new(PatchKey.Of(patch), link)], (_, _) => { })).Should().BeTrue();
+        (await _services.PatchLinks.UpdateAsync([new(new(PatchKey.Of(patch), link.PatchName), link)], (_, _) => { })).Should().BeTrue();
 
     /// <summary>
     /// The patch service of RomSieve, whose header of an IPS also tells what a format may: the smallest source and the

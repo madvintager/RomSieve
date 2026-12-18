@@ -13,8 +13,8 @@ namespace RomSieve.Core.Services;
 /// after the release selection, so that a patched version stays outside the 1G1R, the multi-disk sets and the filters,
 /// and before the selection of a partial sort, which it follows like any file of its game. The rules:
 /// <list type="bullet">
-/// <item>The choice of the user comes first (<see cref="PatchLink"/>, known by the content of the patch): a patch set
-/// aside gives no patched version (<see cref="Ignored"/>), and the ROM chosen for a patch that does not designate its
+/// <item>The choice of the user comes first (<see cref="PatchLink"/>, known by the content of the patch, and by its
+/// name when several have the same one, <see cref="PatchIdentity"/>): a patch set aside gives no patched version (<see cref="Ignored"/>), and the ROM chosen for a patch that does not designate its
 /// own comes before its name and its readme. A patch that designates its ROM (<see cref="PatchHeader.DesignatesItsRom"/>:
 /// UPS, BPS) keeps it, unless it designates several by their content.</item>
 /// <item>The origin of a patch that designates its ROM is the file of the CRC32 and the size of the source it records;
@@ -51,7 +51,7 @@ public sealed partial class PatchMatcher
     private readonly IPatchService _patchService;
     private readonly IChecksumService _checksumService;
     private readonly ICrcCacheService _crcCache;
-    private readonly IReadOnlyDictionary<PatchKey, PatchLink> _links;
+    private readonly PatchLinkSnapshot _links;
     private readonly IReleaseScoringService _scoring;
     private readonly DatCatalog? _catalog;
     private readonly Action<LogLevel, LocalizedMessage> _log;
@@ -61,6 +61,7 @@ public sealed partial class PatchMatcher
     // The key and the header of each patch read, for the patches refused after their reading
     private readonly Dictionary<PatchFile, PatchKey> _keys = [];
     private readonly Dictionary<PatchFile, PatchHeader> _headers = [];
+    private readonly List<OpenedPatch> _opened = [];
 
     /// <param name="links">
     /// The choices of the user (<see cref="IPatchLinkService"/>), read once for the run: a patch set aside gives no
@@ -76,7 +77,7 @@ public sealed partial class PatchMatcher
         IPatchService patchService,
         IChecksumService checksumService,
         ICrcCacheService crcCache,
-        IReadOnlyDictionary<PatchKey, PatchLink> links,
+        PatchLinkSnapshot links,
         IReleaseScoringService scoring,
         DatCatalog? catalog,
         Action<LogLevel, LocalizedMessage> log)
@@ -155,15 +156,26 @@ public sealed partial class PatchMatcher
         var applicable = patches.Where(p => PatchService.HasPatchExtension(p.DisplayName)).ToList();
         CountPatchesByFolder(applicable);
         IndexNotes(folder with { Patches = applicable });
-        var read = new List<ReadPatch>();
         foreach (var patch in patches)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (await ReadAsync(patch, cancellationToken).ConfigureAwait(false) is { } readPatch)
+            await OpenAsync(patch, cancellationToken).ConfigureAwait(false);
+        }
+
+        // The choice of a patch depends on the others of the same content: only once all of them are read
+        var contents = _opened.Select(o => ((PatchKey?)o.Key, o.File.DisplayName)).ToList();
+        var read = new List<ReadPatch>();
+        foreach (var opened in _opened)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var link = _links.ChoiceOf(PatchIdentity.Among(contents, opened.Key, opened.File.DisplayName));
+            if (await DesignateAsync(opened, link, cancellationToken).ConfigureAwait(false) is { } readPatch)
             {
                 read.Add(readPatch);
             }
         }
+
+        _opened.Clear();
 
         var candidates = CollectCandidates(items);
         var index = candidates.ToLookup(c => c.Crc32).ToDictionary(g => g.Key, g => g.ToList());
@@ -260,7 +272,7 @@ public sealed partial class PatchMatcher
             items.AddRange(ordered);
         }
 
-        await SuggestOriginsByNameAsync(candidates, cancellationToken).ConfigureAwait(false);
+        await SuggestOriginsByNameAsync(candidates, progress, cancellationToken).ConfigureAwait(false);
         if (_config.Filters.DetectCopierHeaders)
         {
             await ProposeWholeNesFilesAsync(cancellationToken).ConfigureAwait(false);
@@ -371,12 +383,18 @@ public sealed partial class PatchMatcher
     // Reading the patches
     // =========================================================================
 
-    private async Task<ReadPatch?> ReadAsync(PatchFile patch, CancellationToken cancellationToken)
+    /// <summary>A patch read once, before what designates its ROM is looked for.</summary>
+    /// <param name="Start">Its first bytes, for its format.</param>
+    /// <param name="Header">What it told of itself; <see langword="null"/> when it was refused, or of a format not supported.</param>
+    private sealed record OpenedPatch(PatchFile File, PatchKey Key, byte[] Start, PatchHeader? Header, PatchException? Refusal);
+
+    /// <summary>Reads a patch; one that cannot be is reported.</summary>
+    private async Task OpenAsync(PatchFile patch, CancellationToken cancellationToken)
     {
         if (!PatchService.HasPatchExtension(patch.DisplayName))
         {
-            await ReadUnsupportedAsync(patch, cancellationToken).ConfigureAwait(false);
-            return null;
+            await OpenUnsupportedAsync(patch, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         // One pass: the header (an xdelta in a stream, whatever its size; any other format in memory), then the rest of
@@ -407,11 +425,22 @@ public sealed partial class PatchMatcher
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             Refuse(patch, LocalizedMessage.Create("reason.patch_unreadable", ("error", LocalizedMessage.Verbatim(ex.Message))));
-            return null;
+            return;
         }
 
         _keys[patch] = key;
-        var link = _links.GetValueOrDefault(key);
+        _opened.Add(new OpenedPatch(patch, key, start, header, refusal));
+    }
+
+    /// <summary>What designates the ROM of a patch read, the choice of the user first; <see langword="null"/> for one set aside or reported.</summary>
+    private async Task<ReadPatch?> DesignateAsync(OpenedPatch opened, PatchLink? link, CancellationToken cancellationToken)
+    {
+        var (patch, key, start, header, refusal) = opened;
+        if (!PatchService.HasPatchExtension(patch.DisplayName))
+        {
+            DesignateUnsupported(opened, link);
+            return null;
+        }
 
         var format = _patchService.DetectFormat(patch.DisplayName, start.AsSpan(0, Math.Min(start.Length, PatchService.SignatureLength)));
 
@@ -504,7 +533,7 @@ public sealed partial class PatchMatcher
     /// its key alone, whatever its size (an xdelta of a disc may weigh hundreds of megabytes), so that the user may set it
     /// aside; otherwise reported with its format.
     /// </summary>
-    private async Task ReadUnsupportedAsync(PatchFile patch, CancellationToken cancellationToken)
+    private async Task OpenUnsupportedAsync(PatchFile patch, CancellationToken cancellationToken)
     {
         PatchKey key;
         var start = new byte[PatchService.UnsupportedSignatureLength];
@@ -523,14 +552,20 @@ public sealed partial class PatchMatcher
         }
 
         _keys[patch] = key;
-        if (_links.GetValueOrDefault(key)?.Kind == PatchLinkKind.Ignored)
+        _opened.Add(new OpenedPatch(patch, key, start[..startLength], null, null));
+    }
+
+    private void DesignateUnsupported(OpenedPatch opened, PatchLink? link)
+    {
+        var (patch, key, start, _, _) = opened;
+        if (link?.Kind == PatchLinkKind.Ignored)
         {
             _ignored.Add(new IgnoredPatch(patch, key, null));
             _log(LogLevel.Info, LocalizedMessage.Create("log.patch_ignored", ("name", patch.DisplayName)));
             return;
         }
 
-        var format = PatchService.UnsupportedFormatOf(patch.DisplayName, start.AsSpan(0, startLength)) ?? Path.GetExtension(patch.DisplayName);
+        var format = PatchService.UnsupportedFormatOf(patch.DisplayName, start) ?? Path.GetExtension(patch.DisplayName);
         Refuse(patch, LocalizedMessage.Create("reason.patch_unsupported_format", ("format", format)));
     }
 
@@ -1967,9 +2002,11 @@ public sealed partial class PatchMatcher
 
     /// <summary>
     /// Proposes origins to each patch left out for want of a CRC32 (<c>reason.patch_no_crc</c>), never applied: first the
-    /// file of the name the patch records for its source (<see cref="PatchHeader.SourceName"/>), then the ROMs its readme
-    /// names, then those of its names, then the few files of about the size of its source (<see cref="SuggestFromSize"/>),
-    /// never a ROM smaller than the source it needs (<see cref="PatchHeader.FitsSource"/>).
+    /// ROMs a PPF is consistent with once tried on them (<see cref="TryOnSourceAsync"/>), those it contradicts not being
+    /// proposed for their name, then the file of the name the patch records for its source
+    /// (<see cref="PatchHeader.SourceName"/>), then the ROMs its readme names, then those of its names, then the few files of
+    /// about the size of its source (<see cref="SuggestFromSize"/>), never a ROM smaller than the source it needs
+    /// (<see cref="PatchHeader.FitsSource"/>).
     /// The names compared are those <see cref="PatchedName"/> takes its label from, in the same order (<see cref="LabelSources"/>),
     /// then what the patch says of itself (<see cref="PatchHeader.Description"/>), a generic one skipped; the first that gives a file wins. A file fits when the name starts with its name, or with
     /// its title, as <see cref="Label"/> removes them (<see cref="WithoutPrefix"/>: case and underscores ignored, the end
@@ -1978,16 +2015,17 @@ public sealed partial class PatchMatcher
     /// the one the sort writes, then the first by path. A name of a game in several files proposes one of its tracks
     /// (<see cref="MainTrackAsync"/>), unless it names a track; never a descriptor.
     /// </summary>
-    private async Task SuggestOriginsByNameAsync(List<Candidate> candidates, CancellationToken cancellationToken)
+    private async Task SuggestOriginsByNameAsync(List<Candidate> candidates, IProgress<SortProgress>? progress, CancellationToken cancellationToken)
     {
         List<NamedForm>? origins = null;
+        var trial = await TryOnSourceAsync(candidates, progress, cancellationToken).ConfigureAwait(false);
         for (var i = 0; i < _unapplied.Count; i++)
         {
             var unapplied = _unapplied[i];
             var key = unapplied.Reason.Key;
 
             // A patch without CRC32, or whose ROM chosen by the user is missing: its names may propose another one
-            var byName = key is "reason.patch_no_crc" or "reason.patch_link_origin_missing";
+            var byName = IsLeftToItsNames(unapplied);
 
             // A patch whose readme gives no CRC32 of the source: the ROMs it names may be proposed
             var byNotes = _noteTexts.ContainsKey(unapplied.File)
@@ -2009,17 +2047,20 @@ public sealed partial class PatchMatcher
             // The size the patch needs leaves out the ROMs too small for it
             var fitting = header is null ? origins : origins.FindAll(o => header.FitsSource(o.Form.Size));
 
+            // What trying the patch on the ROMs of the source said, ahead of every name
+            var tried = OutcomesOf(trial, unapplied, fitting);
+
             var suggestions = new List<PatchOriginSuggestion>();
             if (byName && header?.SourceName is { Length: > 0 } sourceName)
             {
-                suggestions.AddRange(SuggestFromSourceName(sourceName, fitting));
+                suggestions.AddRange(SuggestFromSourceName(sourceName, tried.ByName));
             }
 
             var reason = unapplied.Reason;
             if (byNotes)
             {
                 var (named, missing) = await SuggestFromNotesAsync(unapplied.File, fitting, cancellationToken).ConfigureAwait(false);
-                suggestions.AddRange(named.Where(s => !suggestions.Exists(n => ReferenceEquals(n.Origin, s.Origin))));
+                suggestions.AddRange(named.Where(s => !tried.Refused.Contains(s.Origin) && !suggestions.Exists(n => ReferenceEquals(n.Origin, s.Origin))));
 
                 // Without CRC32 of the DAT, the ROM the readme names is the best clue left
                 if (named.Count == 0 && missing is not null && key is "reason.patch_no_crc" or "reason.patch_not_in_dat_note")
@@ -2030,7 +2071,7 @@ public sealed partial class PatchMatcher
 
             if (byName)
             {
-                suggestions.AddRange((await SuggestOriginsAsync(unapplied.File, fitting, cancellationToken).ConfigureAwait(false))
+                suggestions.AddRange((await SuggestOriginsAsync(unapplied.File, tried.ByName, cancellationToken).ConfigureAwait(false))
                     .Where(s => !suggestions.Exists(n => ReferenceEquals(n.Origin, s.Origin))));
             }
 
@@ -2038,11 +2079,69 @@ public sealed partial class PatchMatcher
             // the same for every patch, tells nothing of the size of its ROM
             if (byName && (header?.SourceSize ?? (header?.ValidationBlock is null ? header?.MinSourceSize : null)) is { } minimum)
             {
-                suggestions.AddRange(SuggestFromSize(minimum, fitting)
+                suggestions.AddRange(SuggestFromSize(minimum, tried.ByName)
                     .Where(s => !suggestions.Exists(n => ReferenceEquals(n.Origin, s.Origin))));
             }
 
+            OrderByDisc(unapplied.File, suggestions);
+            if (tried.Consistent.Count > 0)
+            {
+                var consistent = await SuggestConsistentAsync(unapplied.File, tried.Consistent, suggestions, cancellationToken).ConfigureAwait(false);
+                OrderByDisc(unapplied.File, consistent);
+                suggestions = [.. consistent, .. suggestions.Where(s => !consistent.Exists(c => ReferenceEquals(c.Origin, s.Origin)))];
+
+                // A single ROM is left to confirm rather than to look for. Only once every proposal is made: the reason
+                // decides of them
+                if (consistent.Count == 1 && reason.Key == "reason.patch_no_crc")
+                {
+                    reason = LocalizedMessage.Create("reason.patch_confirm_origin", ("origin", consistent[0].Origin.DisplayName));
+                }
+            }
+
             _unapplied[i] = unapplied with { Reason = reason, Suggestions = [.. suggestions.Take(MaxSuggestions)] };
+        }
+    }
+
+    /// <summary>
+    /// The disc a patch says it is for (<c>Game - Disc 2.ppf</c>, <c>Disc 2/patch.ppf</c>), by its name, then those of its
+    /// folder and its archive; 0 when it names none.
+    /// </summary>
+    private int DiscOf(PatchFile patch) =>
+        LabelSources(patch, FolderLabel(patch))
+            .Select(s => DiscNumberRegex().Match(s.Name))
+            .FirstOrDefault(m => m.Success) is { } match
+                ? int.Parse(match.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture)
+                : 0;
+
+    [GeneratedRegex(@"(?<![a-z0-9])(?:(?:disc|disk|disque|disco|cd)[\s_\-#.]*|d)([1-9])(?![a-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DiscNumberRegex();
+
+    /// <summary>The disc of a ROM of a game in several discs: what is left of its name is the same for all of them.</summary>
+    [GeneratedRegex(@"\(\s*(?:disc|disk)\s+[0-9a-z]+[^()]*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DiscMarkerRegex();
+
+    /// <summary>
+    /// Puts the disc a patch says it is for before the others of the same game, which keep the places the game has: a patch
+    /// for each disc of a game may have the same content, and then nothing else tells them apart.
+    /// </summary>
+    private void OrderByDisc(PatchFile patch, List<PatchOriginSuggestion> suggestions)
+    {
+        if (suggestions.Count < 2 || DiscOf(patch) is not (> 0 and var disc))
+        {
+            return;
+        }
+
+        var games = suggestions
+            .Select((s, place) => (Suggestion: s, Place: place))
+            .GroupBy(s => DiscMarkerRegex().Replace(OriginName(s.Suggestion.Origin), string.Empty), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var game in games)
+        {
+            var ordered = game.OrderByDescending(s => MultiDiskEvaluator.ExtractDiskNumber(s.Suggestion.Origin.Parsed) == disc).ToList();
+            foreach (var (place, suggestion) in game.Select(s => s.Place).Zip(ordered, (p, o) => (p, o.Suggestion)))
+            {
+                suggestions[place] = suggestion;
+            }
         }
     }
 
@@ -2271,6 +2370,8 @@ public sealed partial class PatchMatcher
             sources.Add((description, LabelSource.Description));
         }
 
+        var disc = DiscOf(patch);
+
         // A translation is not made for a ROM already in its language: such a ROM comes after the others
         var target = sources.Select(s => TranslationLanguage(s.Name)).FirstOrDefault(l => l is not null);
         foreach (var (name, source) in sources)
@@ -2319,6 +2420,7 @@ public sealed partial class PatchMatcher
                     .OrderBy(f => f.InTarget)
                     .ThenByDescending(f => f.WholeName)
                     .ThenByDescending(f => f.Length)
+                    .ThenByDescending(f => disc != 0 && MultiDiskEvaluator.ExtractDiskNumber(f.Form.Set.Parsed) == disc)
                     .ThenByDescending(f => SelectionFilter.IsReleaseWritten(f.Form.Set))
                     .ThenBy(f => f.Form.Item.SourcePath, StringComparer.Ordinal)
                     .ThenBy(f => f.Form.Item.ArchiveMember, StringComparer.Ordinal)

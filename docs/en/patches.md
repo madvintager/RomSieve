@@ -21,7 +21,7 @@ by its checksum (CRC32), which needs a [DAT file](naming-conventions-and-dats.md
 | **UPS** | `.ups` | the CRC32 and the size it records | CRC32 of the patch, of the original ROM and of the result |
 | **BPS** | `.bps` | the CRC32 and the size it records | CRC32 of the patch, of the original ROM and of the result |
 | **xdelta** | `.xdelta`, `.xdelta3`, `.xd3`, `.vcdiff`, `.delta` | your choice, otherwise the CRC32 written in the name of the patch, or in its readme | Adler-32 of each part of the result, when the patch records it (xdelta3 does by default) |
-| **PPF** 1.0, 2.0, 3.0 | `.ppf` | the extract of its ROM it holds, if it has one (see [The extract of a PPF](#the-extract-of-a-ppf)); otherwise your choice, then the CRC32 written in the name of the patch, or in its readme | the extract and, when the patch records them, the original bytes it replaces; none for the others |
+| **PPF** 1.0, 2.0, 3.0 | `.ppf` | the extract of its ROM it holds, if it has one (see [The extract of a PPF](#the-extract-of-a-ppf)); otherwise your choice, then the CRC32 written in the name of the patch, or in its readme; failing that, it is tried on your ROMs to propose its own (see [A PPF without extract](#a-ppf-without-extract)) | the extract and, when the patch records them, the original bytes it replaces; none for the others |
 
 The format is read from the content of the file, not only from its extension. UPS and BPS are the safest: they only
 apply to the right ROM and check their result. A damaged or truncated patch is refused before it is applied.
@@ -93,7 +93,9 @@ out in favour of the American release.
   than that file is never its origin, and the **Patches** window proposes the ROM of that name, then the ROMs of about
   that size (see [Choosing the ROM of a patch](#choosing-the-rom-of-a-patch)).
 * A **PPF** that holds an extract of its ROM applies to the ROM of the source that has it, whatever its name (see
-  [The extract of a PPF](#the-extract-of-a-ppf)). Without an extract, its ROM is found like that of an IPS.
+  [The extract of a PPF](#the-extract-of-a-ppf)). Without an extract, its ROM is found like that of an IPS; if nothing
+  designates it, RomSieve tries the patch on your ROMs and proposes the one it is consistent with (see
+  [A PPF without extract](#a-ppf-without-extract)).
 * A ROM with a **copier header** (iNES for the NES, 512-byte header for the Super Nintendo, Lynx header) is looked for
   in both forms, with and without its header: a patch made for either finds its ROM. The patch applies to the form it
   expects (see [NES, Lynx and Super Nintendo](#nes-lynx-and-super-nintendo) for the header of the result).
@@ -117,6 +119,39 @@ the archives, and compares.
   ROM with the extract would do.
 * A PPF 2.0 also records the **size** of its ROM: a PPF made from an image of the whole disc in a single `.bin` does not
   apply to the first track alone, and the reason says so.
+
+### A PPF without extract
+
+A PPF without extract, with no choice of yours and no CRC32 in its name or its readme, is **tried** on the identified
+ROMs. The trial is made in memory, during the simulation or the sort: nothing is written, and
+the patch is not applied. The ROM it is consistent with is proposed first in the **Patches** window, even if the patch is
+not named after the game: `TK3MarshallLaw.ppf` thus leads to *Tekken 3*. All that is left is to confirm it.
+
+The image of a CD is cut into **sectors**, small blocks that each hold a checksum of their content. Many patches only
+change a few bytes of a sector, and update its checksum. RomSieve puts these bytes on the sector of your disc and
+computes the checksum again:
+
+* **it is right in every sector checked**: the rest of these sectors is that of the disc the patch was made for. The
+  disc is proposed first ("The patch is consistent with this disc: 14 sectors checked");
+* **it is wrong in one of them**: this is another disc, or another version of the game. It is no longer proposed from its name nor from
+  the description of the patch. It still is if the readme names it, and the search always lets you choose it.
+
+When the patch records the original bytes it replaces, RomSieve looks for them in the ROM instead, that of a cartridge
+included ("This ROM has the original bytes the patch records"). A ROM without them is not proposed: the patch would
+refuse to apply to it.
+
+The trial is a very strong hint, not a proof:
+
+* it only covers the sectors the patch changes. Two versions of a game may have them in common: both are then proposed,
+  and the readme or the page of the patch usually tells which one to choose. This is why RomSieve never applies by itself
+  a patch to a ROM found this way;
+* it says nothing of a patch that does not update the checksums of the sectors, or whose sectors leave too little to
+  judge: sectors written whole, or those at the start of the disc, which the games of a console have in common. The ROMs
+  are then proposed from the names, as for an IPS.
+
+The ROMs stored in archives are tried too, those the names designate first, but they have to be decompressed: RomSieve
+stops at 8 GB of data for each simulation, and the log then says how many ROMs were not tried. Once taken out of their archives,
+they all will be. A patch whose ROM you chose is no longer tried.
 
 ### Readme of an IPS
 
@@ -353,6 +388,7 @@ A patch that gives no patched version has its line in the log, with its reason:
 | No ROM of the DAT has this CRC32: the patch was made for another dump or for a hack | Look for the ROM the readme of the patch asks for; for an IPS, an xdelta or a PPF, choose a ROM for it in the **Patches** window |
 | No ROM of the DAT has this CRC32: … or for another form of the ROM than the one the DAT describes (with another copier header, or without) | For the NES, the Lynx or the Super Nintendo, the patch may have been made for the ROM with a header (or another header) when the DAT describes it without, or the reverse: a DAT of the other form will name it. For an IPS, an xdelta or a PPF, choose its ROM and its **Form** in the **Patches** window |
 | The patch does not name its ROM itself, and neither its name nor a text that comes with it gives the CRC32 of the original ROM | An IPS, an xdelta or a PPF without extract: choose its ROM in the **Patches** window (see [Choosing the ROM of a patch](#choosing-the-rom-of-a-patch)) |
+| The patch seems made for *name*: confirm this ROM in the Patches window | A PPF without extract, tried on your ROMs, is consistent with this one and no other: open the **Patches** window and click **Apply to this ROM** (see [A PPF without extract](#a-ppf-without-extract)) |
 | Unreadable patch | The file is truncated, damaged, or is not a patch |
 | Unsupported patch format: *format* | RomSieve cannot apply this format (APS, RUP…): apply the patch with another tool, or set it aside to stop seeing it |
 | The name of the patch gives the CRC32 of several ROMs of the source | Choose the right ROM in the **Patches** window |
@@ -435,10 +471,14 @@ it. For an IPS, an xdelta or any other PPF, the detail asks **Which ROM is this 
   this size"), only when there are 5 at most: a size that many ROMs share designates none of them. A ROM smaller than
   that file is never proposed, nor applied.
 * For a **PPF** whose extract several ROMs have, these ROMs only ("This ROM has the extract the patch holds of its
-  ROM"), those its name designates first. For a PPF without extract, its description counts as a name, after those of
-  the patch, of its archive and of its folder ("The description of the patch starts with the title of this ROM").
+  ROM"), those its name designates first. For a PPF without extract, the ROMs it is consistent with once tried come
+  first, before those of the readme and of the names (see [A PPF without extract](#a-ppf-without-extract)); its
+  description counts as a name, after those of the patch, of its archive and of its folder ("The description of the patch
+  starts with the title of this ROM").
 * For a **game on disc**, a track is proposed: the one the patch names (`Game (USA) (Track 02).xdelta`), otherwise the
   largest track of data, which nearly every patch is made for. The search gives every track, never the descriptor.
+* For a **game in several discs**, the disc number given by the name of the patch, of its folder or of its archive
+  (`Disc 2`, `CD2`) puts that disc first among those of the same game.
 * The **search**, above, looks by name or CRC32 (at least 6 hexadecimal digits, with or without `0x`) among all the
   ROMs identified by the simulation, when no ROM proposed is the right one: a translated (`Super Mario Frères.ips` for
   `Super Mario Bros.`) or shortened title proposes none. All the words, in any order. Each result (**Other ROMs**) shows
@@ -489,7 +529,12 @@ is the last one.
 * RomSieve keeps your choices in the `patch_links.json` file, next to its settings (see
   [Where RomSieve stores its files](installation.md#where-romsieve-stores-its-files)). They apply to every profile.
 * A patch is known there by its content, not by its name: your choice follows it if it is renamed, moved, or stored in
-  an archive. Two copies of the same patch have the same choice.
+  an archive.
+* **Several patches with the same content** are also known by their name: a hack that comes with the same file for each
+  disc (`Hack - Disc 1.ppf`, `Hack - Disc 2.ppf`) thus applies to each of the discs, and setting one aside leaves the
+  others. Two copies of the same name have the same choice. Such a patch renamed outside RomSieve may lose its choice:
+  check it after the next simulation. A choice saved by an earlier version stays with the patch it has the name of;
+  choose the ROM of the others.
 * No choice changes a file. **Undo**, at the end of the line that says your last change to the patch selected, undoes
   it: the patch gets back its previous choice or name, which is not necessarily the automatic choice. Each change is
   undone in turn (Ctrl+Z, out of a text field), until the next simulation; after it, **Back to the automatic choice**

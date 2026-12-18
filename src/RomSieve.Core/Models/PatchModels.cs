@@ -211,7 +211,7 @@ public sealed record IgnoredPatch(PatchFile File, PatchKey Key, PatchFormat? For
 public sealed record UnappliedPatch(PatchFile File, LocalizedMessage Reason)
 {
     /// <summary>
-    /// Origins proposed to the user, best first: those whose name or title starts a name of a patch without CRC32, the
+    /// Origins proposed to the user, best first: those a PPF is consistent with once tried on them, those whose name or title starts a name of a patch without CRC32, the
     /// files its CRC32 designate when they are several, or the two forms of a file a readme gives with and without its
     /// copier header. Empty for any other reason.
     /// </summary>
@@ -259,7 +259,7 @@ public sealed record PatchOriginSuggestion(ProcessItem Origin, uint Crc32, long 
     public bool IsOldInesHeader { get; init; }
 
     /// <summary>
-    /// Why the ROM is proposed (<c>patches.why_*</c>): a name of the patch starts with its name or its title, the name or a
+    /// Why the ROM is proposed (<c>patches.why_*</c>): the patch is consistent with it once tried on it, a name of the patch starts with its name or its title, the name or a
     /// readme of the patch designates it, a readme gives its two forms; and when it comes after the others, because it
     /// is already in the language of a translation. <see langword="null"/> for a form read for the choice of the user.
     /// </summary>
@@ -366,7 +366,8 @@ public sealed record PatchUndoResult(PatchRenameResult Renaming, LocalizedMessag
 /// <summary>
 /// What identifies a patch in its associations (<see cref="Abstractions.IPatchLinkService"/>): its content, so that the
 /// choice of the user follows the patch when it is renamed, moved, or put into an archive, whatever the folder of the
-/// patches or the profile. Two copies of the same patch share their choice.
+/// patches or the profile. The patches of a folder that have the same content under several names (one for each disc of a
+/// game, all the same) are told apart by their name (<see cref="PatchIdentity"/>).
 /// </summary>
 /// <param name="Sha1">SHA-1 of the bytes of the patch, 40 lowercase hexadecimal digits.</param>
 /// <param name="Size">Size of the patch.</param>
@@ -409,6 +410,31 @@ public readonly record struct PatchKey(string Sha1, long Size)
         sha1 is { Length: 40 } && sha1.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f');
 }
 
+/// <summary>
+/// A patch as its choice is looked up and recorded (<see cref="PatchLinkSnapshot.ChoiceOf"/>): its content, and its name
+/// for when other patches of the folder have the same content under other names.
+/// </summary>
+/// <param name="Key">Its content.</param>
+/// <param name="Name">Its name (<see cref="PatchFile.DisplayName"/>).</param>
+public sealed record PatchIdentity(PatchKey Key, string Name)
+{
+    /// <summary>Names are those of files: their case tells nothing.</summary>
+    public static StringComparer NameComparer => StringComparer.OrdinalIgnoreCase;
+
+    /// <summary>The names of the patches of the folder that have this content, its own included.</summary>
+    public IReadOnlyCollection<string> NamesOfContent { get; init; } = [Name];
+
+    /// <summary>Whether another patch of the folder has the same content under another name.</summary>
+    public bool HasTwins => NamesOfContent.Count > 1;
+
+    /// <summary>The identity of a patch among all those of its folder, the ones that could not be read left out.</summary>
+    public static PatchIdentity Among(IEnumerable<(PatchKey? Key, string Name)> folder, PatchKey key, string name) =>
+        new(key, name)
+        {
+            NamesOfContent = folder.Where(p => p.Key == key).Select(p => p.Name).Append(name).ToHashSet(NameComparer)
+        };
+}
+
 /// <summary>What the user chose for a patch (<see cref="PatchLink"/>).</summary>
 public enum PatchLinkKind
 {
@@ -427,7 +453,9 @@ public enum PatchLinkKind
 /// (<see cref="Abstractions.IPatchLinkService"/>). It comes before what the patch records, its name and its readme.
 /// </summary>
 /// <param name="Kind">The ROM chosen, or the patch set aside.</param>
-/// <param name="PatchName">Name of the patch when the choice was made, to show a choice whose patch is not found.</param>
+/// <param name="PatchName">
+/// Name of the patch when the choice was made: it tells which patch it is for when several have the same content.
+/// </param>
 /// <param name="OriginCrc32">
 /// For <see cref="PatchLinkKind.Origin"/>: CRC32 of the form of the ROM the patch applies to (with or without its copier
 /// header), as a CRC32 in the name of a patch designates it.
@@ -447,11 +475,34 @@ public sealed record PatchLink(PatchLinkKind Kind, string PatchName, uint? Origi
 /// The associations read at one moment (<see cref="Abstractions.IPatchLinkService.Load"/>), the same for a whole
 /// simulation, and what prevented reading or keeping the file, to say in the log.
 /// </summary>
-/// <param name="Links">The choice of the user for each patch.</param>
+/// <param name="Links">The choices of the user, several for a content whose patches are told apart by their name.</param>
 /// <param name="Warning">Why the file was set aside or cannot be written; <see langword="null"/> when all is well.</param>
-public sealed record PatchLinkSnapshot(IReadOnlyDictionary<PatchKey, PatchLink> Links, LocalizedMessage? Warning)
+public sealed record PatchLinkSnapshot(IReadOnlyList<KeyValuePair<PatchKey, PatchLink>> Links, LocalizedMessage? Warning)
 {
-    public static PatchLinkSnapshot Empty { get; } = new(new Dictionary<PatchKey, PatchLink>(), null);
+    public static PatchLinkSnapshot Empty { get; } = new([], null);
+
+    /// <summary>The choice recorded for a patch (<see cref="ChoiceAmong"/>); <see langword="null"/> without any.</summary>
+    public PatchLink? ChoiceOf(PatchIdentity patch) =>
+        ChoiceAmong([.. Links.Where(l => l.Key == patch.Key).Select(l => l.Value)], patch);
+
+    /// <summary>
+    /// The choice of a patch among those recorded for its content: the one that bears its name; otherwise, when none is
+    /// for another patch of the folder, the only one there is, made before the patch was renamed or under the name of a
+    /// patch that is gone. Several that differ designate none: a guess would give a disc the ROM of another one.
+    /// </summary>
+    internal static PatchLink? ChoiceAmong(IReadOnlyList<PatchLink> ofContent, PatchIdentity patch)
+    {
+        if (ofContent.LastOrDefault(l => PatchIdentity.NameComparer.Equals(l.PatchName, patch.Name)) is { } own)
+        {
+            return own;
+        }
+
+        return ofContent.Count > 0
+            && !ofContent.Any(l => patch.NamesOfContent.Contains(l.PatchName, PatchIdentity.NameComparer))
+            && ofContent.All(l => (l.Kind, l.OriginCrc32) == (ofContent[0].Kind, ofContent[0].OriginCrc32))
+                ? ofContent[^1]
+                : null;
+    }
 }
 
 /// <summary>

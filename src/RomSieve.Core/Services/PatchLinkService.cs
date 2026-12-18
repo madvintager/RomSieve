@@ -71,7 +71,7 @@ public sealed class PatchLinkService : IPatchLinkService
     }
 
     public Task<bool> UpdateAsync(
-        IReadOnlyCollection<KeyValuePair<PatchKey, PatchLink?>> changes,
+        IReadOnlyCollection<KeyValuePair<PatchIdentity, PatchLink?>> changes,
         Action<LogLevel, LocalizedMessage> log,
         CancellationToken cancellationToken = default)
     {
@@ -126,7 +126,7 @@ public sealed class PatchLinkService : IPatchLinkService
 
     /// <summary>What the file holds: the choices, the entries this build cannot read, and whether it may be written.</summary>
     private sealed record FileState(
-        Dictionary<PatchKey, PatchLink> Links,
+        List<KeyValuePair<PatchKey, PatchLink>> Links,
         List<JsonElement> Unknown,
         LocalizedMessage? Warning,
         bool IsWritable);
@@ -178,7 +178,7 @@ public sealed class PatchLinkService : IPatchLinkService
         {
             try
             {
-                Write(new Dictionary<PatchKey, PatchLink>(), []);
+                Write([], []);
                 return new FileState([], [], LocalizedMessage.Create(
                     "log.patch_links_unreadable_preserved",
                     ("path", FilePath),
@@ -194,7 +194,7 @@ public sealed class PatchLinkService : IPatchLinkService
         return Refused("log.patch_links_unreadable_kept");
     }
 
-    private sealed record ParsedFile(int Version, Dictionary<PatchKey, PatchLink> Links, List<JsonElement> Unknown);
+    private sealed record ParsedFile(int Version, List<KeyValuePair<PatchKey, PatchLink>> Links, List<JsonElement> Unknown);
 
     /// <summary>The content of the file; <see langword="null"/> when it is not a file of associations.</summary>
     private static ParsedFile? Parse(byte[] bytes)
@@ -237,7 +237,7 @@ public sealed class PatchLinkService : IPatchLinkService
                 return new ParsedFile(version, [], []);
             }
 
-            var links = new Dictionary<PatchKey, PatchLink>();
+            var links = new List<KeyValuePair<PatchKey, PatchLink>>();
             var unknown = new List<JsonElement>();
             if (root.TryGetProperty("links", out var entries))
             {
@@ -250,7 +250,8 @@ public sealed class PatchLinkService : IPatchLinkService
                 {
                     if (ReadLink(entry) is { } read)
                     {
-                        links[read.Key] = read.Link;
+                        RemoveNamed(links, read.Key, read.Link.PatchName);
+                        links.Add(new(read.Key, read.Link));
                     }
                     else
                     {
@@ -313,7 +314,7 @@ public sealed class PatchLinkService : IPatchLinkService
     // Writing
     // =========================================================================
 
-    private bool Update(IReadOnlyCollection<KeyValuePair<PatchKey, PatchLink?>> changes, Action<LogLevel, LocalizedMessage> log)
+    private bool Update(IReadOnlyCollection<KeyValuePair<PatchIdentity, PatchLink?>> changes, Action<LogLevel, LocalizedMessage> log)
     {
         lock (_lock)
         {
@@ -330,16 +331,9 @@ public sealed class PatchLinkService : IPatchLinkService
                 log(LogLevel.Warn, warning);
             }
 
-            foreach (var (key, link) in changes)
+            foreach (var (patch, link) in changes)
             {
-                if (link is null)
-                {
-                    state.Links.Remove(key);
-                }
-                else
-                {
-                    state.Links[key] = link;
-                }
+                Change(state.Links, patch, link);
             }
 
             try
@@ -358,7 +352,35 @@ public sealed class PatchLinkService : IPatchLinkService
         }
     }
 
-    private void Write(IReadOnlyDictionary<PatchKey, PatchLink> links, IReadOnlyList<JsonElement> unknown)
+    private static void Change(List<KeyValuePair<PatchKey, PatchLink>> links, PatchIdentity patch, PatchLink? link)
+    {
+        List<PatchLink> OfContent() => [.. links.Where(l => l.Key == patch.Key).Select(l => l.Value)];
+        bool IsForThisFolder(PatchLink l) => patch.NamesOfContent.Contains(l.PatchName, PatchIdentity.NameComparer);
+
+        // A choice under a name none of the patches bears holds for all of them: recorded for each, before one changes
+        var ofContent = OfContent();
+        if (!ofContent.Exists(IsForThisFolder) && PatchLinkSnapshot.ChoiceAmong(ofContent, patch) is { } common)
+        {
+            links.RemoveAll(l => l.Key == patch.Key);
+            links.AddRange(patch.NamesOfContent.Select(n => KeyValuePair.Create(patch.Key, common with { PatchName = n })));
+        }
+
+        RemoveNamed(links, patch.Key, patch.Name);
+        if (link is not null)
+        {
+            links.Add(new(patch.Key, link with { PatchName = patch.Name }));
+        }
+        else if (!OfContent().Exists(IsForThisFolder))
+        {
+            // What is left was made under other names, and would hold for a patch whose choice is forgotten
+            links.RemoveAll(l => l.Key == patch.Key);
+        }
+    }
+
+    private static void RemoveNamed(List<KeyValuePair<PatchKey, PatchLink>> links, PatchKey key, string name) =>
+        links.RemoveAll(l => l.Key == key && PatchIdentity.NameComparer.Equals(l.Value.PatchName, name));
+
+    private void Write(IReadOnlyList<KeyValuePair<PatchKey, PatchLink>> links, IReadOnlyList<JsonElement> unknown)
     {
         var dir = Path.GetDirectoryName(FilePath);
         if (!string.IsNullOrEmpty(dir))

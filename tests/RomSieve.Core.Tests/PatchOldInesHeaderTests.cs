@@ -189,7 +189,7 @@ public sealed class PatchOldInesHeaderTests : IDisposable
         var patch = IpsDiff(File1, Hack(File1));
         _temp.WriteBytes("patches/hack.ips", patch);
         await _services.PatchLinks.UpdateAsync(
-            [new(PatchKey.Of(patch), PatchLink.ToOrigin("hack.ips", Crc(File1), "Game (USA).unh"))],
+            [new(new(PatchKey.Of(patch), "hack.ips"), PatchLink.ToOrigin("hack.ips", Crc(File1), "Game (USA).unh"))],
             (_, message) => throw new InvalidOperationException(message.Key));
 
         var result = await SimulateAsync(Config(WriteDat(wholeFiles: false)));

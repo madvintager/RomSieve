@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections;
 using System.IO;
 using System.Text;
 using RomSieve.Core.Models;
@@ -50,16 +51,6 @@ internal static class PpfPatch
     public static PatchHeader ReadHeader(ReadOnlySpan<byte> patch)
     {
         var layout = ReadLayout(patch);
-        var position = layout.RecordsStart;
-        long recordsEnd = 0;
-        while (TryReadRecord(patch, layout, ref position, out var record))
-        {
-            if (record.Length > 0)
-            {
-                recordsEnd = Math.Max(recordsEnd, record.Offset + record.Length);
-            }
-        }
-
         return new PatchHeader(PatchFormat.Ppf)
         {
             Description = ReadDescription(patch.Slice(DescriptionOffset, DescriptionLength)),
@@ -68,8 +59,102 @@ internal static class PpfPatch
                 ? new PatchValidationBlock(layout.BlockOffset, patch.Slice(start, ValidationSize).ToArray())
                 : null,
             MinSourceSize = layout.BlockStart is null ? null : layout.BlockOffset + ValidationSize,
-            RecordsEnd = recordsEnd
+            RecordsEnd = RecordsEndOf(patch, layout)
         };
+    }
+
+    /// <summary>The end of the furthest byte the records write; 0 without any.</summary>
+    private static long RecordsEndOf(ReadOnlySpan<byte> patch, in Layout layout)
+    {
+        var position = layout.RecordsStart;
+        long end = 0;
+        while (TryReadRecord(patch, layout, ref position, out var record))
+        {
+            if (record.Length > 0)
+            {
+                end = Math.Max(end, record.Offset + record.Length);
+            }
+        }
+
+        return end;
+    }
+
+    /// <summary>
+    /// What the patch writes in the sectors of a raw image that may tell whether a ROM is the one it was made for
+    /// (<see cref="DiscSectorCheck"/>): those whose EDC it writes after the system area, <paramref name="maxSectors"/> at most, spread over all of
+    /// them, the first and the last included, in the order of the image. The records apply in the order of the file. None
+    /// for a patch that updates no EDC. Only what the sectors returned hold is kept in memory.
+    /// </summary>
+    public static IReadOnlyList<PatchedSector> ReadSectors(ReadOnlySpan<byte> patch, int maxSectors) =>
+        ReadSectors(patch, ReadLayout(patch), maxSectors, originals: false);
+
+    /// <summary>
+    /// The original bytes the patch records (its undo data), by sector of <see cref="DiscSectorCheck.SectorSize"/> bytes
+    /// whatever its source is, <paramref name="maxSectors"/> at most, spread in the same way. None for a patch without undo
+    /// data.
+    /// </summary>
+    public static IReadOnlyList<PatchedSector> ReadOriginalSectors(ReadOnlySpan<byte> patch, int maxSectors) =>
+        ReadLayout(patch) is { HasUndoData: true } layout ? ReadSectors(patch, layout, maxSectors, originals: true) : [];
+
+    private static IReadOnlyList<PatchedSector> ReadSectors(ReadOnlySpan<byte> patch, in Layout layout, int maxSectors, bool originals)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxSectors);
+
+        // A bit for each sector: 1 MB for the furthest record accepted
+        var found = new BitArray((int)(RecordsEndOf(patch, layout) / DiscSectorCheck.SectorSize) + 1);
+        var count = 0;
+        var position = layout.RecordsStart;
+        while (TryReadRecord(patch, layout, ref position, out var record))
+        {
+            foreach (var part in PartsOf(record))
+            {
+                if ((originals || DiscSectorCheck.MayJudge(part.Sector, part.Offset, part.Offset + part.Length)) && !found[part.Sector])
+                {
+                    found[part.Sector] = true;
+                    count++;
+                }
+            }
+        }
+
+        var kept = Math.Min(count, maxSectors);
+        var sectors = new Dictionary<int, PatchedSector>(kept);
+        for (int sector = 0, rank = 0; sectors.Count < kept; sector++)
+        {
+            // The ranks kept: 0, then evenly spread up to the last one
+            if (found[sector] && rank++ == (kept == 1 ? 0 : (long)sectors.Count * (count - 1) / (kept - 1)))
+            {
+                sectors.Add(sector, new PatchedSector(sector));
+            }
+        }
+
+        position = layout.RecordsStart;
+        while (sectors.Count > 0 && TryReadRecord(patch, layout, ref position, out var record))
+        {
+            foreach (var part in PartsOf(record))
+            {
+                if (sectors.TryGetValue(part.Sector, out var sector))
+                {
+                    sector.Write(part.Offset, patch.Slice(part.DataStart + (originals ? record.Length : 0), part.Length));
+                }
+            }
+        }
+
+        return [.. sectors.Values.OrderBy(s => s.Index)];
+    }
+
+    /// <summary>The part of a record that lies in one sector: where it is written in the sector, and its bytes in the patch.</summary>
+    private readonly record struct SectorPart(int Sector, int Offset, int Length, int DataStart);
+
+    /// <summary>The parts of a record, one for each sector it writes to: two at most, a record holding 255 bytes.</summary>
+    private static IEnumerable<SectorPart> PartsOf(Record record)
+    {
+        for (var done = 0; done < record.Length;)
+        {
+            var (sector, offset) = Math.DivRem(record.Offset + done, DiscSectorCheck.SectorSize);
+            var length = (int)Math.Min(record.Length - done, DiscSectorCheck.SectorSize - offset);
+            yield return new SectorPart((int)sector, (int)offset, length, record.DataStart + done);
+            done += length;
+        }
     }
 
     public static async Task<PatchResult> ApplyAsync(

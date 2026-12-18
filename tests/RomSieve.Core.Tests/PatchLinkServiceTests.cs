@@ -31,8 +31,14 @@ public sealed class PatchLinkServiceTests : IDisposable
 
     private Task<bool> UpdateAsync(PatchLinkService service, params (PatchKey Key, PatchLink? Link)[] changes) =>
         service.UpdateAsync(
-            [.. changes.Select(c => new KeyValuePair<PatchKey, PatchLink?>(c.Key, c.Link))],
+            [.. changes.Select(c => KeyValuePair.Create(new PatchIdentity(c.Key, c.Link?.PatchName ?? "any name"), c.Link))],
             (level, message) => _log.Add((level, message)));
+
+    /// <summary>A patch of a folder where patches named <paramref name="names"/> have the same content, its own name first.</summary>
+    private static PatchIdentity Twin(params string[] names) => new(Ips, names[0]) { NamesOfContent = names };
+
+    private Task<bool> ChooseAsync(PatchLinkService service, PatchIdentity patch, PatchLink? link) =>
+        service.UpdateAsync([new(patch, link)], (level, message) => _log.Add((level, message)));
 
     private string[] UnreadableCopies() =>
         Directory.GetFiles(_temp.Path, "patch_links.unreadable-*.json");
@@ -119,7 +125,70 @@ public sealed class PatchLinkServiceTests : IDisposable
 
         (await UpdateAsync(service, (Ips, null))).Should().BeTrue();
 
-        service.Load().Links.Keys.Should().Equal(Bps);
+        service.Load().Links.Select(l => l.Key).Should().Equal(Bps);
+    }
+
+    // =========================================================================
+    // Patches of the same content
+    // =========================================================================
+
+    [Fact]
+    public async Task PatchesOfTheSameContent_ShouldEachHaveTheirChoice()
+    {
+        var service = CreateService();
+        await ChooseAsync(service, Twin("d1.ppf", "d2.ppf", "d3.ppf"), PatchLink.ToOrigin("d1.ppf", 1, "Disc 1.bin"));
+        await ChooseAsync(service, Twin("d2.ppf", "d1.ppf", "d3.ppf"), PatchLink.ToOrigin("d2.ppf", 2, "Disc 2.bin"));
+
+        var snapshot = CreateService().Load();
+        snapshot.ChoiceOf(Twin("d1.ppf", "d2.ppf", "d3.ppf"))!.OriginCrc32.Should().Be(1);
+        snapshot.ChoiceOf(Twin("D2.PPF", "d1.ppf", "d3.ppf"))!.OriginCrc32.Should().Be(2, "the case of a file name tells nothing");
+        snapshot.ChoiceOf(Twin("d3.ppf", "d1.ppf", "d2.ppf")).Should().BeNull("the choice of the others is not its own");
+        File.ReadAllText(LinksPath).Should().Contain("\"version\": 1", "a published version still reads the file");
+
+        await ChooseAsync(service, Twin("d1.ppf", "d2.ppf", "d3.ppf"), null);
+        service.Load().Links.Should().ContainSingle().Which.Value.PatchName.Should().Be("d2.ppf", "the others keep theirs");
+    }
+
+    [Fact]
+    public async Task AChoiceUnderTheNameOfNoneOfThem_ShouldHoldForAll_UntilOneIsChanged()
+    {
+        var service = CreateService();
+        await ChooseAsync(service, new PatchIdentity(Ips, "before.ppf"), PatchLink.ToOrigin("before.ppf", 1, "Disc 1.bin"));
+        service.Load().ChoiceOf(Twin("d1.ppf", "d2.ppf"))!.OriginCrc32.Should().Be(1);
+        service.Load().ChoiceOf(Twin("d2.ppf", "d1.ppf"))!.OriginCrc32.Should().Be(1);
+
+        await ChooseAsync(service, Twin("d2.ppf", "d1.ppf"), PatchLink.ToOrigin("d2.ppf", 2, "Disc 2.bin"));
+
+        service.Load().Links.Select(l => (l.Value.PatchName, l.Value.OriginCrc32)).Should().BeEquivalentTo(
+            [("d1.ppf", (uint?)1), ("d2.ppf", (uint?)2)], "the other one stays as it was");
+    }
+
+    [Fact]
+    public async Task APatchAloneOfItsContent_ShouldKeepItsChoice_WhateverItsName()
+    {
+        var service = CreateService();
+        await ChooseAsync(service, new PatchIdentity(Ips, "a.ips"), PatchLink.ToOrigin("a.ips", 1, "One.sfc"));
+        service.Load().ChoiceOf(new PatchIdentity(Ips, "renamed.ips"))!.OriginCrc32.Should().Be(1);
+
+        await ChooseAsync(service, new PatchIdentity(Ips, "renamed.ips"), PatchLink.ToOrigin("renamed.ips", 2, "Two.sfc"));
+
+        service.Load().Links.Should().ContainSingle("nothing is left under its former name")
+            .Which.Value.Should().Be(PatchLink.ToOrigin("renamed.ips", 2, "Two.sfc"));
+    }
+
+    [Fact]
+    public async Task APatchWhoseTwinsAreGone_ShouldNotTakeOneOfTheirChoices()
+    {
+        var service = CreateService();
+        await ChooseAsync(service, Twin("d1.ppf", "d2.ppf"), PatchLink.ToOrigin("d1.ppf", 1, "Disc 1.bin"));
+        await ChooseAsync(service, Twin("d2.ppf", "d1.ppf"), PatchLink.ToOrigin("d2.ppf", 2, "Disc 2.bin"));
+
+        service.Load().ChoiceOf(new PatchIdentity(Ips, "renamed.ppf")).Should().BeNull("nothing tells which of them it was");
+        service.Load().ChoiceOf(new PatchIdentity(Ips, "d2.ppf"))!.OriginCrc32.Should().Be(2);
+
+        // Its own choice forgotten, that of the patch that is gone does not come in its place
+        await ChooseAsync(service, new PatchIdentity(Ips, "d2.ppf"), null);
+        service.Load().ChoiceOf(new PatchIdentity(Ips, "d2.ppf")).Should().BeNull();
     }
 
     [Fact]
@@ -130,7 +199,7 @@ public sealed class PatchLinkServiceTests : IDisposable
 
         await UpdateAsync(service, (Ips, PatchLink.ToOrigin("a.ips", 2, "Two.sfc")));
 
-        service.Load().Links[Ips].Should().Be(PatchLink.ToOrigin("a.ips", 2, "Two.sfc"));
+        service.Load().Links.Single().Value.Should().Be(PatchLink.ToOrigin("a.ips", 2, "Two.sfc"));
     }
 
     [Fact]
@@ -143,7 +212,7 @@ public sealed class PatchLinkServiceTests : IDisposable
         await UpdateAsync(commandLine, (Bps, PatchLink.Ignore("b.bps")));
         await UpdateAsync(interfaceSide, (Ips, PatchLink.Ignore("a.ips")));
 
-        CreateService().Load().Links.Keys.Should().BeEquivalentTo([Ips, Bps]);
+        CreateService().Load().Links.Select(l => l.Key).Should().BeEquivalentTo([Ips, Bps]);
     }
 
     [Fact]
@@ -165,7 +234,7 @@ public sealed class PatchLinkServiceTests : IDisposable
         var snapshot = CreateService().Load();
 
         snapshot.Warning.Should().BeNull();
-        snapshot.Links.Should().ContainKey(Ips).WhoseValue.Should().Be(PatchLink.Ignore(string.Empty));
+        snapshot.ChoiceOf(new PatchIdentity(Ips, "any name")).Should().Be(PatchLink.Ignore(string.Empty));
     }
 
     [Theory]
@@ -195,7 +264,7 @@ public sealed class PatchLinkServiceTests : IDisposable
             ] }
             """);
         var service = CreateService();
-        service.Load().Links.Keys.Should().Equal(Bps);
+        service.Load().Links.Select(l => l.Key).Should().Equal(Bps);
 
         await UpdateAsync(service, (Bps, null));
 
@@ -239,7 +308,7 @@ public sealed class PatchLinkServiceTests : IDisposable
         _log.Should().ContainSingle().Which.Should().Match<(LogLevel Level, LocalizedMessage Message)>(
             l => l.Level == LogLevel.Warn && l.Message.Key == "log.patch_links_unreadable_preserved");
         UnreadableCopies().Should().ContainSingle();
-        CreateService().Load().Links.Keys.Should().Equal(Ips);
+        CreateService().Load().Links.Select(l => l.Key).Should().Equal(Ips);
     }
 
     [Fact]
@@ -314,7 +383,7 @@ public sealed class PatchLinkServiceTests : IDisposable
         saved.Should().BeFalse();
         UnreadableCopies().Should().BeEmpty();
         File.ReadAllText(LinksPath).Should().Be(content);
-        service.Load().Links.Keys.Should().Equal(Ips);
+        service.Load().Links.Select(l => l.Key).Should().Equal(Ips);
     }
 
     // =========================================================================

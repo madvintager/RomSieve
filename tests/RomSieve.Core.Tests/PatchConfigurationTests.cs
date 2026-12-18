@@ -356,6 +356,7 @@ public sealed class PatchConfigurationTests : IDisposable
     {
         var result = await SimulateAsync();
         var output = _temp.GetFilePath("collection.xml");
+        var foldersBefore = TemporaryPatchFolders();
 
         await _services.Processor.ExportDatAsync(result.Items, output, DatExportFormat.LogiqxXml, result.DatCatalog);
 
@@ -366,6 +367,19 @@ public sealed class PatchConfigurationTests : IDisposable
         ((string?)patched.Attribute("sha1")).Should().Be(Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(Translated)),
             "the result of the patch, applied again after a simulation, never the patch itself");
         ((string?)patched.Parent!.Attribute("name")).Should().Be("Game (Japan) [T-En]");
-        Directory.EnumerateDirectories(Path.GetTempPath(), "romsieve_patch_*").Should().BeEmpty("the temporary files are deleted");
+
+        // The temporary folder of the system is shared with the tests running at the same time, whose folders come and go:
+        // only a folder that stays was left behind
+        var newFolders = TemporaryPatchFolders().Except(foldersBefore).ToList();
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (newFolders.Any(Directory.Exists) && waited.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await Task.Delay(50);
+        }
+
+        newFolders.Where(Directory.Exists).Should().BeEmpty("the temporary files are deleted");
     }
+
+    /// <summary>The folders of the temporary folder of the system where a patch is applied again, those of other tests included.</summary>
+    private static string[] TemporaryPatchFolders() => Directory.GetDirectories(Path.GetTempPath(), "romsieve_patch_*");
 }

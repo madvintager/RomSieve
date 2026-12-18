@@ -99,7 +99,7 @@ public sealed class XdeltaSortTests : IDisposable
         _processor.ExecuteAsync(Config(dat, mode), isDryRun: false);
 
     private async Task ChooseAsync(byte[] patch, PatchLink link) =>
-        (await _services.PatchLinks.UpdateAsync([new(PatchKey.Of(patch), link)], (_, _) => { })).Should().BeTrue();
+        (await _services.PatchLinks.UpdateAsync([new(new(PatchKey.Of(patch), link.PatchName), link)], (_, _) => { })).Should().BeTrue();
 
     private static ProcessItem PatchedVersion(SortExecutionResult result) => result.Items.Single(it => it.Patch is not null);
 

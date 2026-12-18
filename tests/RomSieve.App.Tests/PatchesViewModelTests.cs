@@ -108,10 +108,10 @@ public sealed class PatchesViewModelTests : IDisposable
     private static IEnumerable<string> ListOf(PatchesViewModel window) =>
         window.ListItems.Select(i => i is PatchGroupViewModel g ? g.Title : ((PatchRowViewModel)i).Name);
 
-    private PatchLink? LinkOf(byte[] patch) => _services.PatchLinks.Load().Links.GetValueOrDefault(PatchKey.Of(patch));
+    private PatchLink? LinkOf(byte[] patch) => _services.PatchLinks.Load().Links.SingleOrDefault(l => l.Key == PatchKey.Of(patch)).Value;
 
     private async Task ChooseAsync(byte[] patch, PatchLink link) =>
-        (await _services.PatchLinks.UpdateAsync([new(PatchKey.Of(patch), link)], (_, _) => { })).Should().BeTrue();
+        (await _services.PatchLinks.UpdateAsync([new(new(PatchKey.Of(patch), link.PatchName), link)], (_, _) => { })).Should().BeTrue();
 
     private PatchedVersion PatchedVersion() => _result!.Items.Single(it => it.Patch is not null).Patch!;
 
@@ -768,6 +768,108 @@ public sealed class PatchesViewModelTests : IDisposable
         LinkOf(patch).Should().Be(PatchLink.ToOrigin("patch.ppf", Crc(Japan), "Game (Japan).sfc"));
         row.State.Should().Be(PatchRowState.Applied);
         row.CanWriteName.Should().BeFalse("only the name of an IPS gives its ROM to other tools");
+    }
+
+    [Fact]
+    public async Task APpfConsistentWithADisc_ShouldOnlyBeToConfirm()
+    {
+        var disc = DiscImage.Create(1, 24);
+        WriteDisc(disc, Data(12, 3000));
+        var patch = Ppf3(PpfDiff(disc, DiscImage.WithData(disc, 18, 100, Ascii("A line of the translated game"))));
+        _temp.WriteBytes("patches/TK3Law.ppf", patch);
+
+        var window = await LoadAsync();
+
+        ListOf(window).Should().Equal("ROM proposée (1)", "TK3Law.ppf");
+        var row = Row(window, "TK3Law.ppf");
+        row.State.Should().Be(PatchRowState.ToMatch);
+        row.ListSummary.Should().Be("→ Disc (USA) (Track 1).bin (proposée)");
+        row.SelectedOrigin!.Label.Should().Be("Disc (USA) (Track 1).bin", "it is chosen already");
+        row.SelectedOrigin.Reason.Should().Be("Le patch s'accorde avec ce disque : 1 secteur vérifié");
+        row.StatusText.Should().Be(
+            "Ce patch ne s'applique à aucune ROM : ni son nom ni son readme ne disent pour quelle ROM il a été fait.",
+            "the detail does not send to the window already open");
+
+        await window.ListItems.OfType<PatchGroupViewModel>().Single().BatchCommand.ExecuteAsync(PatchGroupKind.Proposed);
+        var entry = window.BatchEntries.Should().ContainSingle().Subject;
+        entry.OriginLabel.Should().Be("Disc (USA) (Track 1).bin");
+        entry.IsChecked.Should().BeFalse("nothing is checked beforehand");
+        window.CloseBatchCommand.Execute(null);
+
+        window.SelectedRow = row;
+        await row.FormsLoading;
+        await window.ApplyCommand.ExecuteAsync(null);
+        await SimulateAsync();
+
+        LinkOf(patch).Should().Be(PatchLink.ToOrigin("TK3Law.ppf", Crc(disc), "Disc (USA) (Track 1).bin"));
+        _result!.UnappliedPatches.Should().BeEmpty();
+        _result.Items.Should().ContainSingle(it => it.IsPatchedVersion);
+    }
+
+    private PatchLink? ChoiceOf(byte[] patch, string name, params string[] others) =>
+        _services.PatchLinks.Load().ChoiceOf(new PatchIdentity(PatchKey.Of(patch), name) { NamesOfContent = [name, .. others] });
+
+    [Fact]
+    public async Task TwoPatchesOfTheSameContent_ShouldEachTakeTheirRom()
+    {
+        WriteJapanAndUsa();
+        var patch = Ppf1([new(100, Ascii("Hello"))]);
+        _temp.WriteBytes("patches/A.ppf", patch);
+        _temp.WriteBytes("patches/B.ppf", patch);
+        var window = await LoadAsync();
+        async Task GiveAsync(string name, string rom)
+        {
+            window.SelectedRow = Row(window, name);
+            window.OriginSearchText = rom;
+            window.SelectedRow!.SelectedOrigin = window.OriginSearchResults.First();
+            await window.SelectedRow.FormsLoading;
+            await window.ApplyCommand.ExecuteAsync(null);
+        }
+
+        await GiveAsync("A.ppf", "japan");
+        Row(window, "B.ppf").State.Should().Be(PatchRowState.ToMatch, "the choice is that of the other patch");
+        await GiveAsync("B.ppf", "usa");
+
+        await window.SimulateAgainCommand.ExecuteAsync(null);
+
+        window.SelectedRow!.Name.Should().Be("B.ppf", "the window stays on the same patch");
+        Row(window, "A.ppf").CurrentOrigin!.DisplayName.Should().Be("Game (Japan).sfc");
+        Row(window, "B.ppf").CurrentOrigin!.DisplayName.Should().Be("Game (USA).sfc");
+
+        // Setting one aside, then going back on it, leaves the other where it stands
+        await window.IgnoreCommand.ExecuteAsync(null);
+        ChoiceOf(patch, "B.ppf", "A.ppf")!.Kind.Should().Be(PatchLinkKind.Ignored);
+        ChoiceOf(patch, "A.ppf", "B.ppf")!.OriginCrc32.Should().Be(Crc(Japan));
+        await window.UndoCommand.ExecuteAsync(null);
+        ChoiceOf(patch, "B.ppf", "A.ppf")!.OriginCrc32.Should().Be(Crc(Usa));
+        await window.RestoreAutomaticCommand.ExecuteAsync(null);
+        ChoiceOf(patch, "B.ppf", "A.ppf").Should().BeNull();
+        ChoiceOf(patch, "A.ppf", "B.ppf")!.OriginCrc32.Should().Be(Crc(Japan));
+    }
+
+    [Fact]
+    public async Task RenamingAPatchThatHasATwin_ShouldKeepItsChoice_AndUndoToo()
+    {
+        WriteJapanAndUsa();
+        var patch = IpsDiff(Japan, Translate(Japan));
+        _temp.WriteBytes("patches/A.ips", patch);
+        _temp.WriteBytes("patches/B.ips", patch);
+        await _services.PatchLinks.UpdateAsync(
+            [new(new(PatchKey.Of(patch), "A.ips") { NamesOfContent = ["A.ips", "B.ips"] }, PatchLink.ToOrigin("A.ips", Crc(Japan), "Game (Japan).sfc"))],
+            (_, _) => { });
+        var window = await LoadAsync();
+        window.SelectedRow = Row(window, "A.ips");
+
+        await window.WriteNameCommand.ExecuteAsync(null);
+
+        var renamed = window.SelectedRow.Name;
+        renamed.Should().NotBe("A.ips");
+        ChoiceOf(patch, renamed, "B.ips")!.OriginCrc32.Should().Be(Crc(Japan));
+        ChoiceOf(patch, "B.ips", renamed).Should().BeNull("the choice does not fall to the other one");
+
+        await window.UndoCommand.ExecuteAsync(null);
+        ChoiceOf(patch, "A.ips", "B.ips")!.OriginCrc32.Should().Be(Crc(Japan));
+        _services.PatchLinks.Load().Links.Should().ContainSingle();
     }
 
     [Fact]

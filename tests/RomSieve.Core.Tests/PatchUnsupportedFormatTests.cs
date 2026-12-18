@@ -240,7 +240,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
         var dat = WriteJapanAndUsa();
         _temp.WriteBytes("patches/Game (Japan) (Hack).aps", Aps);
         (await _services.PatchLinks.UpdateAsync(
-                [new(PatchKey.Of(Aps), PatchLink.Ignore("Game (Japan) (Hack).aps"))],
+                [new(new(PatchKey.Of(Aps), "Game (Japan) (Hack).aps"), PatchLink.Ignore("Game (Japan) (Hack).aps"))],
                 (_, message) => throw new InvalidOperationException(message.Key)))
             .Should().BeTrue();
 

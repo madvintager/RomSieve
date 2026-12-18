@@ -20,7 +20,7 @@ la trouve pour vous par sa somme de contrôle (CRC32), ce qui demande un [fichie
 | **UPS** | `.ups` | le CRC32 et la taille qu'il enregistre | CRC32 du patch, de la ROM d'origine et du résultat |
 | **BPS** | `.bps` | le CRC32 et la taille qu'il enregistre | CRC32 du patch, de la ROM d'origine et du résultat |
 | **xdelta** | `.xdelta`, `.xdelta3`, `.xd3`, `.vcdiff`, `.delta` | votre choix, sinon le CRC32 écrit dans le nom du patch, ou dans son readme | Adler-32 de chaque partie du résultat, quand le patch l'enregistre (xdelta3 le fait par défaut) |
-| **PPF** 1.0, 2.0, 3.0 | `.ppf` | l'extrait de sa ROM qu'il contient, s'il en a un (voir [Extrait des PPF](#extrait-des-ppf)) ; sinon votre choix, puis le CRC32 écrit dans le nom du patch, ou dans son readme | l'extrait et, quand le patch les enregistre, les octets d'origine qu'il remplace ; aucun pour les autres |
+| **PPF** 1.0, 2.0, 3.0 | `.ppf` | l'extrait de sa ROM qu'il contient, s'il en a un (voir [Extrait des PPF](#extrait-des-ppf)) ; sinon votre choix, puis le CRC32 écrit dans le nom du patch, ou dans son readme ; à défaut, il est essayé sur vos ROMs pour vous proposer la sienne (voir [PPF sans extrait](#ppf-sans-extrait)) | l'extrait et, quand le patch les enregistre, les octets d'origine qu'il remplace ; aucun pour les autres |
 
 Le format est lu dans le contenu du fichier, pas seulement dans son extension. UPS et BPS sont les plus sûrs : ils ne
 s'appliquent qu'à la bonne ROM et vérifient leur résultat. Un patch abîmé ou tronqué est refusé avant d'être appliqué.
@@ -94,7 +94,9 @@ que le 1G1R écarte au profit de la version américaine.
   et souvent son nom : une ROM plus petite que ce fichier n'est jamais son origine, et la fenêtre **Patchs** propose la
   ROM de ce nom, puis les ROMs d'environ cette taille (voir [Choisir la ROM du patch](#choisir-la-rom-du-patch)).
 * Un **PPF** qui contient un extrait de sa ROM s'applique à la ROM de la source qui a cet extrait, quel que soit son nom
-  (voir [Extrait des PPF](#extrait-des-ppf)). Sans extrait, sa ROM se trouve comme celle d'un IPS.
+  (voir [Extrait des PPF](#extrait-des-ppf)). Sans extrait, sa ROM se trouve comme celle d'un IPS ; si rien ne la
+  désigne, RomSieve essaie le patch sur vos ROMs et vous propose celle avec laquelle il s'accorde (voir
+  [PPF sans extrait](#ppf-sans-extrait)).
 * Une ROM avec un **en-tête copieur** (iNES pour la NES, en-tête de 512 octets pour la Super Nintendo, en-tête Lynx)
   est cherchée sous ses deux formes, avec et sans en-tête : un patch fait pour l'une ou pour l'autre trouve sa ROM. Le
   patch s'applique à la forme qu'il attend ; l'en-tête du résultat est décrit dans
@@ -120,6 +122,41 @@ rien extraire des archives, et compare.
   appliqué, et seule une ROM qui a l'extrait conviendrait.
 * Un PPF 2.0 enregistre aussi la **taille** de sa ROM : un PPF fait à partir d'une image du disque entier en un seul
   `.bin` ne s'applique pas à la première piste seule, et la raison le dit.
+
+### PPF sans extrait
+
+Un PPF sans extrait, sans choix de votre part ni CRC32 dans son nom ou son readme, est **essayé** sur les ROMs
+identifiées. L'essai se fait en mémoire, pendant la simulation ou le tri : rien n'est écrit, et le patch n'est pas
+appliqué. La ROM avec laquelle il s'accorde est proposée en premier dans la fenêtre **Patchs**, même si le patch ne
+porte pas le nom du jeu : `TK3MarshallLaw.ppf` mène ainsi à *Tekken 3*. Il vous reste à la confirmer.
+
+L'image d'un CD est découpée en **secteurs**, de petits blocs qui portent chacun une somme de contrôle de leur contenu.
+Beaucoup de patchs ne changent que quelques octets d'un secteur, et mettent sa somme à jour. RomSieve pose ces octets
+sur le secteur de votre disque et recalcule la somme :
+
+* **elle est juste dans tous les secteurs vérifiés** : le reste de ces secteurs est bien celui du disque pour lequel le
+  patch a été fait. Le disque est proposé en premier (« Le patch s'accorde avec ce disque : 14 secteurs vérifiés ») ;
+* **elle est fausse dans l'un d'eux** : c'est un autre disque, ou une autre version du jeu. Il n'est plus proposé
+  d'après son nom ni d'après la description du patch. Il le reste si le readme le cite, et la recherche permet toujours
+  de le choisir.
+
+Quand le patch enregistre les octets d'origine qu'il remplace, RomSieve les cherche plutôt dans la ROM, celle d'une
+cartouche comprise (« Cette ROM contient les octets d'origine que le patch enregistre »). Une ROM qui ne les a pas n'est
+pas proposée : le patch refuserait de s'y appliquer.
+
+L'essai est un indice très fort, pas une preuve :
+
+* il ne porte que sur les secteurs que le patch modifie. Deux versions d'un même jeu peuvent les avoir en commun : elles
+  sont alors proposées toutes les deux, et le readme ou la page du patch dit en général laquelle choisir. C'est pourquoi
+  RomSieve n'applique jamais de lui-même un patch à une ROM trouvée ainsi ;
+* il ne dit rien d'un patch qui ne met pas à jour les sommes des secteurs, ou dont les secteurs ne laissent pas de quoi
+  juger : des secteurs réécrits en entier, ou ceux du début du disque, que les jeux d'une même console ont en commun.
+  Les ROMs sont alors proposées d'après les noms, comme pour un IPS.
+
+Les ROMs rangées dans des archives sont essayées aussi, celles que désignent les noms d'abord, mais il faut les
+décompresser : RomSieve s'arrête à 8 Go de données par simulation, et le journal dit alors combien de ROMs n'ont pas
+été essayées. Une fois sorties de leurs archives, elles le seront toutes. L'essai n'a plus lieu pour un patch dont vous
+avez choisi la ROM.
 
 ### Readme des IPS
 
@@ -364,6 +401,7 @@ Un patch qui ne donne aucune version patchée a sa ligne dans le journal, avec s
 | Aucune ROM du DAT n'a ce CRC32 : le patch a été fait pour un autre dump ou pour un hack | Cherchez la ROM que demande le readme du patch ; pour un IPS, un xdelta ou un PPF, choisissez-lui une ROM dans la fenêtre **Patchs** |
 | Aucune ROM du DAT n'a ce CRC32 : … ou pour une autre forme de la ROM que celle que décrit le DAT (avec un autre en-tête copieur, ou sans) | Pour la NES, la Lynx ou la Super Nintendo, le patch a pu être fait pour la ROM avec un en-tête (ou un autre en-tête) quand le DAT la décrit sans, ou l'inverse : un DAT de l'autre forme la nommera. Pour un IPS, un xdelta ou un PPF, choisissez sa ROM et sa **Forme** dans la fenêtre **Patchs** |
 | Le patch ne désigne pas lui-même sa ROM, et ni son nom ni un texte qui l'accompagne ne donnent le CRC32 de la ROM d'origine | Un IPS, un xdelta ou un PPF sans extrait : choisissez sa ROM dans la fenêtre **Patchs** (voir [Choisir la ROM du patch](#choisir-la-rom-du-patch)) |
+| Le patch semble fait pour *nom* : confirmez cette ROM dans la fenêtre Patchs | Un PPF sans extrait, essayé sur vos ROMs, s'accorde avec celle-ci et aucune autre : ouvrez la fenêtre **Patchs** et cliquez sur **Appliquer à cette ROM** (voir [PPF sans extrait](#ppf-sans-extrait)) |
 | Patch illisible | Le fichier est tronqué, abîmé, ou n'est pas un patch |
 | Format de patch non pris en charge : *format* | RomSieve ne sait pas appliquer ce format (APS, RUP…) : appliquez le patch avec un autre outil, ou écartez-le pour ne plus le voir |
 | Le nom du patch donne les CRC32 de plusieurs ROMs de la source | Choisissez la bonne ROM dans la fenêtre **Patchs** |
@@ -451,12 +489,15 @@ d'autre. Pour un IPS, un xdelta ou un autre PPF, le détail demande **Pour quell
   plus : une taille que tant de ROMs partagent n'en désigne aucune. Une ROM plus petite que ce fichier n'est jamais
   proposée, ni appliquée.
 * Pour un **PPF** dont plusieurs ROMs ont l'extrait, ces ROMs seulement (« Cette ROM a l'extrait que le patch contient
-  de la sienne »), celles que son nom désigne en premier. Pour un PPF sans extrait, sa description compte comme un nom,
-  après ceux du patch, de son archive et de son dossier (« La description du patch commence par le titre de cette
-  ROM »).
+  de la sienne »), celles que son nom désigne en premier. Pour un PPF sans extrait, les ROMs avec lesquelles il
+  s'accorde une fois essayé viennent en tête, avant celles du readme et des noms (voir
+  [PPF sans extrait](#ppf-sans-extrait)) ; sa description compte comme un nom, après ceux du patch, de son archive et de
+  son dossier (« La description du patch commence par le titre de cette ROM »).
 * Pour un **jeu sur disque**, c'est une piste qui est proposée : celle que nomme le patch
   (`Jeu (USA) (Track 02).xdelta`), sinon la plus grande piste de données, pour laquelle presque tous les patchs sont
   faits. La recherche donne toutes les pistes, jamais le descripteur.
+* Pour un **jeu en plusieurs disques**, le numéro de disque que donne le nom du patch, de son dossier ou de son archive
+  (`Disc 2`, `CD2`) met ce disque en premier parmi ceux du même jeu.
 * La **recherche**, au-dessus, cherche par nom ou par CRC32 (au moins 6 chiffres hexadécimaux, avec ou sans `0x`) parmi
   toutes les ROMs identifiées par la simulation, quand aucune ROM proposée n'est la bonne : un titre traduit
   (`Super Mario Frères.ips` pour `Super Mario Bros.`) ou abrégé n'en propose aucune. Tous les mots, dans n'importe quel
@@ -511,7 +552,12 @@ si ce tri est le dernier.
   [l'emplacement des fichiers de RomSieve](installation.md#emplacement-des-fichiers-de-romsieve)). Ils valent pour
   tous les profils.
 * Un patch y est reconnu par son contenu, pas par son nom : votre choix le suit s'il est renommé, déplacé, ou rangé dans
-  une archive. Deux copies du même patch ont le même choix.
+  une archive.
+* **Plusieurs patchs au contenu identique** sont reconnus aussi par leur nom : un hack livré avec le même fichier pour
+  chaque disque (`Hack - Disc 1.ppf`, `Hack - Disc 2.ppf`) s'applique ainsi à chacun des disques, et écarter l'un
+  n'écarte pas les autres. Deux copies de même nom ont le même choix. Un tel patch renommé hors de RomSieve peut perdre
+  son choix : vérifiez-le après la simulation suivante. Un choix enregistré par une version plus ancienne reste au patch
+  dont il porte le nom ; choisissez la ROM des autres.
 * Aucun choix ne modifie de fichier. **Défaire**, au bout de la ligne qui dit votre dernier changement pour le patch
   sélectionné, le défait : le patch reprend son choix ou son nom d'avant, qui n'est pas forcément le choix automatique.
   Chaque changement se défait à son tour (Ctrl+Z, hors d'un champ de texte), jusqu'à la prochaine simulation ; ensuite,

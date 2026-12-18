@@ -463,7 +463,8 @@ public sealed partial class PatchRowViewModel : ObservableObject
         },
         PatchRowState.Ignored => _owner.Tr("patches.state_ignored"),
         PatchRowState.Automatic => _owner.Tr("patches.state_automatic"),
-        PatchRowState.ToMatch when Reason is null || Reason.Key == "reason.patch_no_crc" => _owner.Tr("patches.state_to_match"),
+        // Not « confirm it in the Patches window », which is this one: the ROM proposed stands below with its reason
+        PatchRowState.ToMatch when Reason is null || Reason.Key is "reason.patch_no_crc" or "reason.patch_confirm_origin" => _owner.Tr("patches.state_to_match"),
         _ => Reason is null ? string.Empty : _owner.Format(Reason)
     };
 

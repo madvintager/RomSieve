@@ -330,6 +330,54 @@ public sealed class CliPatchTests : IDisposable
     }
 
     [Fact]
+    public async Task Patches_ShouldProposeTheDiscAPpfIsConsistentWith_ToBeConfirmed()
+    {
+        var disc = DiscImage.Create(1, 24);
+        var source = _temp.CreateSubdirectory("discs");
+        var patches = _temp.CreateSubdirectory("ppf");
+        _temp.WriteBytes("discs/Fighter 3 (Europe).bin", disc);
+        _temp.WriteBytes("ppf/TK3Law.ppf", Ppf3(PpfDiff(disc, DiscImage.WithData(disc, 18, 100, Ascii("A line of the translated game")))));
+        var dat = _temp.WriteText("dat/psx.dat", $"""
+            <?xml version="1.0"?><datafile><header><name>Sony - PlayStation</name><homepage>redump.org</homepage></header>
+            <game name="Fighter 3 (Europe)"><description>Fighter 3 (Europe)</description><rom name="Fighter 3 (Europe).bin" size="{disc.Length}" crc="{Crc(disc):x8}"/></game></datafile>
+            """);
+        string[] command = ["patches", "--source", source, "--dat", dat, "--patches", patches];
+
+        var result = await RunAsync(command);
+
+        result.ExitCode.Should().Be(ExitCodes.Success, result.Error);
+        result.Output.Should().Contain("0 patched versions, 1 patch not applied");
+        result.Output.Should().Contain("Not applied, TK3Law.ppf: The patch seems made for Fighter 3 (Europe).bin: confirm this ROM in the Patches window");
+        result.Output.Should().Contain($"ROM proposed: Fighter 3 (Europe).bin, CRC32 {Crc(disc):X8} (The patch is consistent with this disc: 1 sector checked)");
+        File.Exists(LinksPath).Should().BeFalse("a ROM proposed is never taken");
+
+        (await RunAsync([.. command, "--link", "TK3Law.ppf", "--rom", "Fighter 3 (Europe).bin", "--yes"])).ExitCode.Should().Be(ExitCodes.Success);
+        (await RunAsync(command)).Output.Should().Contain("1 patched version, 0 patches not applied");
+    }
+
+    [Fact]
+    public async Task Patches_OfTheSameContent_ShouldEachHaveTheirChoice()
+    {
+        var patches = _temp.CreateSubdirectory("twins");
+        var patch = Ppf1([new(100, Ascii("Hello"))]);
+        _temp.WriteBytes("twins/A.ppf", patch);
+        _temp.WriteBytes("twins/B.ppf", patch);
+        string[] command = ["patches", "--patches", patches];
+
+        (await RunAsync([.. command, "--link", "A.ppf", "--rom", "Game (Japan).sfc", "--yes"])).ExitCode.Should().Be(ExitCodes.Success);
+        (await RunAsync([.. command, "--auto", "B.ppf", "--yes"])).ExitCode.Should().Be(ExitCodes.InvalidArguments, "it has no choice of its own");
+        (await RunAsync([.. command, "--link", "B.ppf", "--rom", "Game (USA).sfc", "--yes"])).ExitCode.Should().Be(ExitCodes.Success);
+
+        var both = await RunAsync(command);
+        both.Output.Should().Contain("Applied, A.ppf: to Game (Japan).sfc").And.Contain("Applied, B.ppf: to Game (USA).sfc");
+
+        (await RunAsync([.. command, "--ignore", "A.ppf", "--yes"])).ExitCode.Should().Be(ExitCodes.Success);
+        (await RunAsync(command)).Output.Should().Contain("Set aside, A.ppf").And.Contain("Applied, B.ppf: to Game (USA).sfc");
+        (await RunAsync([.. command, "--auto", "A.ppf", "--yes"])).ExitCode.Should().Be(ExitCodes.Success);
+        (await RunAsync(command)).Output.Should().Contain("Not applied, A.ppf").And.Contain("Applied, B.ppf: to Game (USA).sfc");
+    }
+
+    [Fact]
     public async Task Patches_ShouldListAPatchOfAFormatNotSupported_WithItsReason_AndSetItAside()
     {
         _temp.WriteBytes("patches/Game (Hack).aps", [.. Ascii("APS10"), 1, 2, 3]);

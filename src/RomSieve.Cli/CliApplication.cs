@@ -1066,7 +1066,9 @@ public sealed class CliApplication
             .DistinctBy(p => p.File)
             .ToList();
         var linkService = services.GetRequiredService<IPatchLinkService>();
-        var recorded = linkService.Load().Links;
+        var recorded = linkService.Load();
+        var contents = patches.Select(p => (p.Key, p.File.DisplayName)).ToList();
+        PatchIdentity IdentityOf(SimulatedPatch patch) => PatchIdentity.Among(contents, patch.Key!.Value, patch.File.DisplayName);
 
         string? error = null;
         SimulatedPatch? Find(string option, string name)
@@ -1145,7 +1147,7 @@ public sealed class CliApplication
                 return Fail(ExitCodes.InvalidArguments, error!);
             }
 
-            if (!recorded.ContainsKey(patch.Key!.Value))
+            if (recorded.ChoiceOf(IdentityOf(patch)) is null)
             {
                 return Fail(ExitCodes.InvalidArguments, Tr("cli.patches_auto_none", ("name", describe(patch.File))));
             }
@@ -1167,7 +1169,7 @@ public sealed class CliApplication
         }
 
         var saved = await linkService.UpdateAsync(
-            [.. changes.Select(c => new KeyValuePair<PatchKey, PatchLink?>(c.Patch.Key!.Value, c.Link))],
+            [.. changes.Select(c => KeyValuePair.Create(IdentityOf(c.Patch), c.Link))],
             (level, message) => WriteLine($"[{level.ToTag()}] {_localization.Format(message)}"),
             cancellationToken);
         if (!saved)

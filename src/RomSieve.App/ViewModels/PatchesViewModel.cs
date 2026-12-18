@@ -252,7 +252,10 @@ public sealed partial class PatchesViewModel : ViewModelBase
         try
         {
             var links = versions.Select(v => (Version: v, Link: PatchLink.Ignore(v.File.DisplayName))).ToList();
-            if (!await _links.UpdateAsync([.. links.Select(l => new KeyValuePair<PatchKey, PatchLink?>(l.Version.Key, l.Link))], _log))
+            var folder = ContentsOfLastRun();
+            if (!await _links.UpdateAsync(
+                [.. links.Select(l => KeyValuePair.Create(PatchIdentity.Among(folder, l.Version.Key, l.Version.File.DisplayName), (PatchLink?)l.Link))],
+                _log))
             {
                 return;
             }
@@ -304,8 +307,10 @@ public sealed partial class PatchesViewModel : ViewModelBase
         Load();
         if (selected is not null)
         {
-            // The same patch, known by its content; a patch that could not be read, by its file
-            SelectedRow = Rows.FirstOrDefault(r => selected.Key is { } key ? r.Key == key : r.File == selected.File) ?? SelectedRow;
+            // The same patch, by its file, then by its content when it was moved meanwhile
+            SelectedRow = Rows.FirstOrDefault(r => r.File == selected.File)
+                ?? Rows.FirstOrDefault(r => selected.Key is { } key && r.Key == key)
+                ?? SelectedRow;
         }
     }
 
@@ -325,8 +330,9 @@ public sealed partial class PatchesViewModel : ViewModelBase
         _detectCopierHeaders = config?.Filters.DetectCopierHeaders ?? true;
         var items = _lastItems();
         var stats = _lastStats();
-        var links = _links.Load().Links;
-        PatchLink? LinkOf(PatchKey? key) => key is { } k ? links.GetValueOrDefault(k) : null;
+        var links = _links.Load();
+        var folder = ContentsOfLastRun();
+        PatchLink? LinkOf(PatchKey? key, PatchFile file) => key is { } k ? links.ChoiceOf(PatchIdentity.Among(folder, k, file.DisplayName)) : null;
 
         _searchable = [.. PatchMatcher.OriginsOf(items)
             .OrderBy(it => it.DisplayName, StringComparer.CurrentCultureIgnoreCase)
@@ -344,7 +350,7 @@ public sealed partial class PatchesViewModel : ViewModelBase
                 unapplied.CanBeGivenARom,
                 toMatch ? PatchRowState.ToMatch : PatchRowState.Unfixable,
                 LocationOf(unapplied.File),
-                LinkOf(unapplied.Key),
+                LinkOf(unapplied.Key, unapplied.File),
                 unapplied.Reason,
                 description: unapplied.Description);
             if (toMatch)
@@ -387,7 +393,7 @@ public sealed partial class PatchesViewModel : ViewModelBase
                 version.CanBeGivenARom,
                 PatchRowState.Applied,
                 LocationOf(version.File),
-                LinkOf(version.Key),
+                LinkOf(version.Key, version.File),
                 source: version.CrcSource,
                 currentOrigin: version.Origin,
                 currentCrc32: version.SourceCrc32,
@@ -419,7 +425,7 @@ public sealed partial class PatchesViewModel : ViewModelBase
                 ignored.CanBeGivenARom,
                 PatchRowState.Ignored,
                 LocationOf(ignored.File),
-                LinkOf(ignored.Key) ?? PatchLink.Ignore(ignored.File.DisplayName),
+                LinkOf(ignored.Key, ignored.File) ?? PatchLink.Ignore(ignored.File.DisplayName),
                 description: ignored.Description));
         }
 
@@ -438,6 +444,22 @@ public sealed partial class PatchesViewModel : ViewModelBase
         NotifyIgnoreShown();
         NotifyFooter();
     }
+
+    /// <summary>The content and the name of every patch of the last run, to tell apart those of the same content.</summary>
+    private List<(PatchKey? Key, string Name)> ContentsOfLastRun()
+    {
+        var stats = _lastStats();
+        return
+        [
+            .. (stats?.UnappliedPatches ?? []).Select(p => (p.Key, p.File.DisplayName)),
+            .. PatchedVersions(_lastItems()).Select(p => ((PatchKey?)p.Key, p.File.DisplayName)),
+            .. (stats?.IgnoredPatches ?? []).Select(p => ((PatchKey?)p.Key, p.File.DisplayName))
+        ];
+    }
+
+    /// <summary>A patch of the list among the others, under the names they have now.</summary>
+    private PatchIdentity IdentityOf(PatchRowViewModel row) =>
+        PatchIdentity.Among(Rows.Select(r => (r.Key, r.Name)), row.Key!.Value, row.Name);
 
     /// <summary>The patches applied by the run, once each.</summary>
     private static IEnumerable<PatchedVersion> PatchedVersions(IEnumerable<ProcessItem> items) =>
@@ -668,10 +690,12 @@ public sealed partial class PatchesViewModel : ViewModelBase
         IsBusy = true;
         try
         {
+            var before = IdentityOf(row);
             var result = (await _naming.RenameAsync(_patchDir, [new PatchRename(row.File, crc)], _log)).Single();
             if (result.IsRenamed)
             {
                 row.Renamed(result);
+                await KeepChoiceAsync(row, before);
             }
             else
             {
@@ -716,10 +740,12 @@ public sealed partial class PatchesViewModel : ViewModelBase
                 row.Chosen(link, origin);
             }
 
+            var before = IdentityOf(row);
             var result = (await _naming.RenameAsync(_patchDir, [new PatchRename(row.File, null)], _log)).Single();
             if (result.IsRenamed)
             {
                 row.Renamed(result);
+                await KeepChoiceAsync(row, before);
             }
             else
             {
@@ -749,10 +775,12 @@ public sealed partial class PatchesViewModel : ViewModelBase
         {
             if (row.LastRenaming is { } renaming)
             {
+                var before = IdentityOf(row);
                 var result = await _naming.UndoAsync(_patchDir, renaming, _log);
                 if (result.IsUndone)
                 {
                     row.Undone();
+                    await KeepChoiceAsync(row, before);
                 }
                 else
                 {
@@ -802,12 +830,28 @@ public sealed partial class PatchesViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// After a renaming, records the choice of a patch under its new name when others have the same content, since the name
+    /// alone tells them apart. A patch alone of its content is known whatever its name.
+    /// </summary>
+    private async Task KeepChoiceAsync(PatchRowViewModel row, PatchIdentity before)
+    {
+        if (before.HasTwins && row.Link is { } link
+            && await RecordAsync([new(before, null), new(IdentityOf(row), link)]) is { } refusal)
+        {
+            row.ResultText = refusal;
+        }
+    }
+
     /// <summary>Writes choices in one step; the reason of a refusal, or <see langword="null"/> once written.</summary>
-    private async Task<string?> SaveAsync(IReadOnlyList<(PatchRowViewModel Row, PatchLink? Link)> choices)
+    private Task<string?> SaveAsync(IReadOnlyList<(PatchRowViewModel Row, PatchLink? Link)> choices) =>
+        RecordAsync([.. choices.Select(c => KeyValuePair.Create(IdentityOf(c.Row), c.Link))]);
+
+    private async Task<string?> RecordAsync(IReadOnlyCollection<KeyValuePair<PatchIdentity, PatchLink?>> choices)
     {
         LocalizedMessage? refusal = null;
         var saved = await _links.UpdateAsync(
-            [.. choices.Select(c => new KeyValuePair<PatchKey, PatchLink?>(c.Row.Key!.Value, c.Link))],
+            choices,
             (level, message) =>
             {
                 _log(level, message);

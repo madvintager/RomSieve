@@ -70,7 +70,8 @@ public interface IPatchService
 /// <summary>
 /// The choice of the user for each patch (<see cref="PatchLink"/>: the ROM it applies to, or set aside), kept in
 /// <c>patch_links.json</c> next to the configuration file in use, and never in the folder of the patches: choosing
-/// changes no file of the user. A patch is known by its content (<see cref="PatchKey"/>). The file is read again at each
+/// changes no file of the user. A patch is known by its content (<see cref="PatchKey"/>), and by its name when several
+/// patches of the folder have the same one (<see cref="PatchIdentity"/>). The file is read again at each
 /// <see cref="Load"/>, so that a choice made by the command line is seen by the interface, and written in one step. A
 /// file that cannot be read is never lost: it is copied aside before being emptied or, failing that, left as it is
 /// and never written; a file of a newer format is left as it is and never written.
@@ -87,10 +88,11 @@ public interface IPatchLinkService
     /// Sets the choice of each patch of <paramref name="changes"/> (<see langword="null"/>: back to the automatic
     /// choice), reading the file again first so that a choice made elsewhere meanwhile is kept, then writing it in one
     /// step. Returns <see langword="false"/>, saying why to <paramref name="log"/>, when the file cannot be written:
-    /// nothing is changed then.
+    /// nothing is changed then. A choice that held for all the patches of one content, under a name none of them bears, is
+    /// first recorded for each of them, so that changing one leaves the others as they were.
     /// </summary>
     Task<bool> UpdateAsync(
-        IReadOnlyCollection<KeyValuePair<PatchKey, PatchLink?>> changes,
+        IReadOnlyCollection<KeyValuePair<PatchIdentity, PatchLink?>> changes,
         Action<LogLevel, LocalizedMessage> log,
         CancellationToken cancellationToken = default);
 
