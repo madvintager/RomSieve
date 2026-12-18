@@ -5,7 +5,7 @@ using System.Text;
 namespace RomSieve.Core.Tests.Fixtures;
 
 /// <summary>
-/// Minimal encoders of IPS, IPS32, UPS and BPS patches, written for the tests from the specifications (see
+/// Minimal encoders of IPS, IPS32, UPS, BPS and PPF patches, written for the tests from the specifications (see
 /// <c>PlanPatch.md</c>, annex), independently of the decoders of the Core: a patch built here and applied by
 /// <c>PatchService</c> must give back its result. Synthetic data only: no patch of a real game.
 /// </summary>
@@ -343,6 +343,109 @@ internal static class PatchTestEncoder
         }
 
         return (actions, [.. target]);
+    }
+
+    // =========================================================================
+    // PPF
+    // =========================================================================
+
+    /// <summary>Where the validation block of a PPF is read in a raw image, and its size.</summary>
+    public const int PpfBlockOffset = 0x9320;
+    public const int PpfBlockSize = 1024;
+
+    /// <summary>A record of a PPF patch: 255 bytes at most, with the bytes it replaces for a PPF 3.0 that holds its undo data.</summary>
+    public sealed record PpfRecord(ulong Offset, byte[] Data, byte[]? Undo = null);
+
+    /// <summary>The start of a PPF: its signature, its version and its description, padded to 50 characters.</summary>
+    private static List<byte> PpfStart(int version, string description) =>
+        [.. Ascii($"PPF{version}0"), (byte)(version - 1), .. Ascii(description.PadRight(50))];
+
+    /// <summary>A PPF 1.0 patch: records of a 4-byte offset, nothing of the source.</summary>
+    public static byte[] Ppf1(IEnumerable<PpfRecord> records, string description = "") =>
+        [.. PpfStart(1, description), .. PpfRecords(records, offsetSize: 4, undo: false)];
+
+    /// <summary>A PPF 2.0 patch: the size of the source and its validation block, then the records of a PPF 1.0.</summary>
+    public static byte[] Ppf2(uint sourceSize, byte[] block, IEnumerable<PpfRecord> records, string description = "") =>
+        [.. PpfStart(2, description), .. LittleEndian(sourceSize), .. block, .. PpfRecords(records, offsetSize: 4, undo: false)];
+
+    /// <summary>A PPF 3.0 patch: 8-byte offsets, with or without a validation block and undo data.</summary>
+    public static byte[] Ppf3(
+        IEnumerable<PpfRecord> records,
+        byte[]? block = null,
+        string description = "",
+        byte imageType = 0,
+        bool undo = false) =>
+        [
+            .. PpfStart(3, description),
+            imageType,
+            (byte)(block is null ? 0 : 1),
+            (byte)(undo ? 1 : 0),
+            0,
+            .. block ?? [],
+            .. PpfRecords(records, offsetSize: 8, undo)
+        ];
+
+    /// <summary>The validation block of a source, as a PPF made from it records it.</summary>
+    public static byte[] PpfBlock(byte[] source, int offset = PpfBlockOffset) => source[offset..(offset + PpfBlockSize)];
+
+    /// <summary>The <c>FILE_ID.DIZ</c> a PPF may end with.</summary>
+    public static byte[] PpfFileId(string text) =>
+        [.. Ascii("@BEGIN_FILE_ID.DIZ"), .. Ascii(text), .. Ascii("@END_FILE_ID.DIZ"), (byte)text.Length, (byte)(text.Length >> 8)];
+
+    /// <summary>
+    /// The records from <paramref name="source"/> to <paramref name="target"/>, which cannot be shorter: a run of differing
+    /// bytes each, of 255 bytes at most, with the bytes of the source they replace (zeros past its end).
+    /// </summary>
+    public static List<PpfRecord> PpfDiff(byte[] source, byte[] target)
+    {
+        if (target.Length < source.Length)
+        {
+            throw new ArgumentException("A PPF has no truncation: the target cannot be shorter.");
+        }
+
+        var records = new List<PpfRecord>();
+        bool Differs(int p) => p >= source.Length || source[p] != target[p];
+        var i = 0;
+        while (i < target.Length)
+        {
+            if (!Differs(i))
+            {
+                i++;
+                continue;
+            }
+
+            var start = i;
+            while (i < target.Length && Differs(i) && i - start < byte.MaxValue)
+            {
+                i++;
+            }
+
+            var undo = new byte[i - start];
+            for (var k = start; k < Math.Min(i, source.Length); k++)
+            {
+                undo[k - start] = source[k];
+            }
+
+            records.Add(new PpfRecord((ulong)start, target[start..i], undo));
+        }
+
+        return records;
+    }
+
+    private static byte[] PpfRecords(IEnumerable<PpfRecord> records, int offsetSize, bool undo)
+    {
+        var bytes = new List<byte>();
+        foreach (var record in records)
+        {
+            var offset = new byte[8];
+            BinaryPrimitives.WriteUInt64LittleEndian(offset, record.Offset);
+            bytes.AddRange(offset[..offsetSize]);
+            bytes.Add((byte)record.Data.Length);
+            bytes.AddRange(record.Data);
+            bytes.AddRange(undo ? record.Undo! : []);
+        }
+
+        return [.. bytes];
     }
 
     // =========================================================================

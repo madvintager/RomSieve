@@ -212,7 +212,7 @@ public sealed class PatchesViewModelTests : IDisposable
         unfixable.State.Should().Be(PatchRowState.Unfixable);
         unfixable.StateMark.Should().Be("✗");
         unfixable.CanChoose.Should().BeFalse();
-        unfixable.ApplyTooltip.Should().StartWith("Un UPS ou un BPS désigne lui-même sa ROM");
+        unfixable.ApplyTooltip.Should().StartWith("Un UPS, un BPS ou un PPF qui contient un extrait de sa ROM la désigne lui-même");
         unfixable.StatusText.Should().StartWith("Aucune ROM du DAT n'a le CRC32");
         unfixable.CanIgnore.Should().BeTrue("setting it aside silences it");
 
@@ -669,6 +669,105 @@ public sealed class PatchesViewModelTests : IDisposable
         row.StatusText.Should().Be("Le patch a été fait à partir d'un descripteur, Game (Japan).cue, et non d'une piste : aucune ROM n'est son origine");
         row.CanBeGivenARom.Should().BeFalse();
         row.CanIgnore.Should().BeTrue();
+    }
+
+    /// <summary>A ROM large enough to hold the block a PPF compares, which lies at 0x9320.</summary>
+    private static readonly byte[] Disc = Data(21, 0xA000);
+
+    /// <summary><paramref name="source"/> with a few bytes changed at <paramref name="offset"/>, outside of that block.</summary>
+    private static byte[] Change(byte[] source, int offset)
+    {
+        var changed = (byte[])source.Clone();
+        for (var i = 0; i < 20; i++)
+        {
+            changed[offset + i] ^= 0x5A;
+        }
+
+        return changed;
+    }
+
+    [Fact]
+    public async Task APpfWithAnExtractOfItsRom_ShouldApplyToIt_AndShowItsDescription()
+    {
+        WriteJapanAndUsa(("Disc (Japan).sfc", Disc));
+        _temp.WriteBytes("patches/Traduction.ppf", Ppf3(PpfDiff(Disc, Change(Disc, 2000)), PpfBlock(Disc), "French translation v1.0"));
+        var window = await LoadAsync();
+
+        var row = Row(window, "Traduction.ppf");
+        row.State.Should().Be(PatchRowState.Applied);
+        row.StatusText.Should().Be("Appliqué à Disc (Japan).sfc : le patch contient un extrait de sa ROM, et le vérifie");
+        row.HasDescription.Should().BeTrue();
+        row.DescriptionText.Should().Be("Description : French translation v1.0");
+        row.CanBeGivenARom.Should().BeFalse("it would refuse any other ROM");
+        row.CanChoose.Should().BeFalse();
+        row.CanWriteName.Should().BeFalse("only the name of an IPS gives its ROM to other tools");
+        row.CanIgnore.Should().BeTrue("any patch can be set aside");
+    }
+
+    [Fact]
+    public async Task APpfWhoseExtractSeveralRomsHave_ShouldBeProposedThem_AndFollowTheChoice()
+    {
+        var rev1 = Change(Disc, 100);
+        WriteJapanAndUsa(("Disc (Japan).sfc", Disc), ("Disc (Japan) (Rev 1).sfc", rev1));
+        var patch = Ppf3(PpfDiff(Disc, Change(Disc, 2000)), PpfBlock(Disc));
+        _temp.WriteBytes("patches/Traduction.ppf", patch);
+        var window = await LoadAsync();
+        var row = Row(window, "Traduction.ppf");
+        row.State.Should().Be(PatchRowState.ToMatch);
+        row.HasDescription.Should().BeFalse("this one has none");
+        row.CanBeGivenARom.Should().BeTrue("its extract does not tell which of the two");
+        row.Origins.Select(o => o.Label).Should().BeEquivalentTo("Disc (Japan).sfc", "Disc (Japan) (Rev 1).sfc");
+        row.Origins.Select(o => o.Reason).Should().AllBe("Cette ROM a l'extrait que le patch contient de la sienne");
+        window.SelectedRow = row;
+        row.SelectedOrigin = row.Origins.Single(o => o.Label == "Disc (Japan) (Rev 1).sfc");
+        await row.FormsLoading;
+
+        await window.ApplyCommand.ExecuteAsync(null);
+
+        LinkOf(patch).Should().Be(PatchLink.ToOrigin("Traduction.ppf", Crc(rev1), "Disc (Japan) (Rev 1).sfc"));
+        await SimulateAsync();
+        PatchedVersion().Origin.DisplayName.Should().Be("Disc (Japan) (Rev 1).sfc");
+        PatchedVersion().CrcSource.Should().Be(PatchCrcSource.Link);
+        PatchedVersion().CanBeGivenARom.Should().BeTrue("the choice can be changed");
+    }
+
+    [Fact]
+    public async Task APpfWhoseExtractNoRomHas_ShouldBeUnfixable_AndShowItsDescription()
+    {
+        WriteJapanAndUsa(("Disc (Japan).sfc", Disc));
+        var other = Data(22, 0xA000);
+        _temp.WriteBytes("patches/Disc (Japan).ppf", Ppf3(PpfDiff(other, Change(other, 2000)), PpfBlock(other), "For another disc"));
+        var window = await LoadAsync();
+
+        var row = Row(window, "Disc (Japan).ppf");
+        row.State.Should().Be(PatchRowState.Unfixable, "it would refuse every ROM of the source, even the one of its name");
+        row.StatusText.Should().StartWith("Aucune ROM identifiée dans la source n'a l'extrait que le patch contient de la sienne");
+        row.DescriptionText.Should().Be("Description : For another disc");
+        row.Origins.Should().BeEmpty();
+        row.CanBeGivenARom.Should().BeFalse();
+        row.CanIgnore.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task APpfWithoutExtract_ShouldTakeARom_LikeAnIps()
+    {
+        WriteJapanAndUsa();
+        var patch = Ppf1(PpfDiff(Japan, Change(Japan, 2000)), "Game (Japan) in French");
+        _temp.WriteBytes("patches/patch.ppf", patch);
+        var window = await LoadAsync();
+        var row = Row(window, "patch.ppf");
+        row.State.Should().Be(PatchRowState.ToMatch);
+        row.CanBeGivenARom.Should().BeTrue();
+        row.SelectedOrigin!.Label.Should().Be("Game (Japan).sfc");
+        row.SelectedOrigin.Reason.Should().StartWith("La description du patch commence par");
+        window.SelectedRow = row;
+        await row.FormsLoading;
+
+        await window.ApplyCommand.ExecuteAsync(null);
+
+        LinkOf(patch).Should().Be(PatchLink.ToOrigin("patch.ppf", Crc(Japan), "Game (Japan).sfc"));
+        row.State.Should().Be(PatchRowState.Applied);
+        row.CanWriteName.Should().BeFalse("only the name of an IPS gives its ROM to other tools");
     }
 
     [Fact]

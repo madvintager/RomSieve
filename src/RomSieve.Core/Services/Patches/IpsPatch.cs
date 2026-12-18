@@ -1,5 +1,4 @@
 using System.IO;
-using System.IO.Hashing;
 using RomSieve.Core.Models;
 
 namespace RomSieve.Core.Services;
@@ -99,22 +98,7 @@ internal static class IpsPatch
         var finalSize = header.TargetSizeFor(sourceLength);
         var origin = target.Position;
         var buffer = new byte[64 * 1024];
-
-        // The source first, then zeros up to the furthest record, written rather than left to the file system
-        var reader = new SequentialSource(source, sourceOffset, sourceLength);
-        int read;
-        while ((read = await reader.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-        }
-
-        Array.Clear(buffer);
-        for (var remaining = grownSize - sourceLength; remaining > 0;)
-        {
-            var n = (int)Math.Min(remaining, buffer.Length);
-            await target.WriteAsync(buffer.AsMemory(0, n), cancellationToken).ConfigureAwait(false);
-            remaining -= n;
-        }
+        var sourceCrc = await RecordPatches.CopySourceAsync(source, sourceOffset, sourceLength, grownSize, target, cancellationToken).ConfigureAwait(false);
 
         // The records, in the order of the file
         var position = SignatureLength;
@@ -150,19 +134,8 @@ internal static class IpsPatch
             target.SetLength(origin + finalSize);
         }
 
-        // The records are written out of order: the CRC32 of the result is read back
-        await target.FlushAsync(cancellationToken).ConfigureAwait(false);
-        target.Seek(origin, SeekOrigin.Begin);
-        var crc = new Crc32();
-        for (var remaining = finalSize; remaining > 0;)
-        {
-            var n = (int)Math.Min(remaining, buffer.Length);
-            await target.ReadExactlyAsync(buffer.AsMemory(0, n), cancellationToken).ConfigureAwait(false);
-            crc.Append(buffer.AsSpan(0, n));
-            remaining -= n;
-        }
-
-        return new PatchResult(finalSize, crc.GetCurrentHashAsUInt32(), reader.Crc32);
+        var crc = await RecordPatches.ReadBackAsync(target, origin, finalSize, cancellationToken).ConfigureAwait(false);
+        return new PatchResult(finalSize, crc, sourceCrc);
     }
 
     /// <summary>A record: data copied from the patch, or a run of one byte (RLE).</summary>

@@ -263,6 +263,7 @@ public sealed partial class GuiTests
                         apply.Content.Should().Be("Appliquer à cette ROM");
                         patchesWindow.FindControl<Button>("BtnPatchWriteName")!.IsEffectivelyVisible.Should().BeFalse("the patch is applied to no ROM");
                         patchesWindow.FindControl<Control>("PanelPatchFile")!.IsVisible.Should().BeFalse("nothing to rename, no block of the file");
+                        patchesWindow.FindControl<Control>("LblPatchDescription")!.IsVisible.Should().BeFalse("an IPS has no description");
                         patchesWindow.FindControl<Control>("LblPatchLastChange")!.IsVisible.Should().BeFalse("nothing changed yet");
                         patchesWindow.FindControl<Button>("BtnPatchAutomatic")!.IsEffectivelyVisible.Should().BeFalse("no choice is recorded");
                         CaptureLotStep(patchesWindow, "patches");

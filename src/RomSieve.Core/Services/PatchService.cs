@@ -5,14 +5,14 @@ using RomSieve.Core.Models;
 namespace RomSieve.Core.Services;
 
 /// <summary>
-/// Reads and applies IPS, IPS32, UPS, BPS and xdelta patches (<see cref="IPatchService"/>). The decoders are
-/// <see cref="IpsPatch"/>, <see cref="UpsPatch"/>, <see cref="BpsPatch"/> and <see cref="XdeltaPatch"/>; their rules
-/// and sources are in their comments. Stateless: one instance serves every run.
+/// Reads and applies IPS, IPS32, UPS, BPS, xdelta and PPF patches (<see cref="IPatchService"/>). The decoders are
+/// <see cref="IpsPatch"/>, <see cref="UpsPatch"/>, <see cref="BpsPatch"/>, <see cref="XdeltaPatch"/> and
+/// <see cref="PpfPatch"/>; their rules and sources are in their comments. Stateless: one instance serves every run.
 /// </summary>
 public sealed class PatchService : IPatchService
 {
     /// <summary>
-    /// Largest patch read in memory, in bytes (IPS, IPS32, UPS, BPS): a patch only holds the differences. An xdelta is
+    /// Largest patch read in memory, in bytes (IPS, IPS32, UPS, BPS, PPF): a patch only holds the differences. An xdelta is
     /// read in a stream, up to <see cref="MaxStreamedPatchSize"/>.
     /// </summary>
     public const int MaxPatchSize = 256 * 1024 * 1024;
@@ -30,7 +30,7 @@ public sealed class PatchService : IPatchService
     public const long MaxTargetSize = 16L * 1024 * 1024 * 1024;
 
     /// <summary>Extensions of the patch files read (<see cref="DetectFormat"/>).</summary>
-    public static IReadOnlyList<string> Extensions { get; } = [".ips", ".ips32", ".ups", ".bps", ".xdelta", ".xdelta3", ".xd3", ".vcdiff", ".delta"];
+    public static IReadOnlyList<string> Extensions { get; } = [".ips", ".ips32", ".ups", ".bps", ".xdelta", ".xdelta3", ".xd3", ".vcdiff", ".delta", ".ppf"];
 
     /// <summary>Whether <paramref name="fileName"/> has the extension of a patch, case ignored.</summary>
     public static bool HasPatchExtension(string fileName) =>
@@ -42,7 +42,6 @@ public sealed class PatchService : IPatchService
     /// </summary>
     private static readonly Dictionary<string, string> UnsupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        [".ppf"] = "PPF",
         [".aps"] = "APS",
         [".ebp"] = "EBP",
         [".rup"] = "RUP",
@@ -55,7 +54,7 @@ public sealed class PatchService : IPatchService
     /// <summary>
     /// Signatures of the formats RomSieve does not apply, with the name of their format: they name the format of a file
     /// whatever its extension (an xdelta 1.x file has the extension of an xdelta 3 one; a VCDIFF of another version than
-    /// that of xdelta3 has its first three bytes).
+    /// that of xdelta3 has its first three bytes, and a PPF of an unknown version the first three of the others).
     /// </summary>
     private static readonly (byte[] Signature, string Format)[] UnsupportedSignatures =
     [
@@ -80,7 +79,7 @@ public sealed class PatchService : IPatchService
         HasPatchExtension(fileName) || UnsupportedExtensions.ContainsKey(Path.GetExtension(fileName));
 
     /// <summary>
-    /// Name of the format of a patch RomSieve does not apply (<c>xdelta</c>, <c>PPF</c>…), from the first bytes of the file
+    /// Name of the format of a patch RomSieve does not apply (<c>APS</c>, <c>xdelta 1</c>…), from the first bytes of the file
     /// (<see cref="UnsupportedSignatureLength"/>), then from its extension; <see langword="null"/> for a file of neither,
     /// such as an IPS whose signature is damaged.
     /// </summary>
@@ -128,6 +127,7 @@ public sealed class PatchService : IPatchService
         return UpsPatch.IsSignature(start) ? PatchFormat.Ups
             : BpsPatch.IsSignature(start) ? PatchFormat.Bps
             : XdeltaPatch.IsSignature(start) ? PatchFormat.Xdelta
+            : PpfPatch.IsSignature(start) ? PatchFormat.Ppf
             : null;
     }
 
@@ -175,6 +175,11 @@ public sealed class PatchService : IPatchService
         if (BpsPatch.IsSignature(patch))
         {
             return BpsPatch.ReadHeader(patch);
+        }
+
+        if (PpfPatch.IsSignature(patch))
+        {
+            return PpfPatch.ReadHeader(patch);
         }
 
         if (XdeltaPatch.IsSignature(patch))
@@ -276,6 +281,11 @@ public sealed class PatchService : IPatchService
         if (UpsPatch.IsSignature(span))
         {
             return UpsPatch.ApplyAsync(patch, source, sourceOffset, sourceLength, target, cancellationToken);
+        }
+
+        if (PpfPatch.IsSignature(span))
+        {
+            return PpfPatch.ApplyAsync(patch, source, sourceOffset, sourceLength, target, cancellationToken);
         }
 
         return BpsPatch.IsSignature(span)

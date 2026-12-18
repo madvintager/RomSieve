@@ -276,6 +276,12 @@
               <TextBlock Classes="hint"
                          Text="{Binding SelectedRow.Location, FallbackValue=''}"
                          IsVisible="{Binding SelectedRow.HasLocation, FallbackValue=False}" />
+              <!-- What a PPF says of itself: often its game and its version, when its file name tells little -->
+              <TextBlock x:Name="LblPatchDescription"
+                         Classes="hint"
+                         TextWrapping="Wrap"
+                         Text="{Binding SelectedRow.DescriptionText, FallbackValue=''}"
+                         IsVisible="{Binding SelectedRow.HasDescription, FallbackValue=False}" />
               <!-- Where it stands, then the link that forgets the choice of the user, next to the state it undoes. The run and
                    its link touch: a line break between them would add a space before the dot -->
               <DockPanel Margin="0,8,0,0">

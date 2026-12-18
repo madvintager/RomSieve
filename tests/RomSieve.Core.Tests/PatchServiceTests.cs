@@ -55,6 +55,9 @@ public sealed class PatchServiceTests
     [InlineData("Game.ips32", "IPS32", PatchFormat.Ips32)]
     [InlineData("Game.ups", "UPS1", PatchFormat.Ups)]
     [InlineData("Game.bps", "BPS1", PatchFormat.Bps)]
+    [InlineData("GAME.PPF", "PPF10", PatchFormat.Ppf)]
+    [InlineData("Game.ppf", "PPF20", PatchFormat.Ppf)]
+    [InlineData("Game.ips", "PPF30", PatchFormat.Ppf)]
     public void DetectFormat_ShouldReadTheSignatureOfAPatchFile(string name, string signature, PatchFormat expected)
     {
         Service.DetectFormat(name, Ascii(signature + "\0\0\0")).Should().Be(expected);
@@ -64,6 +67,7 @@ public sealed class PatchServiceTests
     [InlineData("Game.sfc", "PATCH")]
     [InlineData("Game.ips", "PK\u0003\u0004")]
     [InlineData("Game.bps", "BPS")]
+    [InlineData("Game.ppf", "PPF40")]
     [InlineData("readme.txt", "UPS1")]
     public void DetectFormat_ShouldRefuseAnotherExtensionOrSignature(string name, string start)
     {

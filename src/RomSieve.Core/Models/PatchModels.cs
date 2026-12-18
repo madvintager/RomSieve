@@ -18,18 +18,39 @@ public enum PatchFormat
     /// xdelta (VCDIFF, xdelta3): signature <c>D6 C3 C4 00</c>, windows of copies from a segment of the source, an
     /// Adler-32 of each window; neither the size nor a checksum of its source, sometimes its name. Read in a stream.
     /// </summary>
-    Xdelta
+    Xdelta,
+    /// <summary>
+    /// PPF 1.0, 2.0 or 3.0: signature <c>PPF10</c>, <c>PPF20</c> or <c>PPF30</c>, a description, records at any offset,
+    /// sometimes 1 KiB of its source to recognize it by (<see cref="PatchHeader.ValidationBlock"/>); no checksum.
+    /// </summary>
+    Ppf
+}
+
+/// <summary>
+/// A part of its source a PPF records to recognize it by (<see cref="PatchHeader.ValidationBlock"/>): 1 KiB, for a raw
+/// image of a disc that of its volume descriptor, which holds the name of the disc.
+/// </summary>
+/// <param name="Offset">Where it lies in the source.</param>
+/// <param name="Data">Its bytes.</param>
+public sealed record PatchValidationBlock(long Offset, ReadOnlyMemory<byte> Data)
+{
+    /// <summary>
+    /// Whether it can tell a file from another: a block of a single repeated byte is padding, which any file may hold at
+    /// that place.
+    /// </summary>
+    public bool IsDistinctive => Data.Span.ContainsAnyExcept(Data.Span[0]);
 }
 
 /// <summary>
 /// What a patch tells before it is applied (<see cref="Abstractions.IPatchService.ReadHeaderAsync"/>): its format and,
 /// when the format gives them (UPS, BPS), the size and CRC32 of the source it expects and of the result it produces. An
 /// IPS gives neither: the size of its result depends on the source (<see cref="TargetSizeFor"/>). An xdelta gives the
-/// size of its result, the smallest source it reads and, sometimes, the name of its source.
+/// size of its result, the smallest source it reads and, sometimes, the name of its source. A PPF gives a description and,
+/// sometimes, a part of its source and its size.
 /// </summary>
 public sealed record PatchHeader(PatchFormat Format)
 {
-    /// <summary>Size of the source the patch expects (UPS, BPS).</summary>
+    /// <summary>Size of the source the patch expects (UPS, BPS, PPF 2.0).</summary>
     public long? SourceSize { get; init; }
 
     /// <summary>CRC32 of the source the patch expects (UPS, BPS).</summary>
@@ -44,7 +65,7 @@ public sealed record PatchHeader(PatchFormat Format)
     /// <summary>CRC32 of the patch, as recorded in it and checked (UPS, BPS).</summary>
     public uint? PatchCrc32 { get; init; }
 
-    /// <summary>IPS: end of the record that reaches furthest, which the result covers even beyond the source.</summary>
+    /// <summary>IPS, PPF: end of the record that reaches furthest, which the result covers even beyond the source.</summary>
     public long RecordsEnd { get; init; }
 
     /// <summary>IPS: size the result is truncated to (the 3 bytes after <c>EOF</c>), when it shortens it.</summary>
@@ -54,11 +75,24 @@ public sealed record PatchHeader(PatchFormat Format)
     public bool HasChecksums => Format is PatchFormat.Ups or PatchFormat.Bps;
 
     /// <summary>
-    /// Whether the patch designates by itself the ROM it was made for, and checks it when it is applied (the CRC32 of its
-    /// source: UPS, BPS). A patch that does not (IPS, IPS32) is given its ROM by the user (<see cref="PatchLink"/>), the
-    /// CRC32 its name gives or its readme, and may be proposed some (<see cref="UnappliedPatch.Suggestions"/>).
+    /// Whether the patch designates by itself the ROM it was made for, and checks it when it is applied: by the CRC32 of
+    /// its source (UPS, BPS), or by a part of it (<see cref="DesignatesItsRomByContent"/>). A patch that does not (IPS,
+    /// IPS32, xdelta, a PPF without validation block) is given its ROM by the user (<see cref="PatchLink"/>), the CRC32
+    /// its name gives or its readme, and may be proposed some (<see cref="UnappliedPatch.Suggestions"/>).
     /// </summary>
-    public bool DesignatesItsRom => SourceCrc32 is not null;
+    public bool DesignatesItsRom => SourceCrc32 is not null || DesignatesItsRomByContent;
+
+    /// <summary>
+    /// Whether the patch designates its ROM by a part of it (<see cref="ValidationBlock"/>): several ROMs may hold the same
+    /// one (two revisions of a disc), and the user, the name of the patch or its readme then tells which.
+    /// </summary>
+    public bool DesignatesItsRomByContent => ValidationBlock is { IsDistinctive: true };
+
+    /// <summary>The part of its source the patch records (PPF 2.0, some PPF 3.0): a source without it is refused.</summary>
+    public PatchValidationBlock? ValidationBlock { get; init; }
+
+    /// <summary>What the patch says of itself (PPF), as its author wrote it; <see langword="null"/> when it says nothing.</summary>
+    public string? Description { get; init; }
 
     /// <summary>
     /// The smallest source the patch can apply to, when its format tells (the end of the furthest data it reads from its
@@ -78,7 +112,7 @@ public sealed record PatchHeader(PatchFormat Format)
 
     /// <summary>
     /// Size of the result of the patch applied to a source of <paramref name="sourceSize"/> bytes: the size it records
-    /// (UPS, BPS); for an IPS, the source grown to its furthest record, then truncated when the truncation shortens it.
+    /// (UPS, BPS, xdelta); for an IPS or a PPF, the source grown to its furthest record, then truncated when the truncation shortens it.
     /// </summary>
     public long TargetSizeFor(long sourceSize)
     {
@@ -95,8 +129,8 @@ public sealed record PatchHeader(PatchFormat Format)
 public static class PatchFormatExtensions
 {
     /// <summary>
-    /// Name of the format as patchers write it (<c>IPS</c>, <c>IPS32</c>, <c>UPS</c>, <c>BPS</c>, <c>xdelta</c>), never
-    /// translated.
+    /// Name of the format as patchers write it (<c>IPS</c>, <c>IPS32</c>, <c>UPS</c>, <c>BPS</c>, <c>xdelta</c>, <c>PPF</c>),
+    /// never translated.
     /// </summary>
     public static string ToDisplayName(this PatchFormat format) => format switch
     {
@@ -104,6 +138,7 @@ public static class PatchFormatExtensions
         PatchFormat.Ups => "UPS",
         PatchFormat.Bps => "BPS",
         PatchFormat.Xdelta => "xdelta",
+        PatchFormat.Ppf => "PPF",
         _ => "IPS"
     };
 }
@@ -141,7 +176,13 @@ public enum PatchCrcSource
     /// The user chose it (<see cref="PatchLink"/>, a patch that does not designate its ROM): it comes before the name and
     /// the readme of the patch.
     /// </summary>
-    Link
+    Link,
+
+    /// <summary>
+    /// The patch records a part of its ROM, which a single ROM of the source holds
+    /// (<see cref="PatchHeader.DesignatesItsRomByContent"/>: a PPF).
+    /// </summary>
+    Content
 }
 
 /// <summary>
@@ -158,6 +199,9 @@ public sealed record IgnoredPatch(PatchFile File, PatchKey Key, PatchFormat? For
     /// (<see cref="PatchHeader.DesignatesItsRom"/>).
     /// </summary>
     public bool CanBeGivenARom { get; init; }
+
+    /// <summary>What the patch says of itself (<see cref="PatchHeader.Description"/>).</summary>
+    public string? Description { get; init; }
 }
 
 /// <summary>
@@ -187,10 +231,13 @@ public sealed record UnappliedPatch(PatchFile File, LocalizedMessage Reason)
 
     /// <summary>
     /// Whether the user may give it a ROM (<see cref="PatchLink.ToOrigin"/>): a patch read that does not designate its
-    /// own (<see cref="PatchHeader.DesignatesItsRom"/>). Never for a patch that could not be read, or of a format
-    /// RomSieve does not apply.
+    /// own (<see cref="PatchHeader.DesignatesItsRom"/>), or that designates several by their content. Never for a patch
+    /// that could not be read, or of a format RomSieve does not apply.
     /// </summary>
     public bool CanBeGivenARom { get; init; }
+
+    /// <summary>What the patch says of itself (<see cref="PatchHeader.Description"/>).</summary>
+    public string? Description { get; init; }
 }
 
 /// <summary>
@@ -240,10 +287,14 @@ public sealed record PatchedVersion(
 {
     public PatchFormat Format => Header.Format;
 
-    /// <summary>Whether the user may give it another ROM: its patch does not designate its own (<see cref="PatchHeader.DesignatesItsRom"/>).</summary>
-    public bool CanBeGivenARom => !Header.DesignatesItsRom;
+    /// <summary>
+    /// Whether the user may give it another ROM: its patch does not designate its own (<see cref="PatchHeader.DesignatesItsRom"/>),
+    /// or designates several, among which the user, its name or its readme chose.
+    /// </summary>
+    public bool CanBeGivenARom =>
+        !Header.DesignatesItsRom || CrcSource is not (PatchCrcSource.Recorded or PatchCrcSource.Content);
 
-    /// <summary>Where <see cref="SourceCrc32"/> was found: in the patch, its name or a text that comes with it.</summary>
+    /// <summary>Where <see cref="SourceCrc32"/> was found: in the patch, its name, a text that comes with it, or the content of the origin.</summary>
     public PatchCrcSource CrcSource { get; init; }
 
     /// <summary>The text that gave <see cref="SourceCrc32"/>, when <see cref="CrcSource"/> is <see cref="PatchCrcSource.Notes"/>.</summary>

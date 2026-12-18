@@ -976,6 +976,7 @@ public sealed class CliApplication
                 ("source", version.CrcSource switch
                 {
                     PatchCrcSource.Recorded => Tr("cli.patches_source_recorded"),
+                    PatchCrcSource.Content => Tr("cli.patches_source_content"),
                     PatchCrcSource.Notes => Tr("cli.patches_source_note", ("note", version.Note?.DisplayName ?? string.Empty)),
                     PatchCrcSource.Link => Tr("cli.patches_source_link"),
                     _ => Tr("cli.patches_source_name")

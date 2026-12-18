@@ -7,7 +7,7 @@ using static RomSieve.Core.Tests.Fixtures.PatchTestEncoder;
 namespace RomSieve.Core.Tests;
 
 /// <summary>
-/// The patches of a format RomSieve does not apply (PPF, APS, xdelta 1…): recognized by their signature then their
+/// The patches of a format RomSieve does not apply (APS, RUP, xdelta 1…): recognized by their signature then their
 /// extension, listed by the patch folder (archives too), reported as patches not applied with the name of their format,
 /// read for their key alone so that the user may set them aside, never counted among the patches of a folder by the
 /// others, and never sorted as ROMs when the patch folder is the source.
@@ -26,8 +26,8 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     /// <summary>The start of an APS patch for the N64, then bytes of no meaning.</summary>
     private static readonly byte[] Aps = [.. Ascii("APS10"), 0x01, .. Data(3, 300)];
 
-    /// <summary>The start of a PPF 3.0 patch, then bytes of no meaning.</summary>
-    private static readonly byte[] Ppf = [.. Ascii("PPF30"), 0x02, .. Data(4, 200)];
+    /// <summary>The start of a RUP patch, then bytes of no meaning.</summary>
+    private static readonly byte[] Rup = [.. Ascii("NINJA2"), .. Data(4, 200)];
 
     public PatchUnsupportedFormatTests()
     {
@@ -106,8 +106,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     // =========================================================================
 
     [Theory]
-    [InlineData("GAME.PPF", "PPF")]
-    [InlineData("Game (Hack).aps", "APS")]
+    [InlineData("GAME.APS", "APS")]
     [InlineData("EarthBound (Hack).ebp", "EBP")]
     [InlineData("Game (T-En).rup", "RUP")]
     [InlineData("Game (T-En).bdf", "BSDiff")]
@@ -131,6 +130,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     [InlineData("Game (T-En).xd3")]
     [InlineData("Game (T-En).vcdiff")]
     [InlineData("Game (T-En).DELTA")]
+    [InlineData("GAME.PPF")]
     public void TheExtensionOfAnAppliedFormat_ShouldStillBeAPatch(string fileName)
     {
         PatchService.IsPatchFileName(fileName).Should().BeTrue();
@@ -152,7 +152,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     [Theory]
     [InlineData(new byte[] { 0xD6, 0xC3, 0xC4, (byte)'S', 0x05 }, "xdelta")]
     [InlineData(new byte[] { (byte)'%', (byte)'X', (byte)'D', (byte)'Z', (byte)'0', (byte)'0', (byte)'4' }, "xdelta 1")]
-    [InlineData(new byte[] { (byte)'P', (byte)'P', (byte)'F', (byte)'2', (byte)'0' }, "PPF")]
+    [InlineData(new byte[] { (byte)'P', (byte)'P', (byte)'F', (byte)'4', (byte)'0' }, "PPF")]
     [InlineData(new byte[] { (byte)'A', (byte)'P', (byte)'S', (byte)'1', (byte)'0' }, "APS")]
     [InlineData(new byte[] { (byte)'N', (byte)'I', (byte)'N', (byte)'J', (byte)'A', (byte)'2' }, "RUP")]
     [InlineData(new byte[] { (byte)'B', (byte)'S', (byte)'D', (byte)'I', (byte)'F', (byte)'F', (byte)'4', (byte)'0' }, "BSDiff")]
@@ -188,7 +188,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     {
         var dat = WriteJapanAndUsa();
         _temp.WriteBytes("patches/Game (Japan) (Hack).aps", Aps);
-        WriteZip("patches/Game (USA) (Hack).zip", ("Game (USA) (Hack).ppf", Ppf), ("readme.txt", Ascii("A hack")));
+        WriteZip("patches/Game (USA) (Hack).zip", ("Game (USA) (Hack).rup", Rup), ("readme.txt", Ascii("A hack")));
 
         var (result, log) = await SimulateAsync(Config(dat));
 
@@ -201,9 +201,9 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
         aps.Format.Should().BeNull("RomSieve reads no format of its own in it");
         aps.Suggestions.Should().BeEmpty();
 
-        var ppf = result.UnappliedPatches.Single(u => u.File.ArchiveMember == "Game (USA) (Hack).ppf");
-        ppf.Reason.Args["format"].Should().Be("PPF");
-        ppf.Key.Should().Be(PatchKey.Of(Ppf));
+        var rup = result.UnappliedPatches.Single(u => u.File.ArchiveMember == "Game (USA) (Hack).rup");
+        rup.Reason.Args["format"].Should().Be("RUP");
+        rup.Key.Should().Be(PatchKey.Of(Rup));
 
         result.Stats.UnappliedPatches.Should().HaveCount(2);
         log.Messages.Where(m => m.Message.Key == "log.patch_not_applied").Should().HaveCount(2);
@@ -216,7 +216,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     {
         var dat = WriteJapanAndUsa();
         _temp.WriteBytes("patches/old.xdelta", [.. Ascii("%XDZ004%"), .. Data(5, 50)]);
-        _temp.WriteBytes("patches/wrong extension.ips", Ppf);
+        _temp.WriteBytes("patches/wrong extension.ips", Rup);
         _temp.WriteBytes("patches/damaged.ips", Data(6, 50));
 
         var (result, _) = await SimulateAsync(Config(dat));
@@ -230,7 +230,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
         }
 
         Reason("old.xdelta").Should().Be("xdelta 1");
-        Reason("wrong extension.ips").Should().Be("PPF", "its signature tells its format");
+        Reason("wrong extension.ips").Should().Be("RUP", "its signature tells its format");
         Reason("damaged.ips").Should().Be("reason.patch_unreadable");
     }
 
@@ -279,7 +279,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
         // collection: moved into _unmatched
         var dat = WriteJapanAndUsa();
         var aps = _temp.WriteBytes("src/Game (Japan) (Hack).aps", Aps);
-        var ppf = _temp.WriteBytes("src/hacks/Game (USA) (Hack).PPF", Ppf);
+        var rup = _temp.WriteBytes("src/hacks/Game (USA) (Hack).RUP", Rup);
         var config = Config(dat);
         config.PatchDir = _src;
         config.TransferMode = TransferMode.Move;
@@ -293,7 +293,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
 
         sort.Stats.ErrorCount.Should().Be(0);
         File.Exists(aps).Should().BeTrue("a patch is never sorted as a ROM");
-        File.Exists(ppf).Should().BeTrue();
+        File.Exists(rup).Should().BeTrue();
         Directory.EnumerateFiles(_dst, "*", SearchOption.AllDirectories)
             .Where(path => !DestinationGuard.IsGuardPath(path))
             .Select(Path.GetFileName)

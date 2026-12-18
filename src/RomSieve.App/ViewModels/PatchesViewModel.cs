@@ -330,7 +330,8 @@ public sealed partial class PatchesViewModel : ViewModelBase
                 toMatch ? PatchRowState.ToMatch : PatchRowState.Unfixable,
                 LocationOf(unapplied.File),
                 LinkOf(unapplied.Key),
-                unapplied.Reason);
+                unapplied.Reason,
+                description: unapplied.Description);
             if (toMatch)
             {
                 foreach (var group in unapplied.Suggestions.GroupBy(s => s.Origin, ReferenceEqualityComparer.Instance))
@@ -377,7 +378,8 @@ public sealed partial class PatchesViewModel : ViewModelBase
                 currentOrigin: version.Origin,
                 currentCrc32: version.SourceCrc32,
                 note: version.Note,
-                patchedName: item.TargetFilename);
+                patchedName: item.TargetFilename,
+                description: version.Header.Description);
             if (version.CrcSource == PatchCrcSource.Notes)
             {
                 // The readme gave a single form: the one it applies to, the other refused when both are given
@@ -403,7 +405,8 @@ public sealed partial class PatchesViewModel : ViewModelBase
                 ignored.CanBeGivenARom,
                 PatchRowState.Ignored,
                 LocationOf(ignored.File),
-                LinkOf(ignored.Key) ?? PatchLink.Ignore(ignored.File.DisplayName)));
+                LinkOf(ignored.Key) ?? PatchLink.Ignore(ignored.File.DisplayName),
+                description: ignored.Description));
         }
 
         // The action on the patches to match counts those whose ROM is chosen: their forms are read after the window opens

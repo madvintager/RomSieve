@@ -332,14 +332,14 @@ public sealed class CliPatchTests : IDisposable
     public async Task Patches_ShouldListAPatchOfAFormatNotSupported_WithItsReason_AndSetItAside()
     {
         _temp.WriteBytes("patches/Game (Hack).aps", [.. Ascii("APS10"), 1, 2, 3]);
-        _temp.WriteBytes("patches/Game (T-Fr).ppf", [.. Ascii("PPF30"), 2, .. new byte[58]]);
+        _temp.WriteBytes("patches/Game (T-Fr).rup", [.. Ascii("NINJA2"), 2, .. new byte[58]]);
 
         var result = await RunAsync("patches", "--patches", _patches);
 
         result.ExitCode.Should().Be(ExitCodes.Success, result.Error);
         result.Output.Should().Contain("2 patched versions, 3 patches not applied, 0 patches set aside.");
         result.Output.Should().Contain("Not applied, Game (Hack).aps: Unsupported patch format: APS");
-        result.Output.Should().Contain("Not applied, Game (T-Fr).ppf: Unsupported patch format: PPF");
+        result.Output.Should().Contain("Not applied, Game (T-Fr).rup: Unsupported patch format: RUP");
         DestinationFiles().Should().BeEmpty();
 
         var ignored = await RunAsync("patches", "--patches", _patches, "--ignore", "Game (Hack).aps", "--yes");
@@ -440,6 +440,32 @@ public sealed class CliPatchTests : IDisposable
     }
 
     [Fact]
+    public async Task Patches_APpfWithAnExtractOfItsRom_ShouldSayWhatDesignatesIt_AndTakeNoOtherRom()
+    {
+        // The block a PPF compares lies at 0x9320: a ROM larger than the two others.
+        var disc = Data(21, 0xA000);
+        var translated = (byte[])disc.Clone();
+        Ascii("Francais").CopyTo(translated, 2000);
+        _temp.WriteBytes("source/Disc (Japan).sfc", disc);
+        File.WriteAllText(_dat, File.ReadAllText(_dat).Replace(
+            "</datafile>",
+            $"""<game name="Disc (Japan)"><description>Disc (Japan)</description><rom name="Disc (Japan).sfc" size="{disc.Length}" crc="{Crc(disc):x8}"/></game></datafile>"""));
+        _temp.WriteBytes("patches/Disc (T-Fr).ppf", Ppf3(PpfDiff(disc, translated), PpfBlock(disc)));
+
+        var list = await RunAsync("patches", "--patches", _patches);
+        var link = await RunAsync("patches", "--patches", _patches, "--link", "Disc (T-Fr).ppf", "--rom", "Game (Japan).sfc", "--yes");
+        var sorted = await RunAsync("run", "--patches", _patches, "--execute");
+
+        list.ExitCode.Should().Be(ExitCodes.Success, list.Error);
+        list.Output.Should().Contain("Applied, Disc (T-Fr).ppf: to Disc (Japan).sfc (the patch holds an extract of its ROM)");
+        link.ExitCode.Should().Be(ExitCodes.InvalidArguments);
+        link.Error.Should().Contain("a PPF that holds an extract of its ROM names its own");
+        File.Exists(LinksPath).Should().BeFalse();
+        sorted.ExitCode.Should().Be(ExitCodes.Success, sorted.Error);
+        File.ReadAllBytes(Path.Combine(_destination, "Disc (Japan) [T-Fr].sfc")).Should().Equal(translated);
+    }
+
+    [Fact]
     public async Task Patches_Ignore_ShouldSetAnyPatchAside_AndAutoShouldTakeItBack()
     {
         WriteIpsWithReadme();
@@ -491,7 +517,7 @@ public sealed class CliPatchTests : IDisposable
     [Theory]
     [InlineData("--link|Game (Japan) (T-Fr).ips", "--link and --rom go together")]
     [InlineData("--rom|Game (Japan).sfc", "--link and --rom go together")]
-    [InlineData("--link|Game (USA) (Hack).ups|--rom|Game (USA).sfc", "a UPS or a BPS names its own")]
+    [InlineData("--link|Game (USA) (Hack).ups|--rom|Game (USA).sfc", "a UPS, a BPS or a PPF that holds an extract of its ROM names its own")]
     [InlineData("--link|Game (Japan) (T-Fr).ips|--rom|Game (Europe).sfc", "--rom Game (Europe).sfc: no ROM identified")]
     [InlineData("--ignore|Unknown.ips", "--ignore Unknown.ips: no patch of the simulation has this name. Patches:")]
     [InlineData("--ignore|Orphan (T-En).bps|--ignore|orphan (t-en).bps", "Orphan (T-En).bps: one choice per patch.")]

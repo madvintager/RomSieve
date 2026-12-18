@@ -190,7 +190,8 @@ public sealed partial class PatchRowViewModel : ObservableObject
         ProcessItem? currentOrigin = null,
         uint? currentCrc32 = null,
         PatchFile? note = null,
-        string? patchedName = null)
+        string? patchedName = null,
+        string? description = null)
     {
         _owner = owner;
         OriginalFile = patch;
@@ -208,6 +209,7 @@ public sealed partial class PatchRowViewModel : ObservableObject
         CurrentCrc32 = currentCrc32;
         Note = note;
         PatchedName = patchedName;
+        Description = description;
         _opening = Take();
     }
 
@@ -227,6 +229,14 @@ public sealed partial class PatchRowViewModel : ObservableObject
     /// <summary>Its format; <see langword="null"/> for a patch that could not be read.</summary>
     public PatchFormat? Format { get; }
 
+    /// <summary>What it says of itself (<see cref="PatchHeader.Description"/>, a PPF); <see langword="null"/> otherwise.</summary>
+    public string? Description { get; }
+
+    public bool HasDescription => Description is not null;
+
+    /// <summary>Its description, for the detail; empty without one.</summary>
+    public string DescriptionText => Description is null ? string.Empty : _owner.Tr("patches.description", ("description", Description));
+
     /// <summary>Its folder in the patch folder, or its archive.</summary>
     public string Location { get; }
 
@@ -243,7 +253,7 @@ public sealed partial class PatchRowViewModel : ObservableObject
         _ => PatchGroupKind.Unfixable
     };
 
-    /// <summary>For a patch applied: what designates its ROM (what it records, its name, its readme, or the user).</summary>
+    /// <summary>For a patch applied: what designates its ROM (what it records, its content, its name, its readme, or the user).</summary>
     public PatchCrcSource? Source { get; private set; }
 
     /// <summary>Why the simulation left it out, for a patch left out.</summary>
@@ -288,7 +298,7 @@ public sealed partial class PatchRowViewModel : ObservableObject
 
     /// <summary>
     /// Whether a ROM can be chosen for it: a patch read that does not designate its own
-    /// (<see cref="PatchHeader.DesignatesItsRom"/>; a UPS or a BPS checks its own).
+    /// (<see cref="PatchHeader.DesignatesItsRom"/>; a UPS or a BPS checks its own), or designates several.
     /// </summary>
     public bool CanBeGivenARom => Key is not null && _canBeGivenARom;
 
@@ -446,6 +456,7 @@ public sealed partial class PatchRowViewModel : ObservableObject
         PatchRowState.Applied => Source switch
         {
             PatchCrcSource.Recorded => _owner.Tr("patches.applied_by_recorded", ("origin", OriginName)),
+            PatchCrcSource.Content => _owner.Tr("patches.applied_by_content", ("origin", OriginName)),
             PatchCrcSource.Notes => _owner.Tr("patches.applied_by_note", ("origin", OriginName), ("note", Note?.DisplayName ?? string.Empty)),
             PatchCrcSource.Link => _owner.Tr("patches.applied_by_link", ("origin", OriginName)),
             _ => _owner.Tr("patches.applied_by_name", ("origin", OriginName))
@@ -677,7 +688,7 @@ public sealed partial class PatchRowViewModel : ObservableObject
             nameof(CanIgnore), nameof(IsIgnoreVisible), nameof(IgnoreTooltip), nameof(CanRestoreAutomatic), nameof(RestoreAutomaticLabel),
             nameof(RestoreAutomaticTooltip), nameof(NameWithRom), nameof(CanWriteName), nameof(WriteNameTooltip), nameof(NameWithoutRom),
             nameof(CanClearName), nameof(ClearNameTooltip), nameof(HasFileActions), nameof(CanUndo), nameof(LastChangeText), nameof(IsInArchive), nameof(Source), nameof(CurrentOrigin),
-            nameof(Link), nameof(IsModified), nameof(PatchedNameText), nameof(HasPatchedName)
+            nameof(Link), nameof(IsModified), nameof(PatchedNameText), nameof(HasPatchedName), nameof(DescriptionText)
         })
         {
             OnPropertyChanged(name);

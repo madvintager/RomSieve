@@ -67,6 +67,14 @@ internal static class PatchErrors
     public static PatchException SourceCrc(uint expected, uint actual) =>
         new(LocalizedMessage.Create("patch.error_source_crc", ("expected", FormatCrc(expected)), ("actual", FormatCrc(actual))));
 
+    /// <summary>The source does not hold, at <paramref name="offset"/>, the validation block of a PPF: it is another file.</summary>
+    public static PatchException ValidationBlock(long offset) =>
+        new(LocalizedMessage.Create("patch.error_validation_block", ("offset", offset)));
+
+    /// <summary>The source does not hold the bytes a record of a PPF replaces (its undo data): it is another file.</summary>
+    public static PatchException UndoData(long offset) =>
+        new(LocalizedMessage.Create("patch.error_undo_data", ("offset", offset)));
+
     /// <summary>The copier header of the origin, written back in front of the result, is not the one it had when matched.</summary>
     public static PatchException HeaderChanged() => new(LocalizedMessage.Create("patch.error_header_changed"));
 
@@ -272,6 +280,64 @@ internal sealed class SequentialSource
         _start = 0;
         _count = wanted;
         return true;
+    }
+}
+
+/// <summary>
+/// The result of a patch made of records written anywhere over a copy of its source (IPS, PPF): the copy first, and the
+/// CRC32 of the result last, read back since the records follow no order.
+/// </summary>
+internal static class RecordPatches
+{
+    private const int BufferSize = 64 * 1024;
+
+    /// <summary>
+    /// Writes the source, then zeros up to <paramref name="size"/>, written rather than left to the file system. Returns
+    /// the CRC32 of the source.
+    /// </summary>
+    public static async Task<uint> CopySourceAsync(
+        Stream source,
+        long sourceOffset,
+        long sourceLength,
+        long size,
+        Stream target,
+        CancellationToken cancellationToken)
+    {
+        var buffer = new byte[BufferSize];
+        var reader = new SequentialSource(source, sourceOffset, sourceLength);
+        int read;
+        while ((read = await reader.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        Array.Clear(buffer);
+        for (var remaining = size - sourceLength; remaining > 0;)
+        {
+            var n = (int)Math.Min(remaining, buffer.Length);
+            await target.WriteAsync(buffer.AsMemory(0, n), cancellationToken).ConfigureAwait(false);
+            remaining -= n;
+        }
+
+        return reader.Crc32;
+    }
+
+    /// <summary>The CRC32 of the <paramref name="size"/> bytes written from <paramref name="origin"/>.</summary>
+    public static async Task<uint> ReadBackAsync(Stream target, long origin, long size, CancellationToken cancellationToken)
+    {
+        await target.FlushAsync(cancellationToken).ConfigureAwait(false);
+        target.Seek(origin, SeekOrigin.Begin);
+        var buffer = new byte[BufferSize];
+        var crc = new Crc32();
+        for (var remaining = size; remaining > 0;)
+        {
+            var n = (int)Math.Min(remaining, buffer.Length);
+            await target.ReadExactlyAsync(buffer.AsMemory(0, n), cancellationToken).ConfigureAwait(false);
+            crc.Append(buffer.AsSpan(0, n));
+            remaining -= n;
+        }
+
+        return crc.GetCurrentHashAsUInt32();
     }
 }
 
