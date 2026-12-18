@@ -64,7 +64,7 @@
       </div>
 
       <div class="hero-text">
-        <a class="new-badge" href="#nouveau"><span class="pill">Nouveau en 1.6</span>RetroAchievements →</a>
+        <a class="new-badge" href="#nouveau"><span class="pill">Nouveau en 1.7</span>Patchs des jeux sur disque →</a>
         <h1>Votre collection de ROMs, enfin triée.</h1>
         <p class="lead">RomSieve vérifie vos jeux avec leur DAT, garde la meilleure version de chacun dans vos
           langues et reconstruit une arborescence propre. Vous voyez chaque opération avant qu'un seul fichier ne
@@ -90,41 +90,69 @@
   <main>
     <section class="new" id="nouveau">
       <div class="wrap">
-        <span class="kicker">Nouveau dans la version 1.6</span>
-        <h2>Jouez avec vos succès</h2>
-        <p class="section-lead">RomSieve lit désormais les données de RetroAchievements, et garde pour vous la version de
-          chaque jeu dont les succès se déclenchent.</p>
+        <span class="kicker">Nouveau dans la version 1.7</span>
+        <h2>Patchez vos jeux sur disque</h2>
+        <p class="section-lead">RomSieve applique désormais les patchs xdelta et PPF, très utilisés pour les traductions
+          et les hacks de jeux sur disque, et écrit le jeu patché entier à côté du jeu d'origine.</p>
 
         <div class="feature">
           <div class="feature-text">
-            <h3>La version qui a des succès</h3>
-            <p>RetroAchievements ne déclenche les succès d'un jeu qu'avec les dumps qu'il reconnaît. RomSieve compare vos
-              fichiers à ses empreintes, et un nouveau critère 1G1R, Reconnue par RetroAchievements, préfère la
-              version qu'il reconnaît.</p>
+            <h3>Le jeu entier, prêt à être lancé</h3>
+            <p>Un patch ne modifie qu'une piste d'un disque. RomSieve écrit la piste patchée, une copie des autres, et un
+              <code>.cue</code>, <code>.gdi</code> ou <code>.ccd</code> qui nomme les nouveaux fichiers. Le jeu
+              d'origine n'est jamais modifié.</p>
             <ul>
-              <li>Seulement les versions reconnues par RetroAchievements ne garde que les jeux auxquels jouer avec des
-                succès.</li>
-              <li>Les DAT No-Intro des consoles à cartouches, de l'Atari 2600 à la Game Boy Advance et à la
-                Nintendo 64, avec les règles d'en-tête de RetroAchievements.</li>
-              <li>La pastille RA dans la table, et le jeu, ses succès et ses points dans le détail.</li>
+              <li>Les patchs d'un même dossier ou d'une même archive, pour différentes pistes d'un jeu, forment une seule
+                version patchée.</li>
+              <li>En mode ZIP, le jeu patché est une seule archive.</li>
+              <li>Si un fichier ne peut pas être écrit, le jeu patché entier est signalé en erreur.</li>
             </ul>
-            <p class="more"><a href="../guide/fr/filters.html#retroachievements">RetroAchievements dans le guide</a></p>
+            <p class="more"><a href="../guide/fr/patches.html#jeux-en-plusieurs-fichiers">Les jeux en plusieurs fichiers dans le guide</a></p>
           </div>
-          <pre class="tree" aria-label="De deux versions d'un jeu, le 1G1R garde celle que RetroAchievements reconnaît"><span class="folder">Sega - Mega Drive - Genesis</span>  <span class="dat">un jeu, deux versions</span>
-├── Game (Europe) (Rev 1).md  Doublon    <span class="dat">← la révision la plus récente</span>
-└── <span class="added">Game (Europe).md</span>          Retenu <span class="badge">RA</span>  <span class="dat">← ses succès se déclenchent</span></pre>
+          <pre class="tree" aria-label="Un patch PPF donne un jeu patché entier à côté du jeu d'origine"><span class="folder">Patchs/</span>
+└── Game (Japan) (T-Fr).ppf
+<span class="dat">        ↓  un seul tri</span>
+<span class="folder">Sony - PlayStation/</span>
+├── Game (Japan).cue
+├── Game (Japan) (Track 1).bin
+├── Game (Japan) (Track 2).bin
+├── <span class="added">Game (Japan) [T-Fr].cue</span>            <span class="dat">← nomme les nouveaux fichiers</span>
+├── <span class="added">Game (Japan) [T-Fr] (Track 1).bin</span>  <span class="dat">← patchée</span>
+└── <span class="added">Game (Japan) [T-Fr] (Track 2).bin</span>  <span class="dat">← copiée</span></pre>
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h3>xdelta et PPF, sur la bonne ROM</h3>
+            <p>Beaucoup de patchs PPF contiennent un extrait de la ROM pour laquelle ils ont été faits : RomSieve trouve
+              celle qui a cet extrait. Les autres, et tous les xdelta, sont rapprochés par le CRC32 de leur nom ou de
+              leur readme, ou par votre choix.</p>
+            <ul>
+              <li>La fenêtre Patchs propose des ROMs d'après le nom et la taille qu'un xdelta enregistre, et dit
+                pourquoi. Aucune n'est appliquée sans votre choix.</li>
+              <li>Quand le patch le permet, le résultat est vérifié : un patch appliqué à la mauvaise ROM ne laisse rien
+                dans la destination.</li>
+              <li>Les gros patchs xdelta sont lus au fil de leur application, compression LZMA comprise.</li>
+            </ul>
+            <p class="more"><a href="../guide/fr/patches.html#rapprochement">Comment un patch trouve sa ROM</a></p>
+          </div>
+          <pre class="tree" aria-label="Comment chaque patch d'un dossier trouve sa ROM"><span class="folder">Patchs/</span>
+├── Game A (T-En).ppf             <span class="dat">← l'extrait qu'il contient</span>
+├── Game B (T-Fr) [47E70E08].ppf  <span class="dat">← le CRC32 de son nom</span>
+├── <span class="folder">Game C/</span>
+│   ├── patch.xdelta              <span class="dat">← le CRC32 de son readme</span>
+│   └── readme.txt
+└── Game D.xdelta                 <span class="added">← ROM proposée, à choisir</span></pre>
         </div>
 
         <div class="also">
-          <h3>Aussi dans la 1.6</h3>
+          <h3>Aussi dans la 1.7</h3>
           <ul class="checklist">
-            <li>Les données téléchargées à la demande seulement, avec la clé de votre compte : jamais au démarrage, ni
-              pendant un tri.</li>
-            <li><code>romsieve-cli retroachievements</code> affiche et met à jour les données en ligne de
-              commande.</li>
-            <li>La SuperGrafx parmi les plateformes des frontends.</li>
-            <li>Une page du guide pour <a href="../guide/fr/naming-conventions-and-dats.html#se-procurer-les-dat">se
-              procurer les DAT</a>.</li>
+            <li>Les <a href="../guide/fr/settings-and-profiles.html#notes-de-version">notes d'une nouvelle version</a>,
+              et de chaque version sautée, affichées dans RomSieve.</li>
+            <li>Les patchs aux formats que RomSieve n'applique pas (APS, RUP, BSDiff…) listés avec leur format.</li>
+            <li>Des readmes mieux lus, avec un CRC32 pour chaque version du jeu.</li>
+            <li>L'option <code>--link</code> de <code>romsieve-cli patches</code> accepte aussi un xdelta ou un PPF.</li>
           </ul>
         </div>
       </div>
@@ -297,6 +325,28 @@
             <img src="../images/fr/catalog_audit.webp" width="1200" height="712" loading="lazy"
               alt="La fenêtre Audit du catalogue : chaque jeu du DAT avec son statut, sa raison et le critère 1G1R qui a décidé">
           </picture>
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h2>La version qui a des succès</h2>
+            <p>RetroAchievements ne déclenche les succès d'un jeu qu'avec les dumps qu'il reconnaît. RomSieve compare vos
+              fichiers à ses empreintes, et un critère 1G1R, Reconnue par RetroAchievements, préfère la version qu'il
+              reconnaît.</p>
+            <ul>
+              <li>Seulement les versions reconnues par RetroAchievements ne garde que les jeux auxquels jouer avec des
+                succès.</li>
+              <li>Les DAT No-Intro des consoles à cartouches, de l'Atari 2600 à la Game Boy Advance et à la
+                Nintendo 64, avec les règles d'en-tête de RetroAchievements.</li>
+              <li>La pastille RA dans la table, et le jeu, ses succès et ses points dans le détail.</li>
+              <li>Les données téléchargées à la demande seulement, avec la clé de votre compte : jamais au démarrage, ni
+                pendant un tri.</li>
+            </ul>
+            <p class="more"><a href="../guide/fr/filters.html#retroachievements">RetroAchievements dans le guide</a></p>
+          </div>
+          <pre class="tree" aria-label="De deux versions d'un jeu, le 1G1R garde celle que RetroAchievements reconnaît"><span class="folder">Sega - Mega Drive - Genesis</span>  <span class="dat">un jeu, deux versions</span>
+├── Game (Europe) (Rev 1).md  Doublon    <span class="dat">← la révision la plus récente</span>
+└── <span class="added">Game (Europe).md</span>          Retenu <span class="badge">RA</span>  <span class="dat">← ses succès se déclenchent</span></pre>
         </div>
       </div>
     </section>
