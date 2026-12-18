@@ -504,7 +504,7 @@ public sealed class SortProcessorService : ISortProcessorService
             }
         }
 
-        stats.PatchedCount = processedItems.Count(it => it.Patch is not null && it.Status == FileStatus.Valid);
+        stats.PatchedCount = processedItems.Count(it => it.IsPatchedVersion && it.Status == FileStatus.Valid);
         stats.UnappliedPatches = unappliedPatches;
         stats.IgnoredPatches = ignoredPatches;
 
@@ -1768,10 +1768,10 @@ public sealed class SortProcessorService : ISortProcessorService
         }
 
         // The patched versions stay outside the selection, as in a run: the origins they replace are decided after it
-        if (gameItems.Any(it => it.Patch is not null) || allItems?.Any(it => it.Patch is not null) == true)
+        if (gameItems.Any(it => it.IsPatchedVersion) || allItems?.Any(it => it.IsPatchedVersion) == true)
         {
-            var originals = gameItems.Where(it => it.Patch is null).ToList();
-            RecalculateGameItems(originals, config, datCatalog, allItems?.Where(it => it.Patch is null).ToList());
+            var originals = gameItems.Where(it => !it.IsPatchedVersion).ToList();
+            RecalculateGameItems(originals, config, datCatalog, allItems?.Where(it => !it.IsPatchedVersion).ToList());
             PatchMatcher.ApplyPatchOnly(originals, config.PatchOnly, config.Filters.OneGameOneRom, _filterService);
             return;
         }
@@ -1925,7 +1925,7 @@ public sealed class SortProcessorService : ISortProcessorService
                 case FileStatus.Valid:
                     stats.ValidCount++;
                     stats.ValidBytes += itemTotalBytes;
-                    if (it.Patch is not null)
+                    if (it.IsPatchedVersion)
                     {
                         stats.PatchedCount++;
                     }
@@ -2062,11 +2062,12 @@ public sealed class SortProcessorService : ISortProcessorService
                 }
 
                 // A patched version names its patch and its original ROM; any other file has neither field
-                if (item.Patch is { } patch)
+                if (item.IsPatchedVersion)
                 {
-                    json.WriteString("patch", DescribePatch(patch.File));
-                    json.WriteString("patch_format", patch.Format.ToDisplayName());
-                    json.WriteString("patched_from", DescribeOrigin(patch.Origin));
+                    var (patch, format, origin) = DescribePatches(item);
+                    json.WriteString("patch", patch);
+                    json.WriteString("patch_format", format);
+                    json.WriteString("patched_from", origin);
                 }
 
                 json.WriteEndObject();
@@ -2093,7 +2094,7 @@ public sealed class SortProcessorService : ISortProcessorService
             var namesDats = list.Any(it => it.DatName is not null);
 
             // The patched versions name their patch, in three last columns, only when the run has some
-            var namesPatches = list.Any(it => it.Patch is not null);
+            var namesPatches = list.Any(it => it.IsPatchedVersion);
             string[] headers =
             [
                 "source_file", "archive_member", "source_path", "crc32", "size_bytes",
@@ -2134,8 +2135,8 @@ public sealed class SortProcessorService : ISortProcessorService
                     EscapeCsv(item.ErrorMessage ?? string.Empty),
                     .. namesDats ? new[] { EscapeCsv(item.DatName ?? string.Empty) } : [],
                     .. namesPatches
-                        ? item.Patch is { } patch
-                            ? new[] { EscapeCsv(DescribePatch(patch.File)), EscapeCsv(patch.Format.ToDisplayName()), EscapeCsv(DescribeOrigin(patch.Origin)) }
+                        ? item.IsPatchedVersion && DescribePatches(item) is var (patch, format, origin)
+                            ? new[] { EscapeCsv(patch), EscapeCsv(format), EscapeCsv(origin) }
                             : new[] { string.Empty, string.Empty, string.Empty }
                         : []
                 ];
@@ -2144,6 +2145,19 @@ public sealed class SortProcessorService : ISortProcessorService
 
             await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
         });
+
+    /// <summary>
+    /// The patch, its format and the original ROM of a patched version for the reports; for a game in several files, those
+    /// of each patched track, in the same order, separated by <c> | </c>.
+    /// </summary>
+    private static (string Patch, string Format, string Origin) DescribePatches(ProcessItem item)
+    {
+        var patches = item.Patches.ToList();
+        return (
+            string.Join(" | ", patches.Select(p => DescribePatch(p.File))),
+            string.Join(" | ", patches.Select(p => p.Format.ToDisplayName())),
+            string.Join(" | ", patches.Select(p => DescribeOrigin(p.Origin))));
+    }
 
     /// <summary>A patch for the reports: its file, or its archive followed by its member.</summary>
     private static string DescribePatch(PatchFile file) =>
@@ -2414,14 +2428,17 @@ public sealed class SortProcessorService : ISortProcessorService
     /// Checksums of the patched versions for the DAT of the collection, which writes them as files not identified: their
     /// own data, never that of their patch (their <see cref="ProcessItem.SourcePath"/>). After a real sort, the file it
     /// wrote is read, if it is still the result; otherwise (a simulation, an archive of ZIP mode), the patch is applied
-    /// again to a file of the temporary folder of the system, read, then deleted. A patched version that cannot be read keeps the checksums it
-    /// has (the CRC32 of a UPS or a BPS).
+    /// again to a file of the temporary folder of the system, read, then deleted. The descriptor of a game in several
+    /// files is computed with the names of its patched version. A patched version that cannot be read keeps the checksums
+    /// it has (the CRC32 of a UPS or a BPS).
     /// </summary>
     private async Task ComputePatchedChecksumsAsync(IReadOnlyCollection<ProcessItem> items, CancellationToken cancellationToken)
     {
-        foreach (var item in items)
+        foreach (var (item, set) in items.Where(it => it.IsPatchedVersion && it.Status == FileStatus.Valid)
+                     .SelectMany(it => it.RelatedItems.Prepend(it).Select(file => (file, it))))
         {
-            if (item.Patch is not { } version || item.Status != FileStatus.Valid || (item.Md5 is not null && item.Sha1 is not null))
+            var isDescriptor = FileTransferExecutor.IsPatchedDescriptor(item);
+            if ((item.Patch is null && !isDescriptor) || (item.Md5 is not null && item.Sha1 is not null))
             {
                 continue;
             }
@@ -2448,16 +2465,31 @@ public sealed class SortProcessorService : ISortProcessorService
                 {
                     Directory.CreateDirectory(folder);
                     var result = Path.Combine(folder, "result.bin");
-                    await PatchApplier.ApplyAsync(
-                        _patchService,
-                        _checksumService,
-                        version,
-                        result,
-                        Path.Combine(folder, "origin.bin"),
-                        path => path,
-                        stream => stream,
-                        stream => stream,
-                        cancellationToken).ConfigureAwait(false);
+                    if (item.Patch is { } version)
+                    {
+                        await PatchApplier.ApplyAsync(
+                            _patchService,
+                            _checksumService,
+                            version,
+                            result,
+                            Path.Combine(folder, "origin.bin"),
+                            path => path,
+                            stream => stream,
+                            stream => stream,
+                            cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        var (_, rewritten) = await FileTransferExecutor.RewriteDescriptorAsync(
+                            item.PatchedFrom!,
+                            FileTransferExecutor.RenamedFromOrigins(set, it => it.TargetFilename!),
+                            _checksumService,
+                            _opticalService,
+                            cancellationToken).ConfigureAwait(false);
+                        await File.WriteAllBytesAsync(result, rewritten, cancellationToken).ConfigureAwait(false);
+                        item.FileSize = rewritten.Length;
+                    }
+
                     checksums = await _checksumService.ComputeFileChecksumsAsync(result, cancellationToken: cancellationToken).ConfigureAwait(false);
                 }
 

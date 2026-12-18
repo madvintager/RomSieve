@@ -2587,8 +2587,10 @@ public sealed partial class DatService : IDatService
             sha1 = string.IsNullOrEmpty(datEntry.Sha1) ? sha1 : datEntry.Sha1.ToLowerInvariant();
         }
 
-        // A patched version is not its source, which is its patch: its checksums are computed before, or left as they are
-        if (item.Patch is not null || !computeMissing || (!string.IsNullOrEmpty(crc) && !string.IsNullOrEmpty(md5) && !string.IsNullOrEmpty(sha1)))
+        // A patched version is not its source, which is its patch: its checksums are computed before, or left as they are.
+        // A track copied as it is has its own, read from its original when they are missing
+        var isCopiedTrack = item is { Patch: null, PatchedFrom: { } original } && string.Equals(item.SourcePath, original.SourcePath, StringComparison.Ordinal);
+        if ((item.IsPatchedVersion && !isCopiedTrack) || !computeMissing || (!string.IsNullOrEmpty(crc) && !string.IsNullOrEmpty(md5) && !string.IsNullOrEmpty(sha1)))
         {
             return (size, crc, md5, sha1);
         }

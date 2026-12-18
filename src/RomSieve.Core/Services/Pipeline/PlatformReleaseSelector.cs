@@ -56,7 +56,7 @@ internal sealed class PlatformReleaseSelector
     /// </summary>
     public string? KeyOf(ProcessItem item)
     {
-        if (item.DatName is null || item.Patch is not null || item.MameSet is not null || !item.Parsed.IsConform
+        if (item.DatName is null || item.IsPatchedVersion || item.MameSet is not null || !item.Parsed.IsConform
             || _lot.DatMemberFor(item.DatName) is not { } dat)
         {
             return null;

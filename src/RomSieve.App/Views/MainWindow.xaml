@@ -4138,7 +4138,7 @@
                               Command="{Binding OpenSelectedPatchCommand}"
                               IsVisible="{Binding CanOpenSelectedPatch}" />
                     <MenuItem x:Name="MenuIgnorePatch"
-                              Header="{Binding I18n[patches.btn_ignore]}"
+                              Header="{Binding IgnoreSelectedPatchText}"
                               ToolTip.Tip="{Binding I18n[panel4.tooltip_ctx_ignore_patch]}"
                               Command="{Binding IgnoreSelectedPatchCommand}"
                               IsVisible="{Binding CanIgnoreSelectedPatch}" />

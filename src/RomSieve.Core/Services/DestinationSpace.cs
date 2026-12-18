@@ -13,8 +13,9 @@ public static class DestinationSpace
     /// Bytes the transfers of <paramref name="items"/> write on the volume of the destination: the files the sort
     /// writes (kept items and isolated non-conforming ones, with their companion files; before compression in ZIP
     /// mode), except links, which take no room, and files moved within the volume, which are only renamed. A member of
-    /// an archive is extracted, even in Move mode. A patched version is a copy in every mode, and its origin, when it is
-    /// the member of an archive, is first extracted next to it. Files already in the destination are counted: the result
+    /// an archive is extracted, even in Move mode. A patched version is a copy in every mode, its whole game for a game in
+    /// several files, and each origin, when it is the member of an archive, is first extracted next to it, then deleted:
+    /// the largest counts. Files already in the destination are counted: the result
     /// is the most the sort may write.
     /// </summary>
     public static long GetRequiredBytes(IEnumerable<ProcessItem> items, SortConfig config, IReadOnlyList<string> volumeRoots)
@@ -31,9 +32,10 @@ public static class DestinationSpace
         foreach (var item in items.Where(SelectionFilter.IsWritten))
         {
             // A patched version is written whatever the mode, after its origin is extracted when it is in an archive
-            if (item.Patch is { } patch)
+            if (item.IsPatchedVersion)
             {
-                total += item.FileSize + (patch.Origin.ArchiveMember is null ? 0 : patch.Origin.FileSize);
+                total += item.RelatedItems.Prepend(item).Sum(file => file.FileSize)
+                    + item.Patches.Select(p => p.Origin.ArchiveMember is null ? 0 : p.Origin.FileSize).Append(0).Max();
                 continue;
             }
 

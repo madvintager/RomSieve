@@ -31,7 +31,7 @@ public static class Fat32Limit
         var oversized = new List<OversizedOutputFile>();
         foreach (var item in items)
         {
-            if (!SelectionFilter.IsWritten(item) || (links && item.Patch is null))
+            if (!SelectionFilter.IsWritten(item) || (links && !item.IsPatchedVersion))
             {
                 continue;
             }

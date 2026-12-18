@@ -208,6 +208,13 @@ public sealed partial class PatchesViewModel : ViewModelBase
     public string OpenForLabel(PatchedVersion? version) =>
         Tr(version is { CanBeGivenARom: false } ? "panel4.ctx_show_patch" : "panel4.ctx_open_patch");
 
+    /// <summary>
+    /// The same entry for the patches of a patched version: a game in several files may have one for each of its tracks,
+    /// which the window only shows.
+    /// </summary>
+    public string OpenForLabel(IReadOnlyList<PatchedVersion> versions) =>
+        versions.Count > 1 ? Tr("panel4.ctx_show_patches") : OpenForLabel(versions.FirstOrDefault());
+
     /// <summary>Opens the window on the patch of a patched version of the table, selected.</summary>
     public async Task OpenForAsync(PatchedVersion? version)
     {
@@ -221,30 +228,39 @@ public sealed partial class PatchesViewModel : ViewModelBase
         await ShowAsync();
     }
 
-    /// <summary>Whether the patch of a patched version can be set aside from the table.</summary>
-    public bool CanIgnoreFor(PatchedVersion? version) => version is { Key.Sha1: not null } && !_isRunning() && !IsBusy;
+    /// <summary>Whether every patch of a patched version can be set aside from the table.</summary>
+    public bool CanIgnoreFor(IReadOnlyList<PatchedVersion> versions) =>
+        versions.Count > 0 && versions.All(v => v.Key.Sha1 is not null) && !_isRunning() && !IsBusy;
+
+    /// <summary>The entry of the context menu that sets aside the patch of a patched version, or all of them.</summary>
+    public string IgnoreForLabel(IReadOnlyList<PatchedVersion> versions) =>
+        Tr(versions.Count > 1 ? "panel4.ctx_ignore_patches" : "patches.btn_ignore");
 
     /// <summary>
-    /// Sets aside the patch of a patched version of the table, then simulates again, so that the table no longer shows
-    /// it. The window of the patches takes it back (« Back to the automatic choice »).
+    /// Sets aside the patches of a patched version of the table in one step, then simulates again, so that the table no
+    /// longer shows it: one, or one for each patched track of a game in several files. The window of the patches takes
+    /// them back (« Back to the automatic choice »).
     /// </summary>
-    public async Task IgnoreForAsync(PatchedVersion? version)
+    public async Task IgnoreForAsync(IReadOnlyList<PatchedVersion> versions)
     {
-        if (version is null || !CanIgnoreFor(version))
+        if (!CanIgnoreFor(versions))
         {
             return;
         }
 
-        var link = PatchLink.Ignore(version.File.DisplayName);
         IsBusy = true;
         try
         {
-            if (!await _links.UpdateAsync([new(version.Key, link)], _log))
+            var links = versions.Select(v => (Version: v, Link: PatchLink.Ignore(v.File.DisplayName))).ToList();
+            if (!await _links.UpdateAsync([.. links.Select(l => new KeyValuePair<PatchKey, PatchLink?>(l.Version.Key, l.Link))], _log))
             {
                 return;
             }
 
-            LogChoice(version.File.DisplayName, link);
+            foreach (var (version, link) in links)
+            {
+                LogChoice(version.File.DisplayName, link);
+            }
         }
         finally
         {
@@ -312,8 +328,7 @@ public sealed partial class PatchesViewModel : ViewModelBase
         var links = _links.Load().Links;
         PatchLink? LinkOf(PatchKey? key) => key is { } k ? links.GetValueOrDefault(k) : null;
 
-        _searchable = [.. items
-            .Where(it => PatchMatcher.IsPatchOrigin(it) && it.RelatedItems.Count == 0 && !it.IsMultiMedia)
+        _searchable = [.. PatchMatcher.OriginsOf(items)
             .OrderBy(it => it.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .Select(it => Option(it))];
 
@@ -362,9 +377,8 @@ public sealed partial class PatchesViewModel : ViewModelBase
 
         // The patches applied: their ROM first, with its forms, so that the user may choose another one for a patch that
         // does not designate its own
-        foreach (var item in items.Where(it => it.Patch is not null).DistinctBy(it => it.Patch!.File))
+        foreach (var (item, version) in items.SelectMany(it => it.Patches.Select(p => (Item: it, Version: p))).DistinctBy(p => p.Version.File))
         {
-            var version = item.Patch!;
             var row = new PatchRowViewModel(
                 this,
                 version.File,
@@ -425,9 +439,9 @@ public sealed partial class PatchesViewModel : ViewModelBase
         NotifyFooter();
     }
 
-    /// <summary>The patched versions of the run, one per patch.</summary>
+    /// <summary>The patches applied by the run, once each.</summary>
     private static IEnumerable<PatchedVersion> PatchedVersions(IEnumerable<ProcessItem> items) =>
-        items.Select(it => it.Patch).OfType<PatchedVersion>().DistinctBy(p => p.File);
+        items.SelectMany(it => it.Patches).DistinctBy(p => p.File);
 
     private string LocationOf(PatchFile patch)
     {

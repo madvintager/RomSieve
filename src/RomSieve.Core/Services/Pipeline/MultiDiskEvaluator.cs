@@ -770,6 +770,9 @@ public sealed partial class MultiDiskEvaluator
         var validMediaItems = processedItems
             .Where(it => it.Status == FileStatus.Valid &&
                          it.IsMultiMedia &&
+
+                         // Each disc is patched on its own: the playlist of the game lists its original discs
+                         !it.IsPatchedVersion &&
                          !string.IsNullOrEmpty(it.FinalTargetPath) &&
                          !it.Parsed.TrackNumber.HasValue)
             .ToList();

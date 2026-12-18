@@ -292,6 +292,29 @@ public sealed class ProcessItem
     /// </summary>
     public PatchedVersion? Patch { get; set; }
 
+    /// <summary>
+    /// For a patched version of a game in several files (a <c>.cue</c> or a <c>.gdi</c> and its tracks), the file of the
+    /// source this one comes from: the item of the set for the version itself, and, for each of its
+    /// <see cref="RelatedItems"/>, the original track, patched (<see cref="Patch"/>) or copied as it is.
+    /// <see langword="null"/> for any other item; for a patched version of a single file, its patch names its origin.
+    /// </summary>
+    public ProcessItem? PatchedFrom { get; set; }
+
+    /// <summary>
+    /// The item of the source this patched version was made from: the original ROM, or the set of the original tracks;
+    /// <see langword="null"/> for any other item.
+    /// </summary>
+    public ProcessItem? PatchOrigin => PatchedFrom ?? Patch?.Origin;
+
+    /// <summary>
+    /// Whether the item is a patched version, of a single file (<see cref="Patch"/>) or of a game in several files, whose
+    /// patches are those of its tracks (<see cref="Patches"/>).
+    /// </summary>
+    public bool IsPatchedVersion => PatchOrigin is not null;
+
+    /// <summary>The patches a patched version is made with: its own, then those of its tracks; none for any other item.</summary>
+    public IEnumerable<PatchedVersion> Patches => RelatedItems.Prepend(this).Select(it => it.Patch).OfType<PatchedVersion>();
+
     /// <summary>The patched versions of this item, in the order of their patches; empty for any other item.</summary>
     public List<ProcessItem> PatchedVersions { get; set; } = [];
 

@@ -136,10 +136,17 @@ public sealed partial class FileTransferExecutor
             }
         }
 
-        // Counted as written before its transfer: now counted in error
-        var bytes = expected == FileStatus.Valid && item.PreservesArchive && item.ArchiveFileSize > 0
+        CountFailedSet(item, expected, stats);
+    }
+
+    private static void CountFailedSet(ProcessItem item, FileStatus expected, ProcessStats stats) =>
+        CountFailedSet(expected, stats, expected == FileStatus.Valid && item.PreservesArchive && item.ArchiveFileSize > 0
             ? item.ArchiveFileSize
-            : (item.FileSize + item.RelatedItems.Sum(r => r.FileSize));
+            : (item.FileSize + item.RelatedItems.Sum(r => r.FileSize)));
+
+    // Counted as written before its transfer: now counted in error
+    private static void CountFailedSet(FileStatus expected, ProcessStats stats, long bytes)
+    {
         if (expected == FileStatus.Valid)
         {
             stats.ValidCount--;
@@ -564,7 +571,7 @@ public sealed partial class FileTransferExecutor
         }
         var targetPath = item.IsOutsideSelection && item.ReleaseStatus == FileStatus.Unmatched
             ? ToTargetPath(item, Path.Combine(destDir, PathOrganizerService.UnmatchedFolderName, displayName))
-            : _organizer.BuildTargetPath(item.Parsed, targetFilename, _config, item.IsMultiMedia, PlacementOf(item), patched: item.Patch is not null);
+            : _organizer.BuildTargetPath(item.Parsed, targetFilename, _config, item.IsMultiMedia, PlacementOf(item), patched: item.IsPatchedVersion);
 
         item.TargetPath = targetPath;
         item.FinalTargetPath = targetPath;
@@ -616,13 +623,13 @@ public sealed partial class FileTransferExecutor
         {
             candidateTarget = TargetOf(item);
             CollisionMode? collisionMode = null;
-            if (item.Patch is { } patch)
+            if (item.PatchOrigin is { } origin)
             {
                 // A patched version named as a file the sort writes (its origin, which keeps its name, or another patched
                 // version): renamed whatever the mode, the modes being about what the destination already holds, not
                 // about losing one of two files the sort writes
-                ReserveOriginTarget(patch.Origin, claimedPaths);
-                if (claimedPaths.Contains(PathOrganizerService.NormalizeCollisionKey(candidateTarget)))
+                ReserveOriginTarget(origin, claimedPaths);
+                if (CandidateTargets(item, candidateTarget).Any(target => claimedPaths.Contains(PathOrganizerService.NormalizeCollisionKey(target))))
                 {
                     collisionMode = CollisionMode.Rename;
                 }
@@ -687,9 +694,20 @@ public sealed partial class FileTransferExecutor
                 return;
             }
 
-            await (item.Patch is null
-                ? TransferPrimaryAsync(item, set, cancellationToken)
-                : TransferPatchedAsync(item, set.PrimaryTarget, cancellationToken)).ConfigureAwait(false);
+            if (item.IsPatchedVersion && item.RelatedItems.Count > 0)
+            {
+                await TransferPatchedSetAsync(item, set, stats, cancellationToken).ConfigureAwait(false);
+                if (item.Status == FileStatus.Valid)
+                {
+                    LogWritten(LogLevel.Ok, LocalizedMessage.Create("log.item_target", ("name", displayName), ("target", Path.GetRelativePath(destDir, set.PrimaryTarget))));
+                }
+
+                return;
+            }
+
+            await (item.IsPatchedVersion
+                ? TransferPatchedAsync(item, set.PrimaryTarget, cancellationToken)
+                : TransferPrimaryAsync(item, set, cancellationToken)).ConfigureAwait(false);
             if (item.Status == FileStatus.Valid)
             {
                 var relDisp = Path.GetRelativePath(destDir, set.PrimaryTarget);
@@ -759,7 +777,7 @@ public sealed partial class FileTransferExecutor
             _config,
             item.IsMultiMedia,
             PlacementOf(item),
-            patched: item.Patch is not null,
+            patched: item.IsPatchedVersion,
             gameFolderSuffix: _gameFolderSuffixes.GetValueOrDefault(item));
     }
 
@@ -794,7 +812,7 @@ public sealed partial class FileTransferExecutor
             }
 
             var folder = Path.GetDirectoryName(_organizer.BuildTargetPath(
-                item.Parsed, targetFilename, _config, item.IsMultiMedia, PlacementOf(item), patched: item.Patch is not null));
+                item.Parsed, targetFilename, _config, item.IsMultiMedia, PlacementOf(item), patched: item.IsPatchedVersion));
             if (folder is null)
             {
                 continue;
@@ -910,19 +928,26 @@ public sealed partial class FileTransferExecutor
     private TargetSet ResolveItemSet(ProcessItem item, string candidateTarget, ISet<string> claimedPaths, CollisionMode? collisionMode = null)
     {
         var mode = collisionMode ?? GetCollisionMode(item);
-        if (UsesZip(item) || item.PreservesSourceArchive(_config))
+        var (finalPaths, skipped) = _organizer.ResolveSetCollision(CandidateTargets(item, candidateTarget), mode, claimedPaths);
+        return finalPaths.Count == 1 + item.RelatedItems.Count
+            ? new TargetSet(finalPaths[0], finalPaths.Skip(1).ToList(), skipped)
+            : new TargetSet(finalPaths[0], item.RelatedItems.Select(_ => finalPaths[0]).ToList(), skipped);
+    }
+
+    /// <summary>
+    /// The targets of an item before any collision: its own, then those of its companions in the same folder; only its
+    /// own when they go into one archive, which alone may collide.
+    /// </summary>
+    private List<string> CandidateTargets(ProcessItem item, string candidateTarget)
+    {
+        var candidates = new List<string>(item.RelatedItems.Count + 1) { candidateTarget };
+        if (!UsesZip(item) && !item.PreservesSourceArchive(_config))
         {
-            // The companions go into the archive of their item: only the archive itself may collide
-            var (zipPaths, zipSkipped) = _organizer.ResolveSetCollision([candidateTarget], mode, claimedPaths);
-            return new TargetSet(zipPaths[0], item.RelatedItems.Select(_ => zipPaths[0]).ToList(), zipSkipped);
+            var parent = Path.GetDirectoryName(candidateTarget) ?? _config.DestinationDir;
+            candidates.AddRange(item.RelatedItems.Select(rel => Path.Combine(parent, GetRelatedTargetName(rel))));
         }
 
-        var parent = Path.GetDirectoryName(candidateTarget) ?? _config.DestinationDir;
-        var candidates = new List<string>(item.RelatedItems.Count + 1) { candidateTarget };
-        candidates.AddRange(item.RelatedItems.Select(rel => Path.Combine(parent, GetRelatedTargetName(rel))));
-
-        var (finalPaths, skipped) = _organizer.ResolveSetCollision(candidates, mode, claimedPaths);
-        return new TargetSet(finalPaths[0], finalPaths.Skip(1).ToList(), skipped);
+        return candidates;
     }
 
     private bool IsZipMode => _config.TransferMode == TransferMode.Zip;
@@ -976,21 +1001,16 @@ public sealed partial class FileTransferExecutor
             .OrderBy(m => m.EntryName, TorrentZipWriter.NameComparer)
             .ToList();
 
-        // A patched version is written first next to its archive, which then holds it as any other file
+        // A patched file is written next to the archive just before its entry, then deleted: one at a time, whatever their
+        // number
         string? patchedData = null;
+        var current = item;
         try
         {
             var parentDir = Path.GetDirectoryName(zipPath);
             if (!string.IsNullOrEmpty(parentDir))
             {
                 Directory.CreateDirectory(parentDir);
-            }
-
-            if (item.Patch is not null)
-            {
-                patchedData = DestinationGuard.CreateReplacementPath(zipPath);
-                var result = await WritePatchedAsync(item, zipPath, patchedData, cancellationToken).ConfigureAwait(false);
-                item.Crc32 = FormatCrc(result.Crc32);
             }
 
             var replacedExistingFile = File.Exists(zipPath);
@@ -1002,25 +1022,59 @@ public sealed partial class FileTransferExecutor
             // CRC32 of each entry, in the order of the archive. The writer reads the stream back only to move the data of
             // an entry whose expected size missed the ZIP64 decision
             var crcs = new List<string>(ordered.Count);
+            var patchedFiles = new List<(ProcessItem File, string Crc, long Size)>();
             await using (var zipStream = WrapTarget(new FileStream(extendedWrite, FileMode.Create, FileAccess.ReadWrite, FileShare.None, CopyBufferSize, useAsync: true)))
             {
                 var writer = new TorrentZipWriter(zipStream);
                 foreach (var (entryName, source) in ordered)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    await using var sourceStream = ReferenceEquals(source, item) && patchedData is not null
-                        ? new FileStream(_organizer.FormatWindowsExtendedPath(patchedData), FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan)
-                        : WrapSource(OpenSource(source));
-                    var expectedSize = sourceStream.CanSeek ? sourceStream.Length : source.FileSize;
-                    var crc = await writer.AddEntryAsync(entryName, sourceStream, expectedSize, cancellationToken).ConfigureAwait(false);
-                    crcs.Add(FormatCrc(crc));
+                    current = source;
+                    Stream data;
+                    if (source.Patch is not null)
+                    {
+                        patchedData = DestinationGuard.CreateReplacementPath(zipPath);
+                        await WritePatchedAsync(source, zipPath, patchedData, cancellationToken).ConfigureAwait(false);
+                        data = new FileStream(_organizer.FormatWindowsExtendedPath(patchedData), FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    }
+                    else if (IsPatchedDescriptor(source))
+                    {
+                        var (_, rewritten) = await RewriteDescriptorAsync(source.PatchedFrom!, RenamedFromOrigins(item, GetRelatedTargetName), _checksumService, _opticalService, cancellationToken).ConfigureAwait(false);
+                        data = new MemoryStream(rewritten);
+                    }
+                    else
+                    {
+                        data = WrapSource(OpenSource(source.PatchedFrom ?? source));
+                    }
+
+                    await using (data.ConfigureAwait(false))
+                    {
+                        var expectedSize = data.CanSeek ? data.Length : source.FileSize;
+                        var crc = FormatCrc(await writer.AddEntryAsync(entryName, data, expectedSize, cancellationToken).ConfigureAwait(false));
+                        crcs.Add(crc);
+                        if (source.IsPatchedVersion)
+                        {
+                            patchedFiles.Add((source, crc, expectedSize));
+                        }
+                    }
+
+                    DeleteTemporary(patchedData);
+                    patchedData = null;
                 }
+
+                current = item;
 
                 await writer.FinishAsync(cancellationToken).ConfigureAwait(false);
             }
 
             await VerifyZipAsync(extendedWrite, crcs, cancellationToken).ConfigureAwait(false);
             ReplaceTarget(writePath, zipPath);
+            foreach (var (file, crc, size) in patchedFiles)
+            {
+                file.Crc32 = crc;
+                file.FileSize = size;
+            }
+
             _currentTargetInProgress = null;
 
             string zipCrc;
@@ -1029,7 +1083,7 @@ public sealed partial class FileTransferExecutor
                 zipCrc = await CopyStreamAsync(written, Stream.Null, cancellationToken).ConfigureAwait(false);
             }
 
-            var origin = item.Patch?.Origin;
+            var origin = item.PatchOrigin;
             await RecordAsync(new JournalOperation(
                 JournalOperationKind.ZipArchive,
                 zipPath,
@@ -1048,7 +1102,7 @@ public sealed partial class FileTransferExecutor
         catch (PatchException ex)
         {
             CleanupPartial();
-            FailPatched(item, ex);
+            FailPatched(item, ex, current);
         }
         catch (Exception ex)
         {
@@ -1091,12 +1145,7 @@ public sealed partial class FileTransferExecutor
     /// </summary>
     private async Task TransferPatchedAsync(ProcessItem item, string targetPath, CancellationToken cancellationToken)
     {
-        if (_config.TransferMode is TransferMode.HardLink or TransferMode.SymbolicLink && !_patchedCopiesNoted)
-        {
-            _patchedCopiesNoted = true;
-            _log(LogLevel.Info, LocalizedMessage.Create("log.patched_written_as_copies"));
-        }
-
+        NotePatchedCopies();
         if (IsOutsideDestination(item, targetPath) || _isDryRun)
         {
             return;
@@ -1163,6 +1212,109 @@ public sealed partial class FileTransferExecutor
         }
     }
 
+    private void NotePatchedCopies()
+    {
+        if (_config.TransferMode is TransferMode.HardLink or TransferMode.SymbolicLink && !_patchedCopiesNoted)
+        {
+            _patchedCopiesNoted = true;
+            _log(LogLevel.Info, LocalizedMessage.Create("log.patched_written_as_copies"));
+        }
+    }
+
+    /// <summary>
+    /// Writes the patched version of a game in several files: its patched tracks first, so that a patch refused leaves
+    /// nothing else behind, then its descriptor with the new names, then the other tracks, copied whatever the transfer
+    /// mode (their originals stay with the original game, which a move transfers after it). The first failure stops it: the
+    /// files already written stay, journaled, and the whole game is in error.
+    /// </summary>
+    private async Task TransferPatchedSetAsync(ProcessItem item, TargetSet set, ProcessStats stats, CancellationToken cancellationToken)
+    {
+        NotePatchedCopies();
+
+        // The size of the descriptor changes with the names it holds
+        var countedBytes = item.FileSize + item.RelatedItems.Sum(r => r.FileSize);
+        for (var i = 0; i < item.RelatedItems.Count; i++)
+        {
+            item.RelatedItems[i].TargetPath = set.RelatedTargets[i];
+            item.RelatedItems[i].FinalTargetPath = set.RelatedTargets[i];
+            item.RelatedItems[i].Status = FileStatus.Valid;
+        }
+
+        var files = item.RelatedItems.Prepend(item)
+            .OrderBy(file => file.Patch is not null ? 0 : IsPatchedDescriptor(file) ? 1 : 2)
+            .ToList();
+        for (var i = 0; i < files.Count; i++)
+        {
+            var file = files[i];
+            if (file.Patch is not null)
+            {
+                await TransferPatchedAsync(file, file.FinalTargetPath!, cancellationToken).ConfigureAwait(false);
+            }
+            else if (IsPatchedDescriptor(file))
+            {
+                await PerformDescriptorRewriteAsync(
+                    file, RenamedFromOrigins(item, it => it.FinalTargetPath!), cancellationToken, copyOf: file.PatchedFrom).ConfigureAwait(false);
+            }
+            else
+            {
+                await PerformTransferAsync(file, cancellationToken, copyOf: file.PatchedFrom).ConfigureAwait(false);
+            }
+
+            if (file.Status != FileStatus.Error)
+            {
+                continue;
+            }
+
+            // The files after it are not written
+            foreach (var missing in files.Skip(i + 1).Where(f => !ReferenceEquals(f, item)))
+            {
+                missing.Status = FileStatus.Error;
+                missing.StatusReason = LocalizedMessage.Create(
+                    i == 0 ? "reason.set_transfer_failed" : "reason.set_transfer_incomplete", ("name", file.DisplayName));
+            }
+
+            item.Status = FileStatus.Error;
+            item.ErrorMessage ??= file.ErrorMessage;
+            if (i == 0)
+            {
+                // Nothing was written: the reason of the failure is that of the game
+                if (!ReferenceEquals(file, item))
+                {
+                    item.StatusReason = file.StatusReason ?? LocalizedMessage.Create("reason.set_transfer_failed", ("name", file.DisplayName));
+                }
+            }
+            else
+            {
+                item.StatusReason = LocalizedMessage.Create("reason.set_transfer_incomplete", ("name", file.DisplayName));
+                _log(LogLevel.Warn, LocalizedMessage.Create("log.set_transfer_incomplete", ("name", item.DisplayName), ("failed", file.DisplayName)));
+            }
+
+            CountFailedSet(FileStatus.Valid, stats, countedBytes);
+            return;
+        }
+    }
+
+    /// <summary>Whether a file of a patched version is the descriptor of its game, written again with the new names.</summary>
+    internal static bool IsPatchedDescriptor(ProcessItem file) =>
+        file is { Patch: null, PatchedFrom: { } origin } && OpticalCompanionService.IsDescriptorFile(origin.DisplayName);
+
+    /// <summary>
+    /// The names of the tracks of the original game, in the source and in the DAT, with those of its patched version
+    /// (<paramref name="nameOf"/>, a name or a path): what the descriptor of the patched version names instead.
+    /// </summary>
+    internal static Dictionary<string, string> RenamedFromOrigins(ProcessItem patchedSet, Func<ProcessItem, string> nameOf)
+    {
+        var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in patchedSet.RelatedItems.Prepend(patchedSet))
+        {
+            var newName = Path.GetFileName(nameOf(file));
+            renamed.TryAdd(Path.GetFileName(file.PatchedFrom!.DisplayName), newName);
+            renamed.TryAdd(Path.GetFileName(GetRelatedTargetName(file.PatchedFrom)), newName);
+        }
+
+        return renamed;
+    }
+
     /// <summary>
     /// Preserved archive mode: transfers the source archive itself (<see cref="ProcessItem.ArchivePath"/>) to
     /// <see cref="TargetSet.PrimaryTarget"/> instead of extracting its member.
@@ -1213,19 +1365,22 @@ public sealed partial class FileTransferExecutor
             cancellationToken);
 
     /// <summary>A patched version in error: its patch refused it, and why (<c>patch.error_*</c>).</summary>
-    private void FailPatched(ProcessItem item, PatchException exception)
+    /// <param name="file">The file whose patch it is, for a game in several files.</param>
+    private void FailPatched(ProcessItem item, PatchException exception, ProcessItem? file = null)
     {
         item.Status = FileStatus.Error;
         item.StatusReason = LocalizedMessage.Create("reason.patch_failed", ("error", exception.Reason));
         item.ErrorMessage = exception.Message;
-        _log(LogLevel.Error, LocalizedMessage.Create("log.patch_failed", ("name", item.DisplayName), ("error", exception.Reason)));
+        _log(LogLevel.Error, LocalizedMessage.Create("log.patch_failed", ("name", (file ?? item).DisplayName), ("error", exception.Reason)));
     }
 
-    /// <summary>The patch of a patched version, for the journal: its file, or the member of its archive after the archive.</summary>
+    /// <summary>
+    /// The patches of a written file, for the journal: each its file, or the member of its archive after the archive; those
+    /// of every track for the archive of a game in several files.
+    /// </summary>
     private static string? PatchPathOf(ProcessItem item) =>
-        item.Patch?.File is { } file
-            ? file.ArchiveMember is { } member ? Path.Combine(file.SourcePath, member) : file.SourcePath
-            : null;
+        string.Join("; ", item.Patches.Select(p => p.File.ArchiveMember is { } member ? Path.Combine(p.File.SourcePath, member) : p.File.SourcePath))
+            is { Length: > 0 } paths ? paths : null;
 
     /// <summary>Deletes a temporary file of a transfer, best effort: one left behind is removed by a later sort.</summary>
     private void DeleteTemporary(string? path)
@@ -1237,9 +1392,11 @@ public sealed partial class FileTransferExecutor
     }
 
     /// <summary>Data of an item to copy: the member of its archive, or its file.</summary>
-    private Stream OpenSource(ProcessItem item) =>
+    private Stream OpenSource(ProcessItem item) => OpenSource(item, _checksumService);
+
+    private static Stream OpenSource(ProcessItem item, IChecksumService checksumService) =>
         !string.IsNullOrEmpty(item.ArchivePath) && !string.IsNullOrEmpty(item.ArchiveMember)
-            ? _checksumService.OpenArchiveMember(item.ArchivePath, item.ArchiveMember)
+            ? checksumService.OpenArchiveMember(item.ArchivePath, item.ArchiveMember)
             : new FileStream(item.SourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
     /// <summary>
@@ -1378,10 +1535,15 @@ public sealed partial class FileTransferExecutor
             : PerformTransferAsync(item, cancellationToken);
     }
 
+    /// <param name="copyOf">
+    /// The original descriptor a patched version is written from, which no transfer mode removes; <see langword="null"/>
+    /// for the descriptor of the item itself.
+    /// </param>
     private async Task PerformDescriptorRewriteAsync(
         ProcessItem item,
         IReadOnlyDictionary<string, string> renamedFiles,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ProcessItem? copyOf = null)
     {
         var targetPath = item.FinalTargetPath;
         if (string.IsNullOrEmpty(targetPath) || IsOutsideDestination(item, targetPath))
@@ -1394,7 +1556,11 @@ public sealed partial class FileTransferExecutor
         var logKey = isLinkMode ? "log.descriptor_rewritten_copy" : "log.descriptor_rewritten";
         if (_isDryRun)
         {
-            _log(logLevel, LocalizedMessage.Create(logKey, ("name", item.DisplayName)));
+            if (copyOf is null)
+            {
+                _log(logLevel, LocalizedMessage.Create(logKey, ("name", item.DisplayName)));
+            }
+
             return;
         }
 
@@ -1406,30 +1572,13 @@ public sealed partial class FileTransferExecutor
                 Directory.CreateDirectory(parentDir);
             }
 
-            var archivePath = item.ArchivePath;
-            var archiveMember = item.ArchiveMember;
-            var isArchiveMember = false;
-            byte[] original;
-            if (!string.IsNullOrEmpty(archivePath) && !string.IsNullOrEmpty(archiveMember))
-            {
-                isArchiveMember = true;
-                await using var src = _checksumService.OpenArchiveMember(archivePath, archiveMember);
-                using var buffer = new MemoryStream();
-                await src.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-                original = buffer.ToArray();
-            }
-            else
-            {
-                original = await File.ReadAllBytesAsync(item.SourcePath, cancellationToken).ConfigureAwait(false);
-            }
-
-            var (text, encoding) = DecodeDescriptor(original);
-            var rewritten = _opticalService.RewriteReferencedFiles(text, Path.GetExtension(item.DisplayName), renamedFiles);
-            byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes(rewritten)];
+            var source = copyOf ?? item;
+            var isArchiveMember = !string.IsNullOrEmpty(source.ArchivePath) && !string.IsNullOrEmpty(source.ArchiveMember);
+            var (original, bytes) = await RewriteDescriptorAsync(source, renamedFiles, _checksumService, _opticalService, cancellationToken).ConfigureAwait(false);
 
             // A move must still remove the source descriptor once its rewritten copy is safely written, on the disk;
             // its original content is journaled so that an undo can restore it
-            var removesSource = !isArchiveMember && _config.TransferMode == TransferMode.Move;
+            var removesSource = copyOf is null && !isArchiveMember && _config.TransferMode == TransferMode.Move;
             var replacedExistingFile = File.Exists(targetPath);
             var writePath = GetWritePath(targetPath);
             _currentTargetInProgress = writePath;
@@ -1455,12 +1604,19 @@ public sealed partial class FileTransferExecutor
             await RecordAsync(new JournalOperation(
                 JournalOperationKind.DescriptorRewrite,
                 targetPath,
-                isArchiveMember ? archivePath : item.SourcePath,
-                isArchiveMember ? archiveMember : null,
+                isArchiveMember ? source.ArchivePath : source.SourcePath,
+                isArchiveMember ? source.ArchiveMember : null,
                 bytes.Length,
                 FormatCrc(Crc32.HashToUInt32(bytes)),
                 ReplacedExistingFile: replacedExistingFile,
                 OriginalContentBase64: removesSource ? Convert.ToBase64String(original) : null)).ConfigureAwait(false);
+
+            if (copyOf is not null)
+            {
+                item.Crc32 = FormatCrc(Crc32.HashToUInt32(bytes));
+                item.FileSize = bytes.Length;
+                return;
+            }
 
             _log(logLevel, LocalizedMessage.Create(logKey, ("name", item.DisplayName)));
         }
@@ -1480,25 +1636,38 @@ public sealed partial class FileTransferExecutor
     }
 
     /// <summary>
-    /// Decodes a descriptor as strict UTF-8 (keeping any byte order mark), falling back to Latin-1,
-    /// which round-trips any byte sequence unchanged.
+    /// The content of a descriptor, and the one that names the files as <paramref name="renamedFiles"/> does
+    /// (<see cref="IOpticalCompanionService.RewriteReferencedFiles"/>), in the same encoding.
     /// </summary>
-    private static (string Text, Encoding Encoding) DecodeDescriptor(byte[] bytes)
+    internal static async Task<(byte[] Original, byte[] Rewritten)> RewriteDescriptorAsync(
+        ProcessItem descriptor,
+        IReadOnlyDictionary<string, string> renamedFiles,
+        IChecksumService checksumService,
+        IOpticalCompanionService opticalService,
+        CancellationToken cancellationToken)
     {
-        var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: hasBom, throwOnInvalidBytes: true);
-        try
+        using var buffer = new MemoryStream();
+        await using (var source = OpenSource(descriptor, checksumService))
         {
-            var offset = hasBom ? 3 : 0;
-            return (utf8.GetString(bytes, offset, bytes.Length - offset), utf8);
+            await source.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
         }
-        catch (DecoderFallbackException)
-        {
-            return (Encoding.Latin1.GetString(bytes), Encoding.Latin1);
-        }
+
+        var original = buffer.ToArray();
+        var (text, encoding) = OpticalCompanionService.Decode(original);
+        var rewritten = opticalService.RewriteReferencedFiles(text, Path.GetExtension(descriptor.DisplayName), renamedFiles);
+        return (original, [.. encoding.GetPreamble(), .. encoding.GetBytes(rewritten)]);
     }
 
-    public async Task PerformTransferAsync(ProcessItem item, CancellationToken cancellationToken = default, string? sourcePathOverride = null)
+    /// <param name="sourcePathOverride">The archive of a preserved one, transferred whole instead of its member.</param>
+    /// <param name="copyOf">
+    /// The original file a patched version of a game in several files takes as it is: always copied, the original following
+    /// the transfer mode with its own game.
+    /// </param>
+    public async Task PerformTransferAsync(
+        ProcessItem item,
+        CancellationToken cancellationToken = default,
+        string? sourcePathOverride = null,
+        ProcessItem? copyOf = null)
     {
         var targetPath = item.FinalTargetPath;
         if (string.IsNullOrEmpty(targetPath) || IsOutsideDestination(item, targetPath) || _isDryRun)
@@ -1523,13 +1692,14 @@ public sealed partial class FileTransferExecutor
             _currentTargetInProgress = writePath;
             JournalOperation operation;
 
-            if (sourcePathOverride is null && !string.IsNullOrEmpty(item.ArchivePath) && !string.IsNullOrEmpty(item.ArchiveMember))
+            var source = copyOf ?? item;
+            if (sourcePathOverride is null && !string.IsNullOrEmpty(source.ArchivePath) && !string.IsNullOrEmpty(source.ArchiveMember))
             {
                 // Extraction of a ZIP, 7z or RAR member (the archive stays in place, even for a move)
                 string crc;
                 string archiveCrc;
                 long length;
-                await using (var src = _checksumService.OpenArchiveMember(item.ArchivePath, item.ArchiveMember))
+                await using (var src = _checksumService.OpenArchiveMember(source.ArchivePath, source.ArchiveMember))
                 await using (var dst = WrapTarget(new FileStream(extendedWrite, FileMode.Create, FileAccess.Write, FileShare.None, CopyBufferSize, useAsync: true)))
                 {
                     crc = await CopyStreamAsync(WrapSource(src), dst, cancellationToken).ConfigureAwait(false);
@@ -1545,12 +1715,12 @@ public sealed partial class FileTransferExecutor
                 await VerifyTargetAsync(extendedWrite, crc, cancellationToken).ConfigureAwait(false);
                 ReplaceTarget(writePath, targetPath);
                 _currentTargetInProgress = targetPath;
-                operation = new JournalOperation(JournalOperationKind.Extract, targetPath, item.ArchivePath, item.ArchiveMember, length, crc);
+                operation = new JournalOperation(JournalOperationKind.Extract, targetPath, source.ArchivePath, source.ArchiveMember, length, crc);
             }
             else
             {
-                var sourcePath = sourcePathOverride ?? item.SourcePath;
-                switch (_config.TransferMode)
+                var sourcePath = sourcePathOverride ?? source.SourcePath;
+                switch (copyOf is null ? _config.TransferMode : TransferMode.Copy)
                 {
                     case TransferMode.Move:
                         _volumeRoots ??= VolumeLocator.GetVolumeRoots();

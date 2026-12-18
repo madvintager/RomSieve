@@ -301,7 +301,7 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
         IsTitleBold = Item.Is1G1RWinner;
         IsForcedWinner = IsManualWinner(Item);
         IsRequiredSet = IsRequiredMameSet(Item);
-        IsPatched = Item.Patch is not null;
+        IsPatched = Item.IsPatchedVersion;
         (DetailPatchLabel, DetailPatchText) = FormatDetailPatch(Item, _localization);
         IsRetroAchievementsRecognized = parsed.RetroAchievements is { IsRecognized: true };
         DetailRetroAchievementsText = FormatRetroAchievements(parsed.RetroAchievements, _localization);
@@ -536,7 +536,7 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
         if (others > 0)
         {
             // The files of a descriptor are its tracks; the other files of a game are only files
-            var kind = OpticalCompanionService.IsDescriptorFile(item.DisplayName) ? "tracks" : "files";
+            var kind = OpticalCompanionService.IsDescriptorFile((item.PatchOrigin ?? item).DisplayName) ? "tracks" : "files";
             parts.Add(others == 1
                 ? localization.Tr($"preview.related_{kind}_one")
                 : localization.Tr($"preview.related_{kind}", ("count", others)));
@@ -648,7 +648,7 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     /// </summary>
     public static string FormatDetailSourcePath(ProcessItem item)
     {
-        var source = item.Patch?.Origin ?? item;
+        var source = item.PatchOrigin ?? item;
         return FormatPath(source.SourcePath, source.ArchiveMember);
     }
 
@@ -656,11 +656,6 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     private static string FormatPath(string path, string? archiveMember) =>
         string.IsNullOrEmpty(archiveMember) ? path : $"{path} › {archiveMember}";
 
-    /// <summary>
-    /// Patch line of the detail panel: for a patched version, the path of its patch, the format and the original ROM
-    /// with the CRC32 the patch was matched by, and the text that gave it when it comes from a readme; for an original
-    /// ROM, the names of its patched versions; nothing otherwise.
-    /// </summary>
     /// <summary>
     /// What RetroAchievements says of a file: the game it recognizes, its number, achievements and points, or not
     /// recognized; empty when it is unknown.
@@ -678,40 +673,52 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
             _ => localization.Tr("panel4.detail_ra_not_recognized")
         };
 
+    /// <summary>
+    /// Patch line of the detail panel: for a patched version, the path of its patch (a line for each one), the format and the original ROM
+    /// with the CRC32 the patch was matched by, and the text that gave it when it comes from a readme; for an original
+    /// ROM, the names of its patched versions; nothing otherwise.
+    /// </summary>
     public static (string Label, string Text) FormatDetailPatch(ProcessItem item, ILocalizationService localization)
     {
-        if (item.Patch is { } patch)
+        // One line for each patch: a game in several files may have one for each of its tracks
+        var patches = item.Patches.ToList();
+        if (patches.Count > 0)
         {
-            var crc = patch.SourceCrc32.ToString("X8", CultureInfo.InvariantCulture);
-            if (patch.UsesOldInesHeader)
-            {
-                // The patch read its NES origin under an old iNES 1.0 header: the CRC32 is that of this form
-                crc = localization.Tr("panel4.detail_crc_old_ines", ("crc", crc));
-            }
-
-            var patchPath = FormatPath(patch.File.SourcePath, patch.File.ArchiveMember);
             return (
-                localization.Tr("panel4.detail_patch"),
-                patch.Note is { } note
-                    ? localization.Tr(
-                        "panel4.detail_patch_text_note",
-                        ("patch", patchPath),
-                        ("format", patch.Format.ToDisplayName()),
-                        ("origin", patch.Origin.DisplayName),
-                        ("crc", crc),
-                        ("note", note.DisplayName))
-                    : localization.Tr(
-                        "panel4.detail_patch_text",
-                        ("patch", patchPath),
-                        ("format", patch.Format.ToDisplayName()),
-                        ("origin", patch.Origin.DisplayName),
-                        ("crc", crc)));
+                localization.Tr(patches.Count > 1 ? "panel4.detail_patches" : "panel4.detail_patch"),
+                string.Join(Environment.NewLine, patches.Select(patch => DescribePatch(patch, localization))));
         }
 
         return item.PatchedVersions.Count > 0
             ? (localization.Tr("panel4.detail_patched_versions"),
                 string.Join(", ", item.PatchedVersions.Select(p => p.TargetFilename ?? p.DisplayName)))
             : (string.Empty, string.Empty);
+    }
+
+    private static string DescribePatch(PatchedVersion patch, ILocalizationService localization)
+    {
+        var crc = patch.SourceCrc32.ToString("X8", CultureInfo.InvariantCulture);
+        if (patch.UsesOldInesHeader)
+        {
+            // The patch read its NES origin under an old iNES 1.0 header: the CRC32 is that of this form
+            crc = localization.Tr("panel4.detail_crc_old_ines", ("crc", crc));
+        }
+
+        var patchPath = FormatPath(patch.File.SourcePath, patch.File.ArchiveMember);
+        return patch.Note is { } note
+            ? localization.Tr(
+                "panel4.detail_patch_text_note",
+                ("patch", patchPath),
+                ("format", patch.Format.ToDisplayName()),
+                ("origin", patch.Origin.DisplayName),
+                ("crc", crc),
+                ("note", note.DisplayName))
+            : localization.Tr(
+                "panel4.detail_patch_text",
+                ("patch", patchPath),
+                ("format", patch.Format.ToDisplayName()),
+                ("origin", patch.Origin.DisplayName),
+                ("crc", crc));
     }
 
     /// <summary>

@@ -110,7 +110,7 @@ public abstract partial class PreviewRowViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isRequiredSet;
 
-    /// <summary>Whether the row is a patched version (<see cref="ProcessItem.Patch"/>): shows a "patched" badge.</summary>
+    /// <summary>Whether the row is a patched version (<see cref="ProcessItem.IsPatchedVersion"/>): shows a "patched" badge.</summary>
     [ObservableProperty]
     private bool _isPatched;
 

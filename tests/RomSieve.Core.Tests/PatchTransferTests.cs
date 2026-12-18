@@ -484,7 +484,7 @@ public sealed class PatchTransferTests : IDisposable
     }
 
     [Fact]
-    public async Task AnOriginInASolid7z_ShouldGiveItsPatchedVersion_AndATrackOfADiscNone()
+    public async Task AnOriginInASolid7z_ShouldGiveItsPatchedVersion_AndATrackThatOfItsDisc()
     {
         // The real 7z of the fixtures: two ADF files, and a descriptor with its track, in a single solid block
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Archives", "roms_solid.7z"), _temp.GetFilePath("src/roms.7z"));
@@ -508,7 +508,10 @@ public sealed class PatchTransferTests : IDisposable
 
         PatchedVersion(result).Patch!.Origin.ArchiveMember.Should().Be("Alpha (1990)(Ocean).adf");
         File.ReadAllBytes(Destination("Alpha (1990)(Ocean)[h Hack].adf")).Should().Equal(hacked);
-        result.UnappliedPatches.Should().ContainSingle().Which.Reason.Key.Should().Be("reason.patch_multi_file");
+        result.UnappliedPatches.Should().BeEmpty();
+        File.ReadAllBytes(Destination("Disc (1995)(Sony)[t Eng] (Track 1).bin")).Should().Equal(Translate(track));
+        File.ReadAllText(Destination("Disc (1995)(Sony)[t Eng].cue")).Should().Be(
+            "FILE \"Disc (1995)(Sony)[t Eng] (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n");
         AssertNoTemporaryFile();
     }
 

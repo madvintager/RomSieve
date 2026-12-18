@@ -7,12 +7,18 @@ using RomSieve.Core.Abstractions;
 
 namespace RomSieve.Core.Services;
 
+/// <summary>A file a descriptor lists: its name, the number of its tracks, and whether one of them holds data rather than audio.</summary>
+internal sealed record DescribedFile(string Name, int Tracks, bool HoldsData);
+
 /// <summary>
 /// Implementation of the service for analyzing and linking optical descriptors
 /// (.cue, .gdi, .ccd) and their associated companion tracks/files.
 /// </summary>
 public sealed class OpticalCompanionService : IOpticalCompanionService
 {
+    /// <summary>Largest descriptor read: a descriptor is a small text (rarely more than a few kilobytes).</summary>
+    internal const int MaxDescriptorSize = 2 * 1024 * 1024;
+
     private static readonly HashSet<string> DescriptorExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".cue",
@@ -57,8 +63,7 @@ public sealed class OpticalCompanionService : IOpticalCompanionService
         try
         {
             var fileInfo = new FileInfo(descriptorPath);
-            // Descriptor files are small text files (rarely > 1 MB)
-            if (fileInfo.Length > 2 * 1024 * 1024)
+            if (fileInfo.Length > MaxDescriptorSize)
             {
                 return [];
             }
@@ -301,11 +306,62 @@ public sealed class OpticalCompanionService : IOpticalCompanionService
             var index = line.IndexOf(reference, StringComparison.Ordinal);
             if (index >= 0)
             {
-                lines[i] = line[..index] + newReference + line[(index + reference.Length)..];
+                // A name with a space is only read whole between quotes, which the line may not have
+                var isQuoted = index > 0 && line[index - 1] == '"';
+                lines[i] = line[..index]
+                    + (!isQuoted && newReference.Any(char.IsWhiteSpace) ? $"\"{newReference}\"" : newReference)
+                    + line[(index + reference.Length)..];
             }
         }
 
         return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// The files a descriptor (<c>.cue</c>, <c>.gdi</c>) lists, in its order, with what they hold
+    /// (<see cref="DescribedFile"/>). None for another format: a <c>.ccd</c> describes a single image by the positions
+    /// of its tracks.
+    /// </summary>
+    internal static IReadOnlyList<DescribedFile> ReadLayout(string content, string descriptorExtension)
+    {
+        var files = new List<DescribedFile>();
+        var lines = content.Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries);
+        if (string.Equals(descriptorExtension, ".gdi", StringComparison.OrdinalIgnoreCase))
+        {
+            // Line 1: number of tracks. Then: track_num starting_lba type sector_size filename offset; type 4 is data
+            foreach (var line in lines.Skip(1))
+            {
+                if (ExtractGdiFileReference(line) is { Length: > 0 } reference)
+                {
+                    var tokens = line.Split(WhitespaceSeparators, StringSplitOptions.RemoveEmptyEntries);
+                    files.Add(new DescribedFile(MemberFileName(reference), Tracks: 1, HoldsData: tokens.Length > 2 && tokens[2] == "4"));
+                }
+            }
+        }
+        else if (string.Equals(descriptorExtension, ".cue", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var line in lines)
+            {
+                if (ExtractCueFileReference(line) is { } reference)
+                {
+                    files.Add(new DescribedFile(MemberFileName(reference), Tracks: 0, HoldsData: false));
+                    continue;
+                }
+
+                // TRACK 01 MODE2/2352, TRACK 02 AUDIO
+                var tokens = line.Split(WhitespaceSeparators, StringSplitOptions.RemoveEmptyEntries);
+                if (files.Count > 0 && tokens.Length >= 3 && string.Equals(tokens[0], "TRACK", StringComparison.OrdinalIgnoreCase))
+                {
+                    files[^1] = files[^1] with
+                    {
+                        Tracks = files[^1].Tracks + 1,
+                        HoldsData = files[^1].HoldsData || !string.Equals(tokens[2], "AUDIO", StringComparison.OrdinalIgnoreCase)
+                    };
+                }
+            }
+        }
+
+        return files;
     }
 
     private static IReadOnlyList<string> ParseCueSheetContent(string content)
@@ -405,6 +461,25 @@ public sealed class OpticalCompanionService : IOpticalCompanionService
         // Whitespace tokenization: track_num starting_lba type sector_size filename [offset]
         var tokens = line.Split(WhitespaceSeparators, StringSplitOptions.RemoveEmptyEntries);
         return tokens.Length >= 5 ? tokens[4] : null;
+    }
+
+    /// <summary>
+    /// Decodes a descriptor as strict UTF-8 (keeping any byte order mark), falling back to Latin-1,
+    /// which round-trips any byte sequence unchanged.
+    /// </summary>
+    internal static (string Text, Encoding Encoding) Decode(byte[] bytes)
+    {
+        var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: hasBom, throwOnInvalidBytes: true);
+        try
+        {
+            var offset = hasBom ? 3 : 0;
+            return (utf8.GetString(bytes, offset, bytes.Length - offset), utf8);
+        }
+        catch (DecoderFallbackException)
+        {
+            return (Encoding.Latin1.GetString(bytes), Encoding.Latin1);
+        }
     }
 
     private static IReadOnlyList<string> ParseCloneCdReferencedFiles(string ccdPath)

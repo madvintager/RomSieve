@@ -180,7 +180,7 @@ public sealed class RetroAchievementsMatcher
     /// (never a TOSEC or Redump name, a file the DAT does not know, a CHD named after a game, nor a patched version).
     /// </summary>
     private static bool IsCandidate(ProcessItem item) =>
-        item.Patch is null
+        !item.IsPatchedVersion
         && item.IdentificationFailure == IdentificationFailure.None
         && !item.IsIdentifiedByName
         && item.Chd is null

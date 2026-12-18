@@ -18,7 +18,9 @@ Each file a DAT knows also names its DAT (`dat` field, last column of the CSV), 
 [lot of DATs](#lot-of-dats); with a lot, the JSON also details what was found of each DAT.
 
 A [patched version](patches.md) names its patch, its format and its original ROM (`patch`, `patch_format` and
-`patched_from` fields of the JSON; three last columns of the CSV, only present when the run has patched versions).
+`patched_from` fields of the JSON; three last columns of the CSV, only present when the run has patched versions). A
+game on disc patched by several patches gives them all in the same field, separated by ` | `, in the same order for the
+three.
 
 ## DAT of your collection...
 

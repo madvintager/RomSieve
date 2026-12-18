@@ -17,6 +17,9 @@ internal static class PatchOriginForms
     /// <summary>Sizes of the copier headers <see cref="IChecksumService.DetectCopierHeader"/> finds: iNES, Lynx, SNES.</summary>
     private static readonly int[] CopierHeaderSizes = [16, 64, 512];
 
+    /// <summary>Size above which a file never has a copier header: the ROMs of these systems are of a few megabytes.</summary>
+    private const long MaxCopierHeaderRomSize = 64 * 1024 * 1024;
+
     /// <summary>
     /// Extensions of the ROMs of the systems with a copier header (NES with or without its iNES header, Lynx, Super
     /// Nintendo): a DAT with one of them may describe its ROMs in another form than the one a patch was made for.
@@ -142,6 +145,12 @@ internal static class PatchOriginForms
         ICrcCacheService crcCache,
         CancellationToken cancellationToken)
     {
+        // Larger than any ROM with a copier header: the image of a disc is not read whole for nothing
+        if (item.FileSize > MaxCopierHeaderRomSize)
+        {
+            return null;
+        }
+
         try
         {
             if (item.CopierHeaderSize > 0)

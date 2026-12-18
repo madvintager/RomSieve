@@ -102,6 +102,8 @@ que le 1G1R écarte au profit de la version américaine.
 * Si plusieurs fichiers de la source ont le même CRC32, le patch s'applique à celui que le tri écrit, sinon au premier
   dans l'ordre des chemins.
 * Plusieurs patchs pour une même ROM donnent chacun leur version patchée.
+* Une **piste** d'un jeu sur disque est une ROM comme une autre : le patch la trouve de la même façon, et la version
+  patchée est le jeu entier (voir [Jeux en plusieurs fichiers](#jeux-en-plusieurs-fichiers)).
 
 ### Extrait des PPF
 
@@ -210,14 +212,53 @@ est tiré du nom du patch :
   son CRC32, avec ses crochets ou ses parenthèses. Les parenthèses et crochets qui restent disparaissent.
 * Les crochets marquent un dump modifié, comme chez TOSEC (`[h]`, `[tr]`) : les parenthèses décrivent, chez No-Intro et
   Redump, une version officielle. Pour une ROM TOSEC, le libellé suit le nom sans espace, comme un drapeau TOSEC.
-* Un nom de patch **générique** (`patch`, `patched`, `hack`, `fix`, `translation`, `rom`, `game`, `english`, `eng`,
-  `update`, ou une version seule comme `v1.1`) cède la place au nom de l'archive qui contient le patch, ou de son dossier
-  dans cette archive, puis au nom de son dossier dans le dossier des patchs, si ce dossier ne contient pas d'autre patch
-  (un dossier de plusieurs patchs les range, par système ou par genre, et ne dit rien de chacun). `Traduction CT/patch.ips`
-  donne `Chrono Trigger (Japan) [Traduction CT].sfc`. Sans meilleur libellé, le nom générique est gardé.
+* Un nom de patch **générique** (`patch`, `patches`, `patched`, `hack`, `fix`, `translation`, `rom`, `game`, `english`,
+  `eng`, `update`, le nom d'un format comme `ips` ou `xdelta`, ou une version seule comme `v1.1`) cède la place au nom
+  de l'archive qui contient le patch, ou de son dossier dans cette archive, puis au nom de son dossier dans le dossier
+  des patchs, si ce dossier ne contient pas d'autre patch (un dossier de plusieurs patchs les range, par système ou par
+  genre, et ne dit rien de chacun). `Traduction CT/patch.ips` donne `Chrono Trigger (Japan) [Traduction CT].sfc`. Sans
+  meilleur libellé, le nom générique est gardé.
 * Un patch qui ne donne aucun libellé (nommé comme sa ROM d'origine, comme le demandent les émulateurs qui appliquent
   un patch au lancement) prend le libellé `patched` : `Jeu (Japan) [patched].sfc`. La version patchée ne porte jamais le
   nom de sa ROM d'origine.
+
+### Jeux en plusieurs fichiers
+
+Un jeu sur disque est souvent fait de plusieurs fichiers : un descripteur (`.cue`, `.gdi`, `.ccd`) et une ou plusieurs
+pistes. Un patch ne modifie qu'une piste, presque toujours celle des données. La version patchée est alors le **jeu
+entier**, prêt à être lancé :
+
+* la piste visée est **patchée** ;
+* les autres sont **copiées** telles quelles, une seconde fois à côté de celles du jeu d'origine : comptez la place d'un
+  deuxième exemplaire du jeu, ou cochez **N'écrire que les versions patchées** ;
+* le descripteur est **réécrit** avec les noms des nouveaux fichiers.
+
+Le libellé du patch suit le nom du jeu, avant le numéro de la piste :
+
+```
+Jeu (USA) [T-Fr].cue
+Jeu (USA) [T-Fr] (Track 1).bin   (patchée)
+Jeu (USA) [T-Fr] (Track 2).bin   (copiée)
+```
+
+**Plusieurs patchs pour un jeu.** Les patchs rangés dans un même dossier ou dans une même archive, et qui visent des
+pistes différentes d'un même jeu, forment **une seule version** : c'est le cas d'un hack qui remplace les musiques, avec
+un patch par piste. Elle prend le libellé de leur archive ou de leur dossier. Deux patchs pour une même piste, ou des
+patchs rangés à des endroits différents, donnent chacun leur version.
+
+**Taille d'une piste.** Un patch peut changer la taille d'une piste quand le descripteur donne un fichier par piste,
+comme les `.cue` de Redump. Il est refusé quand les pistes suivantes s'en trouveraient déplacées : dans un `.ccd`, dans
+un `.gdi` (sauf pour la dernière piste) et dans un `.cue` dont un seul fichier contient plusieurs pistes. De même, un
+IPS ou un PPF qui écrit au-delà de la fin d'une piste que d'autres suivent a été fait pour une image du disque en un
+seul fichier : il est refusé.
+
+**Plusieurs disques.** Chaque disque d'un jeu est patché séparément, et sa version patchée n'entre pas dans la playlist
+`.m3u` du jeu : lancez-la par son propre descripteur.
+
+Le jeu entier réussit ou échoue ensemble, comme tout jeu en plusieurs fichiers. Les pistes patchées sont écrites
+d'abord : un patch refusé à l'écriture ne laisse donc rien du jeu patché. Si c'est un autre fichier qui échoue ensuite,
+la version patchée passe en **Erreur** (*Jeu incomplet dans la destination*), et **Annuler le dernier tri** en supprime
+les fichiers.
 
 ### N'écrire que les versions patchées
 
@@ -296,7 +337,7 @@ lignes des versions patchées. **Annuler le dernier tri** les supprime, ainsi qu
 | **Copier** | Un fichier, écrit à côté de la ROM d'origine ou dans son [dossier](#un-dossier-patchs) |
 | **Déplacer** | Un fichier, écrit **avant** que la ROM d'origine ne quitte la source. Avec *N'écrire que les versions patchées*, la ROM remplacée reste dans la source. |
 | **Hard link**, **Symlink** | Une **copie** : un lien ne peut pas porter un contenu modifié. Le journal le dit. |
-| **ZIP** | Une archive à elle, au format TorrentZip, comme celle de tout autre jeu, rangée dans le même dossier |
+| **ZIP** | Une archive à elle, au format TorrentZip, comme celle de tout autre jeu, rangée dans le même dossier ; pour un jeu en plusieurs fichiers, une seule archive, avec le descripteur et toutes les pistes |
 
 Une ROM d'origine rangée dans une archive est extraite à côté de la cible le temps d'appliquer le patch, puis supprimée.
 L'archive n'est jamais modifiée.
@@ -329,7 +370,8 @@ Un patch qui ne donne aucune version patchée a sa ligne dans le journal, avec s
 | Un readme donne les CRC32 de plusieurs ROMs de la source | Choisissez la bonne ROM dans la fenêtre **Patchs** |
 | Un readme donne le CRC32 d'une ROM avec et sans son en-tête copieur | Choisissez dans la fenêtre **Patchs** la forme pour laquelle il a été fait |
 | La ROM que vous avez choisie pour ce patch n'est pas identifiée dans la source | Elle a quitté la source, ou le DAT ne l'identifie plus : choisissez-en une autre, ou revenez au choix automatique |
-| La ROM d'origine fait partie d'un jeu en plusieurs fichiers | Un `.cue` et ses pistes, ou un jeu en plusieurs disques : ces jeux ne sont pas patchés |
+| Le patch écrit au-delà de la fin de la piste *nom*, que d'autres suivent | Un IPS ou un PPF fait pour une image du disque entier en un seul fichier : appliquez-le à cette image avec un autre outil, ou écartez-le (voir [Jeux en plusieurs fichiers](#jeux-en-plusieurs-fichiers)) |
+| Le patch change la taille de *nom*, et *descripteur* donne la position des pistes | Les pistes suivantes ne seraient plus à leur place : ce patch demande un `.cue` d'un fichier par piste, comme ceux de Redump |
 | La ROM n'a pas la taille que le patch attend | Ce n'est pas la ROM pour laquelle le patch a été fait |
 | La ROM de CRC32 *crc* est plus petite que le fichier pour lequel le patch a été fait | Un xdelta lit son fichier d'origine jusqu'à une certaine taille : cette ROM n'est pas son origine |
 | Le patch a été fait à partir d'un descripteur, *nom*, et non d'une piste : aucune ROM n'est son origine | Un xdelta fait à partir du `.cue` d'une image disque : appliquez-le avec un autre outil, à l'image entière, ou écartez-le |
@@ -412,6 +454,9 @@ d'autre. Pour un IPS, un xdelta ou un autre PPF, le détail demande **Pour quell
   de la sienne »), celles que son nom désigne en premier. Pour un PPF sans extrait, sa description compte comme un nom,
   après ceux du patch, de son archive et de son dossier (« La description du patch commence par le titre de cette
   ROM »).
+* Pour un **jeu sur disque**, c'est une piste qui est proposée : celle que nomme le patch
+  (`Jeu (USA) (Track 02).xdelta`), sinon la plus grande piste de données, pour laquelle presque tous les patchs sont
+  faits. La recherche donne toutes les pistes, jamais le descripteur.
 * La **recherche**, au-dessus, cherche par nom ou par CRC32 (au moins 6 chiffres hexadécimaux, avec ou sans `0x`) parmi
   toutes les ROMs identifiées par la simulation, quand aucune ROM proposée n'est la bonne : un titre traduit
   (`Super Mario Frères.ips` pour `Super Mario Bros.`) ou abrégé n'en propose aucune. Tous les mots, dans n'importe quel
@@ -499,6 +544,8 @@ si ce tri est le dernier.
 * Le menu contextuel d'une version patchée ouvre la fenêtre sur son patch (**Changer la ROM de ce patch…** pour un IPS,
   un xdelta ou un PPF, **Voir ce patch…** pour un patch qui désigne lui-même sa ROM), et propose **Ne pas appliquer ce
   patch**, qui écarte le patch et relance la simulation (voir [Ne pas appliquer un patch](#ne-pas-appliquer-un-patch)).
+  Pour un jeu patché par plusieurs patchs, les entrées sont **Voir ses patchs…** et **Ne pas appliquer ces patchs**, et
+  le panneau de détail donne une ligne par patch.
 * Dans un [tri partiel](simulation-table.md#trier-une-partie-de-la-simulation), une version patchée suit la case de son
   jeu.
 * Les [exports](exports.md) la décrivent : le rapport nomme son patch, et le DAT de votre collection l'écrit avec ses

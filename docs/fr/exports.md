@@ -19,7 +19,8 @@ avec un [lot de DAT](#lot-de-dat) ; avec un lot, le JSON détaille en plus ce qu
 
 Une [version patchée](patches.md) nomme son patch, son format et sa ROM d'origine (champs `patch`, `patch_format` et
 `patched_from` du JSON ; trois dernières colonnes du CSV, présentes seulement quand l'exécution a des versions
-patchées).
+patchées). Un jeu sur disque patché par plusieurs patchs les donne tous dans le même champ, séparés par ` | `, dans le
+même ordre pour les trois.
 
 ## DAT de votre collection...
 

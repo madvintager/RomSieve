@@ -189,6 +189,7 @@ public sealed partial class MainViewModel : ViewModelBase
                 OnPropertyChanged(nameof(CanOpenSelectedPatch));
                 OnPropertyChanged(nameof(OpenSelectedPatchText));
                 OnPropertyChanged(nameof(CanIgnoreSelectedPatch));
+                OnPropertyChanged(nameof(IgnoreSelectedPatchText));
                 OnPropertyChanged(nameof(CanOpenPreviewContextMenu));
             }
         };
@@ -456,24 +457,30 @@ public sealed partial class MainViewModel : ViewModelBase
     /// Whether the selected row is a patched version, whose patch the window of the patches shows
     /// (<see cref="PatchesViewModel.CanOpenFor"/>).
     /// </summary>
-    public bool CanOpenSelectedPatch => Patches is not null && Patches.CanOpenFor(SelectedPreviewItem?.Item.Patch);
+    public bool CanOpenSelectedPatch => Patches is not null && Patches.CanOpenFor(SelectedPatches.FirstOrDefault());
+
+    /// <summary>The patches of the selected patched version: one, or one for each patched track of a game in several files.</summary>
+    private IReadOnlyList<PatchedVersion> SelectedPatches => [.. SelectedPreviewItem?.Item.Patches ?? []];
 
     /// <summary>
     /// The entry of the context menu that opens the window: « Change the ROM of this patch… » for a patch that does not
     /// designate its ROM.
     /// </summary>
-    public string OpenSelectedPatchText => Patches?.OpenForLabel(SelectedPreviewItem?.Item.Patch) ?? string.Empty;
+    public string OpenSelectedPatchText => Patches?.OpenForLabel(SelectedPatches) ?? string.Empty;
 
     /// <summary>Opens the window of the patches on the patch of the selected patched version.</summary>
     [RelayCommand]
-    private Task OpenSelectedPatchAsync() => Patches.OpenForAsync(SelectedPreviewItem?.Item.Patch);
+    private Task OpenSelectedPatchAsync() => Patches.OpenForAsync(SelectedPatches.FirstOrDefault());
 
     /// <summary>Whether the patch of the selected patched version can be set aside from the table.</summary>
-    public bool CanIgnoreSelectedPatch => Patches is not null && Patches.CanIgnoreFor(SelectedPreviewItem?.Item.Patch);
+    public bool CanIgnoreSelectedPatch => Patches is not null && Patches.CanIgnoreFor(SelectedPatches);
+
+    /// <summary>The entry of the context menu that sets aside the patch, or the patches, of the selected patched version.</summary>
+    public string IgnoreSelectedPatchText => Patches?.IgnoreForLabel(SelectedPatches) ?? string.Empty;
 
     /// <summary>Sets aside the patch of the selected patched version, then simulates again.</summary>
     [RelayCommand]
-    private Task IgnoreSelectedPatchAsync() => Patches.IgnoreForAsync(SelectedPreviewItem?.Item.Patch);
+    private Task IgnoreSelectedPatchAsync() => Patches.IgnoreForAsync(SelectedPatches);
 
     // =========================================================================
     // Window state and top bar
@@ -1095,6 +1102,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Patches.RefreshTranslations();
         RetroAchievements.RefreshTranslations();
         OnPropertyChanged(nameof(OpenSelectedPatchText));
+        OnPropertyChanged(nameof(IgnoreSelectedPatchText));
     }
 
     private void NotifyExportCommandsCanExecuteChanged()

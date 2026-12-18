@@ -28,7 +28,11 @@ namespace RomSieve.Core.Services;
 /// its readme gives; otherwise they are proposed. A ROM without that part is never its origin, even chosen by the user:
 /// the writing would refuse it.</item>
 /// <item>Only a file identified in the DAT is an origin, whatever its status after the 1G1R (a translation often aims
-/// at the Japanese release the 1G1R leaves out); never a CHD, a MAME set or a file of a game in several files.</item>
+/// at the Japanese release the 1G1R leaves out); never a CHD, a MAME set or an optical descriptor.</item>
+/// <item>The patched version of a track of a game in several files is the whole game: its descriptor rewritten, its tracks
+/// patched or copied (<see cref="CreatePatchedSetAsync"/>). The patches of one folder, or of one archive, for different
+/// tracks of a game make a single version (<see cref="GroupVersions"/>). A patch that would move the tracks after its own
+/// is refused (<see cref="TrackRefusalAsync"/>). Each disc of a game is patched on its own.</item>
 /// <item>The CRC32 of a file is looked for with and without its copier header: as identified first, then in its other
 /// form, computed only when a patch is left without origin. The patch applies to the form it expects.</item>
 /// <item>Several files of the same CRC32: the one the sort writes, then the first by path. Several patches of a file:
@@ -97,7 +101,15 @@ public sealed partial class PatchMatcher
     /// A form of the data of a file the patch may expect: the bytes from an offset, their size and CRC32; or, for a NES
     /// file, the whole file under an old iNES 1.0 header (<see cref="OldInesHeader"/>).
     /// </summary>
-    private sealed record Candidate(ProcessItem Item, long Offset, long Size, uint Crc32, bool IsMultiFile, bool OldInesHeader = false);
+    /// <param name="Set">The item of the sort the file belongs to: itself, or the game in several files it is a track of.</param>
+    private sealed record Candidate(ProcessItem Item, long Offset, long Size, uint Crc32, ProcessItem Set, bool OldInesHeader = false)
+    {
+        /// <summary>Whether the file belongs to a game in several files: its patched version is the whole game.</summary>
+        public bool IsInSet => Set.RelatedItems.Count > 0;
+
+        /// <summary>Whether the file is an optical descriptor, only kept to say why its patches are not applied.</summary>
+        public bool IsDescriptor => OpticalCompanionService.IsDescriptorFile(Item.DisplayName);
+    }
 
     /// <summary>
     /// A patch read, with the CRC32 its origin must have: the one it records when it designates its ROM, otherwise those of
@@ -160,7 +172,7 @@ public sealed partial class PatchMatcher
         foreach (var patch in read)
         {
             var designated = await DesignateByContentAsync(patch, candidates, cancellationToken).ConfigureAwait(false);
-            var (origin, noOrigin) = Match(designated, index, final: false);
+            var (origin, noOrigin) = await FindOriginAsync(designated, index, final: false, cancellationToken).ConfigureAwait(false);
             if (origin is not null)
             {
                 matched.Add((designated, origin));
@@ -196,23 +208,36 @@ public sealed partial class PatchMatcher
         foreach (var patch in left)
         {
             var designated = await DesignateByContentAsync(patch, [.. candidates, .. otherForms], cancellationToken).ConfigureAwait(false);
-            if (Match(designated, index, final: true).Origin is { } origin)
+            if ((await FindOriginAsync(designated, index, final: true, cancellationToken).ConfigureAwait(false)).Origin is { } origin)
             {
                 matched.Add((designated, origin));
             }
         }
 
-        // Each patched version just before its origin, in the order of the patches
-        var byOrigin = new Dictionary<ProcessItem, List<ProcessItem>>(ReferenceEqualityComparer.Instance);
-        foreach (var (patch, origin) in matched.OrderBy(m => m.Patch.File.SourcePath, StringComparer.Ordinal)
-                     .ThenBy(m => m.Patch.File.ArchiveMember, StringComparer.Ordinal))
+        PreferSetsOfOnePlace(matched, index);
+        for (var i = matched.Count - 1; i >= 0; i--)
         {
-            var patched = await CreatePatchedVersionAsync(patch, origin, cancellationToken).ConfigureAwait(false);
-            origin.Item.PatchedVersions.Add(patched);
-            if (!byOrigin.TryGetValue(origin.Item, out var list))
+            if (await TrackRefusalAsync(matched[i].Patch, matched[i].Origin, cancellationToken).ConfigureAwait(false) is { } refusal)
+            {
+                Refuse(matched[i].Patch.File, refusal);
+                matched.RemoveAt(i);
+            }
+        }
+
+        // Each patched version just before its origin, in the order of the patches
+        var versions = GroupVersions(matched);
+        var byOrigin = new Dictionary<ProcessItem, List<ProcessItem>>(ReferenceEqualityComparer.Instance);
+        foreach (var version in versions)
+        {
+            var set = version[0].Origin.Set;
+            var patched = version[0].Origin.IsInSet
+                ? await CreatePatchedSetAsync(version, matched, cancellationToken).ConfigureAwait(false)
+                : await CreatePatchedVersionAsync(version[0].Patch, version[0].Origin, cancellationToken).ConfigureAwait(false);
+            set.PatchedVersions.Add(patched);
+            if (!byOrigin.TryGetValue(set, out var list))
             {
                 list = [];
-                byOrigin[origin.Item] = list;
+                byOrigin[set] = list;
             }
 
             list.Add(patched);
@@ -220,7 +245,7 @@ public sealed partial class PatchMatcher
 
         if (byOrigin.Count > 0)
         {
-            var ordered = new List<ProcessItem>(items.Count + matched.Count);
+            var ordered = new List<ProcessItem>(items.Count + versions.Count);
             foreach (var item in items)
             {
                 if (byOrigin.TryGetValue(item, out var patchedVersions))
@@ -235,11 +260,12 @@ public sealed partial class PatchMatcher
             items.AddRange(ordered);
         }
 
-        SuggestOriginsByName(candidates);
+        await SuggestOriginsByNameAsync(candidates, cancellationToken).ConfigureAwait(false);
         if (_config.Filters.DetectCopierHeaders)
         {
             await ProposeWholeNesFilesAsync(cancellationToken).ConfigureAwait(false);
         }
+
         _unapplied.Sort((a, b) =>
         {
             var byPath = string.CompareOrdinal(a.File.SourcePath, b.File.SourcePath);
@@ -250,7 +276,7 @@ public sealed partial class PatchMatcher
             _log(LogLevel.Warn, LocalizedMessage.Create("log.patch_not_applied", ("name", unapplied.File.DisplayName), ("reason", unapplied.Reason)));
         }
 
-        var patchedCount = LocalizedMessage.Count("patches.count_patched", matched.Count);
+        var patchedCount = LocalizedMessage.Count("patches.count_patched", versions.Count);
         var unappliedCount = LocalizedMessage.Count("patches.count_unapplied", _unapplied.Count);
         _log(LogLevel.Info, _ignored.Count == 0
             ? LocalizedMessage.Create("log.patches_summary", ("patched", patchedCount), ("unapplied", unappliedCount))
@@ -259,7 +285,7 @@ public sealed partial class PatchMatcher
                 ("patched", patchedCount),
                 ("unapplied", unappliedCount),
                 ("ignored", LocalizedMessage.Count("patches.count_ignored", _ignored.Count))));
-        return matched.Count;
+        return versions.Count;
     }
 
     /// <summary>
@@ -268,13 +294,14 @@ public sealed partial class PatchMatcher
     /// version replaces its origin and, with the 1G1R (<paramref name="oneGameOneRom"/>), the release kept for its game
     /// (same canonical game key, <see cref="IGameKeyService.SerializeCanonicalGameKey"/>): a patch made for a release the
     /// 1G1R left out still replaces the one it kept. Without the 1G1R, every release kept is a choice of the user, and only
-    /// the origin is replaced. A file the selection already left out keeps its reason. Called after every selection, the
+    /// the origin is replaced. A patched disc only replaces the same disc of its game: the others are still needed. A
+    /// file the selection already left out keeps its reason. Called after every selection, the
     /// recalculation of a game too, with the original files (the patched versions are reached by
     /// <see cref="ProcessItem.PatchedVersions"/>).
     /// </summary>
     public static void ApplyPatchOnly(IEnumerable<ProcessItem> items, bool patchOnly, bool oneGameOneRom, IGameKeyService gameKeys)
     {
-        var originals = items.Where(it => it.Patch is null).ToList();
+        var originals = items.Where(it => !it.IsPatchedVersion).ToList();
         foreach (var item in originals)
         {
             item.IsReplacedByPatch = false;
@@ -304,8 +331,12 @@ public sealed partial class PatchMatcher
 
                 foreach (var item in game)
                 {
-                    var list = replacedBy.TryGetValue(item, out var existing) ? existing : replacedBy[item] = [];
-                    list.AddRange(patched.Where(p => !list.Contains(p)));
+                    var replacing = patched.Where(p => !AreTwoMedia(p.Parsed, item.Parsed)).ToList();
+                    if (replacing.Count > 0)
+                    {
+                        var list = replacedBy.TryGetValue(item, out var existing) ? existing : replacedBy[item] = [];
+                        list.AddRange(replacing.Where(p => !list.Contains(p)));
+                    }
                 }
             }
         }
@@ -324,6 +355,16 @@ public sealed partial class PatchMatcher
                 ("patches", string.Join(", ", patched.Select(p => p.DisplayName))));
             item.IsReplacedByPatch = true;
         }
+    }
+
+    /// <summary>Whether two files of a game are two of its discs, or two sides of one: a name without number may be any of them.</summary>
+    private static bool AreTwoMedia(ParsedRomName first, ParsedRomName second)
+    {
+        var (firstDisc, secondDisc) = (MultiDiskEvaluator.ExtractDiskNumber(first), MultiDiskEvaluator.ExtractDiskNumber(second));
+        return (firstDisc != 0 && secondDisc != 0 && firstDisc != secondDisc)
+            || (MultiDiskEvaluator.ExtractSide(first) is { } firstSide
+                && MultiDiskEvaluator.ExtractSide(second) is { } secondSide
+                && !string.Equals(firstSide, secondSide, StringComparison.Ordinal));
     }
 
     // =========================================================================
@@ -842,25 +883,17 @@ public sealed partial class PatchMatcher
     // =========================================================================
 
     /// <summary>
-    /// The forms of the files the patches may apply to, as identified: every file identified in the DAT, whatever its
-    /// status, but the CHDs and the MAME sets; the files of a game in several files are kept, to say why their patches
-    /// are not applied.
+    /// The forms of the files the patches may apply to, as identified (<see cref="OriginsOf"/>); the descriptors are kept,
+    /// to say why their patches are not applied.
     /// </summary>
     private static List<Candidate> CollectCandidates(IEnumerable<ProcessItem> items)
     {
         var candidates = new List<Candidate>();
-        foreach (var item in items)
+        foreach (var (file, set) in IdentifiedFiles(items))
         {
-            if (!IsPatchOrigin(item))
+            if (uint.TryParse(file.Crc32, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var crc))
             {
-                continue;
-            }
-
-            var isMultiFile = item.RelatedItems.Count > 0 || item.IsMultiMedia;
-            AddIdentifiedForm(candidates, item, isMultiFile);
-            foreach (var related in item.RelatedItems.Where(IsPatchOrigin))
-            {
-                AddIdentifiedForm(candidates, related, isMultiFile: true);
+                candidates.Add(new Candidate(file, file.CopierHeaderSize, file.FileSize - file.CopierHeaderSize, crc, set));
             }
         }
 
@@ -868,24 +901,26 @@ public sealed partial class PatchMatcher
     }
 
     /// <summary>
-    /// Whether a file may be the origin of a patch: identified in the DAT, whatever its status but <c>Unmatched</c> and
-    /// <c>Error</c>, and neither a patched version, a CHD, a whole archive (a MAME set) nor a CHD matched by its name.
+    /// The files of a run a patch may apply to: identified in the DAT, whatever their status but <c>Unmatched</c> and
+    /// <c>Error</c>, the tracks of the games in several files included; never a patched version, a CHD, a whole archive (a
+    /// MAME set), a CHD matched by its name nor an optical descriptor.
     /// </summary>
-    public static bool IsPatchOrigin(ProcessItem item) =>
-        item.Patch is null
-        && !string.IsNullOrEmpty(item.DatGameName)
-        && item.Status is not (FileStatus.Unmatched or FileStatus.Error)
-        && item.Chd is null
-        && !item.IsWholeArchive
-        && !item.IsIdentifiedByName;
+    public static IEnumerable<ProcessItem> OriginsOf(IEnumerable<ProcessItem> items) =>
+        IdentifiedFiles(items).Select(f => f.File).Where(file => !OpticalCompanionService.IsDescriptorFile(file.DisplayName));
 
-    private static void AddIdentifiedForm(List<Candidate> candidates, ProcessItem item, bool isMultiFile)
-    {
-        if (uint.TryParse(item.Crc32, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var crc))
-        {
-            candidates.Add(new Candidate(item, item.CopierHeaderSize, item.FileSize - item.CopierHeaderSize, crc, isMultiFile));
-        }
-    }
+    /// <summary>The files of <see cref="OriginsOf"/> and the descriptors, each with the item of its game.</summary>
+    private static IEnumerable<(ProcessItem File, ProcessItem Set)> IdentifiedFiles(IEnumerable<ProcessItem> items) =>
+        from set in items
+        where !set.IsPatchedVersion && !set.IsWholeArchive && IsUsable(set)
+        from file in set.RelatedItems.Prepend(set)
+        where IsUsable(file)
+            && !string.IsNullOrEmpty(file.DatGameName)
+            && file.Chd is null
+            && !file.IsWholeArchive
+            && !file.IsIdentifiedByName
+        select (file, set);
+
+    private static bool IsUsable(ProcessItem item) => item.Status is not (FileStatus.Unmatched or FileStatus.Error);
 
     /// <summary>
     /// The content of each form at the place a patch records it (<see cref="ReadContentAsync"/>), read once for all the
@@ -897,7 +932,7 @@ public sealed partial class PatchMatcher
     /// For a patch that records a part of its source, the CRC32 of the candidates that hold it at the same place, whatever
     /// the size the patch expects, so that a file of another size is told. A single one is its origin, whatever its name
     /// and its readme say; among several, theirs if they give one. The choice of the user stays, checked by
-    /// <see cref="Match"/>. Any other patch is returned as it is.
+    /// <see cref="FindOriginAsync"/>. Any other patch is returned as it is.
     /// </summary>
     private async Task<ReadPatch> DesignateByContentAsync(ReadPatch patch, IReadOnlyList<Candidate> candidates, CancellationToken cancellationToken)
     {
@@ -908,7 +943,7 @@ public sealed partial class PatchMatcher
 
         var expected = ContentKey(block.Data.Span);
         var holding = new List<uint>();
-        foreach (var candidate in candidates)
+        foreach (var candidate in candidates.Where(c => !c.IsDescriptor))
         {
             if (candidate.Size >= block.Offset + block.Data.Length
                 && !holding.Contains(candidate.Crc32)
@@ -985,22 +1020,20 @@ public sealed partial class PatchMatcher
 
     /// <summary>
     /// The ROMs that hold the content a patch records, to propose: those its names designate first
-    /// (<see cref="SuggestOrigins"/>), then the one the sort writes, then the first by path. Never a file of a game in
-    /// several files.
+    /// (<see cref="SuggestOriginsAsync"/>), then the one the sort writes, then the first by path.
     /// </summary>
-    private List<PatchOriginSuggestion> SuggestByContent(ReadPatch patch, Dictionary<uint, List<Candidate>> index)
+    private async Task<List<PatchOriginSuggestion>> SuggestByContentAsync(ReadPatch patch, Dictionary<uint, List<Candidate>> index, CancellationToken cancellationToken)
     {
         var holding = (patch.ContentCrcs ?? [])
             .Select(crc => index.GetValueOrDefault(crc)?.Where(c => patch.Header.FitsSource(c.Size)).ToList())
             .Where(list => list is { Count: > 0 })
-            .Select(list => ChooseOrigin(list!))
-            .Where(c => !c.IsMultiFile)
+            .Select(list => ChooseOrigin(list!, patch))
             .DistinctBy(c => c.Item, ReferenceEqualityComparer.Instance)
             .ToList();
-        var named = SuggestOrigins(patch.File, Named(holding)).Select(s => s.Origin).ToList();
+        var named = (await SuggestOriginsAsync(patch.File, Named(holding), cancellationToken).ConfigureAwait(false)).Select(s => s.Origin).ToList();
         return [.. holding
             .OrderBy(c => named.IndexOf(c.Item) is >= 0 and var rank ? rank : int.MaxValue)
-            .ThenByDescending(c => SelectionFilter.IsReleaseWritten(c.Item))
+            .ThenByDescending(c => SelectionFilter.IsReleaseWritten(c.Set))
             .ThenBy(c => c.Item.SourcePath, StringComparer.Ordinal)
             .ThenBy(c => c.Item.ArchiveMember, StringComparer.Ordinal)
             .Take(MaxSuggestions)
@@ -1008,11 +1041,15 @@ public sealed partial class PatchMatcher
     }
 
     /// <summary>
-    /// The origin of a patch among the candidates of its CRC32. A patch refused (ambiguous, its origin in a game of
-    /// several files) is reported at once; a patch without origin (<c>NoOrigin</c>) only when <paramref name="final"/>,
-    /// otherwise it is left for a second try with the other forms of the files.
+    /// The origin of a patch among the candidates of its CRC32. A patch refused (ambiguous, its origin a descriptor) is
+    /// reported at once; a patch without origin (<c>NoOrigin</c>) only when <paramref name="final"/>, otherwise it is left
+    /// for a second try with the other forms of the files.
     /// </summary>
-    private (Candidate? Origin, bool NoOrigin) Match(ReadPatch patch, Dictionary<uint, List<Candidate>> index, bool final)
+    private async Task<(Candidate? Origin, bool NoOrigin)> FindOriginAsync(
+        ReadPatch patch,
+        Dictionary<uint, List<Candidate>> index,
+        bool final,
+        CancellationToken cancellationToken)
     {
         var sizeMismatch = false;
         var byCrc = new List<(uint Crc, Candidate Best)>();
@@ -1030,7 +1067,13 @@ public sealed partial class PatchMatcher
                 continue;
             }
 
-            byCrc.Add((crc, ChooseOrigin(fitting)));
+            byCrc.Add((crc, ChooseOrigin(fitting, patch)));
+        }
+
+        // A readme that gives the CRC32 of a descriptor too designates the track, never the descriptor
+        if (byCrc.Exists(b => !b.Best.IsDescriptor))
+        {
+            byCrc.RemoveAll(b => b.Best.IsDescriptor);
         }
 
         if (byCrc.Count == 0)
@@ -1049,7 +1092,7 @@ public sealed partial class PatchMatcher
                         : patch.CrcSource == PatchCrcSource.Content
                         ? LocalizedMessage.Create("reason.patch_content_not_found", ("offset", patch.Header.ValidationBlock!.Offset))
                         : MissingOriginReason(patch, crcs),
-                    SuggestByContent(patch, index));
+                    await SuggestByContentAsync(patch, index, cancellationToken).ConfigureAwait(false));
             }
 
             return (null, true);
@@ -1061,7 +1104,7 @@ public sealed partial class PatchMatcher
             Refuse(
                 patch.File,
                 LocalizedMessage.Create("reason.patch_content_differs", ("origin", byCrc[0].Best.Item.DisplayName)),
-                SuggestByContent(patch, index));
+                await SuggestByContentAsync(patch, index, cancellationToken).ConfigureAwait(false));
             return (null, false);
         }
 
@@ -1070,10 +1113,8 @@ public sealed partial class PatchMatcher
         {
             Refuse(
                 patch.File,
-                byCrc.TrueForAll(b => b.Best.IsMultiFile)
-                    ? LocalizedMessage.Create("reason.patch_multi_file", ("origin", string.Join(", ", byCrc.Select(b => b.Best.Item.DisplayName))))
-                    : LocalizedMessage.Create("reason.patch_content_ambiguous"),
-                SuggestByContent(patch, index));
+                LocalizedMessage.Create("reason.patch_content_ambiguous"),
+                await SuggestByContentAsync(patch, index, cancellationToken).ConfigureAwait(false));
             return (null, false);
         }
 
@@ -1082,7 +1123,6 @@ public sealed partial class PatchMatcher
         {
             var crcs = string.Join(", ", byCrc.Select(b => FormatCrc(b.Crc)));
             var suggestions = byCrc
-                .Where(b => !b.Best.IsMultiFile)
                 .DistinctBy(b => b.Best.Item, ReferenceEqualityComparer.Instance)
                 .Take(MaxSuggestions)
                 .Select(b => new PatchOriginSuggestion(b.Best.Item, b.Best.Crc32, b.Best.Offset)
@@ -1109,9 +1149,9 @@ public sealed partial class PatchMatcher
         }
 
         var origin = byCrc[0].Best;
-        if (origin.IsMultiFile)
+        if (origin.IsDescriptor)
         {
-            Refuse(patch.File, LocalizedMessage.Create("reason.patch_multi_file", ("origin", origin.Item.DisplayName)));
+            Refuse(patch.File, LocalizedMessage.Create("reason.patch_descriptor_source", ("name", origin.Item.DisplayName)));
             return (null, false);
         }
 
@@ -1192,15 +1232,200 @@ public sealed partial class PatchMatcher
             && (_catalog.Dats is { } dats ? dats.Where(d => d.IsLoaded).Select(d => d.Catalog) : [_catalog])
                 .Any(catalog => catalog.Entries.Any(e => PatchOriginForms.IsCopierHeaderPlatformRom(e.Name)));
 
-    /// <summary>Among the files of the same CRC32: a file of a single file, the one the sort writes, then the first by path.</summary>
-    private static Candidate ChooseOrigin(List<Candidate> candidates) =>
-        candidates
-            .OrderBy(c => c.IsMultiFile)
-            .ThenByDescending(c => SelectionFilter.IsReleaseWritten(c.Item))
+    /// <summary>
+    /// Among the files of the same CRC32 (two releases share a track, a game may hold the same silence twice): the one the
+    /// user chose by its name, the one the patch is named after, a file the sort writes, then the first by path; a
+    /// descriptor last.
+    /// </summary>
+    private static Candidate ChooseOrigin(IEnumerable<Candidate> candidates, ReadPatch patch)
+    {
+        var patchName = BaseName(patch.File.DisplayName);
+        return candidates
+            .OrderBy(c => c.IsDescriptor)
+            .ThenByDescending(c => patch.LinkedOriginName is { } linked && IsNamed(c.Item, linked))
+            .ThenByDescending(c => IsNamed(c.Item, patchName) || (patch.Header.SourceName is { } source && IsNamed(c.Item, source)))
+            .ThenByDescending(c => SelectionFilter.IsReleaseWritten(c.Set))
             .ThenBy(c => c.Item.SourcePath, StringComparer.Ordinal)
             .ThenBy(c => c.Item.ArchiveMember, StringComparer.Ordinal)
             .ThenBy(c => c.Offset)
             .First();
+    }
+
+    /// <summary>Whether a file has a name (with or without its extension, case ignored), in the source or in the DAT.</summary>
+    private static bool IsNamed(ProcessItem item, string name)
+    {
+        return Is(item.DisplayName) || Is(OriginName(item));
+
+        bool Is(string itemName) =>
+            string.Equals(Path.GetFileName(itemName), name, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Path.GetFileNameWithoutExtension(Path.GetFileName(itemName)), name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // =========================================================================
+    // Games in several files
+    // =========================================================================
+
+    /// <summary>
+    /// The patches of one folder, or of one archive, are often made for the tracks of one game: a track that several
+    /// releases share (the same CRC32) is then taken in the game that holds the most tracks these patches aim at, so that
+    /// they make one version of it.
+    /// </summary>
+    private static void PreferSetsOfOnePlace(List<(ReadPatch Patch, Candidate Origin)> matched, Dictionary<uint, List<Candidate>> index)
+    {
+        var places = Enumerable.Range(0, matched.Count)
+            .Where(i => matched[i].Origin.IsInSet)
+            .GroupBy(i => PlaceOf(matched[i].Patch.File), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .ToList();
+        foreach (var place in places)
+        {
+            // The files each patch may take, and how many patches of the place each game could take
+            var choices = place.ToDictionary(
+                i => i,
+                i => index[matched[i].Origin.Crc32]
+                    .Where(c => c.IsInSet && !c.IsDescriptor && matched[i].Patch.Header.FitsSource(c.Size))
+                    .ToList());
+            var counts = choices.Values
+                .SelectMany(list => list.Select(c => c.Set).Distinct())
+                .CountBy(set => set)
+                .ToDictionary(c => c.Key, c => c.Value);
+            foreach (var (i, list) in choices)
+            {
+                var (patch, origin) = matched[i];
+                var most = list.Max(c => counts[c.Set]);
+                if (patch.LinkedOriginName is null && counts[origin.Set] < most)
+                {
+                    matched[i] = (patch, ChooseOrigin(list.Where(c => counts[c.Set] == most), patch));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Why a patch cannot be applied to a track of a game in several files, or <see langword="null"/>: it writes after the
+    /// end of a track that others follow (an IPS or a PPF made for the image of the whole disc in a single file), or it
+    /// changes the size of a track on which the positions of the next ones depend: they are written in a <c>.gdi</c> (its
+    /// last track apart) and a <c>.ccd</c>, and in a <c>.cue</c> for the tracks of one file.
+    /// </summary>
+    private async Task<LocalizedMessage?> TrackRefusalAsync(ReadPatch patch, Candidate origin, CancellationToken cancellationToken)
+    {
+        var size = patch.Header.TargetSizeFor(origin.Size);
+        if (!origin.IsInSet || size == origin.Size)
+        {
+            return null;
+        }
+
+        var set = origin.Set;
+        var tracks = set.RelatedItems.Prepend(set).Where(it => !OpticalCompanionService.IsDescriptorFile(it.DisplayName)).ToList();
+        var layout = await LayoutOfAsync(set, cancellationToken).ConfigureAwait(false);
+        var described = layout.ToList().FindIndex(f => IsNamed(origin.Item, f.Name));
+        var isLast = described >= 0
+            ? described == layout.Count - 1
+            : ReferenceEquals(tracks.MaxBy(t => Path.GetFileName(OriginName(t)), StringComparer.OrdinalIgnoreCase), origin.Item);
+        if (patch.Header.TargetSize is null && size > origin.Size && !isLast)
+        {
+            return LocalizedMessage.Create("reason.patch_outside_track", ("track", origin.Item.DisplayName));
+        }
+
+        var movesTracks = Path.GetExtension(set.DisplayName).ToLowerInvariant() switch
+        {
+            ".gdi" => !isLast,
+            ".ccd" => true,
+            ".cue" => described >= 0 && layout[described].Tracks > 1,
+            _ => false
+        };
+        return movesTracks
+            ? LocalizedMessage.Create("reason.patch_track_resized", ("track", origin.Item.DisplayName), ("descriptor", set.DisplayName))
+            : null;
+    }
+
+    /// <summary>The files the descriptor of each game read lists (<see cref="LayoutOfAsync"/>).</summary>
+    private readonly Dictionary<ProcessItem, IReadOnlyList<DescribedFile>> _layouts = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The files the descriptor of a game lists (<see cref="OpticalCompanionService.ReadLayout"/>), read once; none for a
+    /// game without descriptor, or whose descriptor cannot be read.
+    /// </summary>
+    private async Task<IReadOnlyList<DescribedFile>> LayoutOfAsync(ProcessItem set, CancellationToken cancellationToken)
+    {
+        if (_layouts.TryGetValue(set, out var known))
+        {
+            return known;
+        }
+
+        IReadOnlyList<DescribedFile> layout = [];
+        if (OpticalCompanionService.IsDescriptorFile(set.DisplayName) && set.FileSize <= OpticalCompanionService.MaxDescriptorSize)
+        {
+            try
+            {
+                await using Stream stream = !string.IsNullOrEmpty(set.ArchivePath) && !string.IsNullOrEmpty(set.ArchiveMember)
+                    ? _checksumService.OpenArchiveMember(set.ArchivePath, set.ArchiveMember)
+                    : new FileStream(set.SourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+                using var content = new MemoryStream();
+                await stream.CopyToAsync(content, cancellationToken).ConfigureAwait(false);
+                layout = OpticalCompanionService.ReadLayout(
+                    OpticalCompanionService.Decode(content.ToArray()).Text, Path.GetExtension(set.DisplayName));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                // Changed, removed or locked since the scan: nothing known of its tracks
+            }
+        }
+
+        _layouts[set] = layout;
+        return layout;
+    }
+
+    /// <summary>
+    /// The track of a game to propose for a patch that names the game without its track, among <paramref name="forms"/>:
+    /// the one a name of the patch gives (<c>track03.xdelta</c>), otherwise its largest track of data, which nearly every
+    /// patch is made for (the first one of a CD, the third one of a GD-ROM).
+    /// </summary>
+    private async Task<Candidate> MainTrackAsync(PatchFile patch, IReadOnlyList<Candidate> forms, CancellationToken cancellationToken)
+    {
+        if (forms.Count == 1)
+        {
+            return forms[0];
+        }
+
+        var layout = await LayoutOfAsync(forms[0].Set, cancellationToken).ConfigureAwait(false);
+        var patchName = BaseName(patch.DisplayName);
+        var sourceName = _headers.GetValueOrDefault(patch)?.SourceName;
+        return forms
+            .OrderByDescending(f => IsNamed(f.Item, patchName) || (sourceName is not null && IsNamed(f.Item, sourceName)))
+            .ThenByDescending(f => layout.Any(d => d.HoldsData && IsNamed(f.Item, d.Name)))
+            .ThenByDescending(f => f.Size)
+            .ThenBy(f => f.Item.DisplayName, StringComparer.Ordinal)
+            .First();
+    }
+
+    /// <summary>
+    /// The patches matched, by patched version, in the order of their paths: one each for a ROM of a single file; for a
+    /// game in several files, the patches of one folder or of one archive (<see cref="PlaceOf"/>) for different tracks make
+    /// one version, and a second patch for the same track another one.
+    /// </summary>
+    private static List<List<(ReadPatch Patch, Candidate Origin)>> GroupVersions(List<(ReadPatch Patch, Candidate Origin)> matched)
+    {
+        var versions = new List<List<(ReadPatch Patch, Candidate Origin)>>();
+        foreach (var match in matched.OrderBy(m => m.Patch.File.SourcePath, StringComparer.Ordinal)
+                     .ThenBy(m => m.Patch.File.ArchiveMember, StringComparer.Ordinal))
+        {
+            var version = !match.Origin.IsInSet ? null : versions.Find(v =>
+                ReferenceEquals(v[0].Origin.Set, match.Origin.Set)
+                && string.Equals(PlaceOf(v[0].Patch.File), PlaceOf(match.Patch.File), StringComparison.OrdinalIgnoreCase)
+                && !v.Exists(m => ReferenceEquals(m.Origin.Item, match.Origin.Item)));
+            if (version is null)
+            {
+                versions.Add([match]);
+            }
+            else
+            {
+                version.Add(match);
+            }
+        }
+
+        return versions;
+    }
 
     /// <summary>
     /// Refuses a patch whose texts give two forms of the same file, and proposes both: the larger one holds the copier
@@ -1233,7 +1458,7 @@ public sealed partial class PatchMatcher
         for (var i = matched.Count - 1; i >= 0; i--)
         {
             var (patch, origin) = matched[i];
-            if (patch.CrcSource != PatchCrcSource.Notes || patch.SourceCrcs.All(crc => crc == origin.Crc32))
+            if (patch.CrcSource != PatchCrcSource.Notes || origin.IsInSet || patch.SourceCrcs.All(crc => crc == origin.Crc32))
             {
                 continue;
             }
@@ -1260,8 +1485,9 @@ public sealed partial class PatchMatcher
     {
         bool MayFit(long size) => left.Exists(p => p.Header.FitsSource(size));
 
+        // A track has no copier header: the discs are not read again
         var others = new List<Candidate>();
-        foreach (var candidate in candidates)
+        foreach (var candidate in candidates.Where(c => !c.IsInSet && !c.IsDescriptor))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -1309,16 +1535,15 @@ public sealed partial class PatchMatcher
     // The patched version
     // =========================================================================
 
-    private async Task<ProcessItem> CreatePatchedVersionAsync(ReadPatch patch, Candidate origin, CancellationToken cancellationToken)
+    /// <summary>What applying a patch to an origin needs, the copier header to write back read.</summary>
+    private async Task<PatchedVersion> CreateVersionAsync(ReadPatch patch, Candidate origin, CancellationToken cancellationToken)
     {
-        var item = origin.Item;
-
         // The iNES or Lynx header the patch skips is written back in front of its result
         var restoredSize = PatchOriginForms.RestoredHeaderSize(origin.Offset);
         var headerCrc = restoredSize > 0
-            ? await PatchOriginForms.ReadRestoredHeaderCrcAsync(item, restoredSize, _checksumService, cancellationToken).ConfigureAwait(false)
+            ? await PatchOriginForms.ReadRestoredHeaderCrcAsync(origin.Item, restoredSize, _checksumService, cancellationToken).ConfigureAwait(false)
             : null;
-        var version = new PatchedVersion(patch.File, patch.Header, item, origin.Offset, origin.Size, origin.Crc32)
+        return new PatchedVersion(patch.File, patch.Header, origin.Item, origin.Offset, origin.Size, origin.Crc32)
         {
             CrcSource = patch.CrcSource,
             Note = patch.NoteOf?.GetValueOrDefault(origin.Crc32),
@@ -1327,11 +1552,17 @@ public sealed partial class PatchMatcher
             RestoredHeaderCrc32 = headerCrc,
             UsesOldInesHeader = origin.OldInesHeader
         };
+    }
+
+    private async Task<ProcessItem> CreatePatchedVersionAsync(ReadPatch patch, Candidate origin, CancellationToken cancellationToken)
+    {
+        var item = origin.Item;
+        var version = await CreateVersionAsync(patch, origin, cancellationToken).ConfigureAwait(false);
         var originName = OriginName(item);
         var patchedName = PatchedName(patch.File, originName, origin.Crc32, FolderLabel(patch.File), item.Parsed.Convention);
 
         // A header kept in front of data of another size may no longer describe them (the PRG and CHR sizes of iNES)
-        if (restoredSize > 0 && version.PatchedDataSize != origin.Size)
+        if (version.RestoredHeaderSize > 0 && version.PatchedDataSize != origin.Size)
         {
             _log(LogLevel.Warn, LocalizedMessage.Create(
                 "log.patched_header_size_changed",
@@ -1349,18 +1580,97 @@ public sealed partial class PatchMatcher
             Parsed = item.Parsed,
             Status = FileStatus.Valid,
             ReleaseStatus = FileStatus.Valid,
-            StatusReason = LocalizedMessage.Create(
+            StatusReason = PatchedReason(originName, [patch]),
+            TargetFilename = patchedName,
+            DatName = item.DatName,
+            IsMultidisk = GoesIntoGameFolder(item),
+            Crc32 = WrittenCrc(version) is { } writtenCrc ? FormatCrc(writtenCrc) : string.Empty,
+            Patch = version,
+            PatchedFrom = item
+        };
+    }
+
+    /// <summary>
+    /// The patched version of a game in several files: the whole game, under names of its own. Its item stands for the
+    /// first file of the game, its descriptor, written again with the new names; each other file is patched, or copied as
+    /// it is. Like any patched version, its path is that of its patch, the first one.
+    /// </summary>
+    private async Task<ProcessItem> CreatePatchedSetAsync(
+        List<(ReadPatch Patch, Candidate Origin)> version,
+        List<(ReadPatch Patch, Candidate Origin)> matched,
+        CancellationToken cancellationToken)
+    {
+        var set = version[0].Origin.Set;
+        var setName = SetName(set);
+        var label = SetLabel(version, matched, setName);
+        var first = version[0].Patch.File;
+        var patchedSet = await CreateFileAsync(set).ConfigureAwait(false);
+        patchedSet.SourcePath = first.SourcePath;
+        patchedSet.ArchivePath = first.ArchiveMember is null ? null : first.SourcePath;
+        patchedSet.ArchiveMember = first.ArchiveMember;
+        patchedSet.StatusReason = PatchedReason(
+            version.Count == 1 ? OriginName(version[0].Origin.Item) : OriginName(set),
+            [.. version.Select(v => v.Patch)]);
+        patchedSet.DatName = set.DatName;
+        patchedSet.IsMultidisk = GoesIntoGameFolder(set);
+        foreach (var file in set.RelatedItems)
+        {
+            patchedSet.RelatedItems.Add(await CreateFileAsync(file).ConfigureAwait(false));
+        }
+
+        return patchedSet;
+
+        async Task<ProcessItem> CreateFileAsync(ProcessItem file)
+        {
+            PatchedVersion? patched = null;
+            if (version.FindIndex(v => ReferenceEquals(v.Origin.Item, file)) is >= 0 and var at)
+            {
+                patched = await CreateVersionAsync(version[at].Patch, version[at].Origin, cancellationToken).ConfigureAwait(false);
+            }
+
+            // The checksums of a file copied as it is are known; a descriptor is written again
+            var isCopy = patched is null && !OpticalCompanionService.IsDescriptorFile(file.DisplayName);
+            return new ProcessItem
+            {
+                SourcePath = patched?.File.SourcePath ?? file.SourcePath,
+                ArchivePath = patched is null ? file.ArchivePath : patched.File.ArchiveMember is null ? null : patched.File.SourcePath,
+                ArchiveMember = patched is null ? file.ArchiveMember : patched.File.ArchiveMember,
+                FileSize = patched?.TargetSize ?? file.FileSize,
+                Parsed = file.Parsed,
+                Status = FileStatus.Valid,
+                ReleaseStatus = FileStatus.Valid,
+                TargetFilename = WithSetLabel(OriginName(file), setName, label, set.Parsed.Convention),
+                Crc32 = isCopy ? file.Crc32 : patched is not null && WrittenCrc(patched) is { } crc ? FormatCrc(crc) : string.Empty,
+                Md5 = isCopy ? file.Md5 : null,
+                Sha1 = isCopy ? file.Sha1 : null,
+                Patch = patched,
+                PatchedFrom = file
+            };
+        }
+    }
+
+    /// <summary>Why a patched version is there: its origin, and its patch or the number and the names of its patches.</summary>
+    private static LocalizedMessage PatchedReason(string originName, IReadOnlyList<ReadPatch> patches) =>
+        patches is [var patch]
+            ? LocalizedMessage.Create(
                 "reason.patched_from",
                 ("origin", originName),
                 ("patch", patch.File.DisplayName),
-                ("format", patch.Header.Format.ToDisplayName())),
-            TargetFilename = patchedName,
-            DatName = item.DatName,
-            IsMultidisk = false,
-            Crc32 = WrittenCrc(version) is { } writtenCrc ? FormatCrc(writtenCrc) : string.Empty,
-            Patch = version
-        };
-    }
+                ("format", patch.Header.Format.ToDisplayName()))
+            : LocalizedMessage.Create(
+                "reason.patched_from_several",
+                ("origin", originName),
+                ("count", patches.Count),
+                ("patches", string.Join(", ", patches.Select(p => Path.GetFileName(p.File.DisplayName)))));
+
+    /// <summary>
+    /// Whether the patched version of a disc goes into the folder of its game, next to its origin
+    /// (<see cref="SortConfig.SubfolderMultidisk"/>). Not into a folder a frontend only shows as a playlist, which holds
+    /// the original discs and would hide it: it is then written beside that folder.
+    /// </summary>
+    private bool GoesIntoGameFolder(ProcessItem origin) =>
+        origin.IsMultiMedia
+        && !(_config.GenerateM3u && _config.M3uPlacement is M3uPlacementMode.GameFolder or M3uPlacementMode.ParentHidden);
 
     /// <summary>
     /// The CRC32 of the file a patched version is written to, known before it is for a UPS or a BPS (the CRC32 of its
@@ -1386,7 +1696,9 @@ public sealed partial class PatchMatcher
     /// </summary>
     private static readonly HashSet<string> GenericLabels = new(StringComparer.OrdinalIgnoreCase)
     {
-        "patch", "patched", "hack", "fix", "translation", "rom", "game", "english", "eng", "update"
+        "patch", "patches", "patched", "hack", "fix", "translation", "rom", "game", "english", "eng", "update",
+        // The folder of an archive named after the format of its patches
+        "ips", "ups", "bps", "ppf", "ppfs", "xdelta", "xdeltas"
     };
 
     /// <summary>A version alone, as a label: <c>1.0</c>, <c>v2</c>, <c>v1.2.3</c>.</summary>
@@ -1418,10 +1730,11 @@ public sealed partial class PatchMatcher
     /// patch (a folder of several patches sorts them, by system or by kind, and tells nothing of each one).
     /// <see langword="null"/> for a patch at the root of the patch folder.
     /// </summary>
-    private string? FolderLabel(PatchFile patch)
+    /// <param name="patches">Number of patches the folder holds: one, or those of one version of a game in several files.</param>
+    private string? FolderLabel(PatchFile patch, int patches = 1)
     {
         var folder = Path.GetDirectoryName(patch.SourcePath);
-        if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(_config.PatchDir) || _patchesByFolder.GetValueOrDefault(folder) != 1)
+        if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(_config.PatchDir) || _patchesByFolder.GetValueOrDefault(folder) != patches)
         {
             return null;
         }
@@ -1446,27 +1759,98 @@ public sealed partial class PatchMatcher
     {
         var originFile = Path.GetFileName(originName);
         var originBase = Path.GetFileNameWithoutExtension(originFile);
-        var originTitle = TitleOf(originBase);
-        string? chosen = null;
-        foreach (var (source, _) in LabelSources(patch, folderLabel))
-        {
-            var label = Label(source, originBase, originTitle, originCrc);
-            if (label.Length == 0)
-            {
-                continue;
-            }
+        string[] prefixes = [originFile, originBase, TitleOf(originBase)];
+        return WithLabel(
+            originName,
+            ChooseLabel(LabelSources(patch, folderLabel).Select(s => Label(s.Name, prefixes, originCrc))),
+            convention);
+    }
 
+    /// <summary>
+    /// The first label that says something: a generic one gives way to the next names, and is kept only when none gives a
+    /// better one; <see cref="DefaultPatchLabel"/> without any.
+    /// </summary>
+    private static string ChooseLabel(IEnumerable<string> labels)
+    {
+        string? generic = null;
+        foreach (var label in labels.Where(l => l.Length > 0))
+        {
             if (!IsGeneric(label))
             {
-                chosen = label;
-                break;
+                return label;
             }
 
-            // A generic label is kept only when no later name gives a better one
-            chosen ??= label;
+            generic ??= label;
         }
 
-        return WithLabel(originName, chosen ?? DefaultPatchLabel, convention);
+        return generic ?? DefaultPatchLabel;
+    }
+
+    /// <summary>
+    /// The name the files of a game in several files start with: that of its descriptor; without one, that of its game in
+    /// the DAT when its first file starts with it, otherwise that of this file.
+    /// </summary>
+    private static string SetName(ProcessItem set)
+    {
+        var name = Path.GetFileNameWithoutExtension(Path.GetFileName(OriginName(set)));
+        return !OpticalCompanionService.IsDescriptorFile(set.DisplayName)
+            && set.DatGameName is { Length: > 0 } game
+            && WithoutPrefix(name, game) is not null
+                ? game
+                : name;
+    }
+
+    /// <summary>A track at the start of a name, once the name of its game is removed: <c>(Track 02)</c>, <c>- track 1</c>.</summary>
+    [GeneratedRegex(@"^[\s\-_]*\(?\s*track\s*\d+(?!\d)\s*\)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TrackPrefixRegex();
+
+    /// <summary>
+    /// Label of the patched version of a game in several files. With a single patch, the rule of <see cref="PatchedName"/>,
+    /// the name of the track removed as well. With several, the label all their names give, then the first one of their
+    /// folder in their archive, their archive, and their folder, when the patches found in it make this version alone;
+    /// then that of the first patch.
+    /// </summary>
+    private string SetLabel(List<(ReadPatch Patch, Candidate Origin)> version, List<(ReadPatch Patch, Candidate Origin)> matched, string setName)
+    {
+        string[] setPrefixes = [setName, TitleOf(setName)];
+        var first = version[0].Patch.File;
+        var own = version.ConvertAll(v =>
+        {
+            var track = Path.GetFileName(OriginName(v.Origin.Item));
+            string[] prefixes = [track, Path.GetFileNameWithoutExtension(track), .. setPrefixes];
+            return Label(BaseName(v.Patch.File.DisplayName), prefixes, v.Origin.Crc32, withoutTrack: true);
+        });
+
+        var folder = FolderLabel(first);
+        if (version.Count > 1 && first.ArchiveMember is null)
+        {
+            // Every patch of the folder that found its ROM is one of this version
+            var directory = Path.GetDirectoryName(first.SourcePath) ?? string.Empty;
+            var applied = matched.Count(m => string.Equals(Path.GetDirectoryName(m.Patch.File.SourcePath), directory, StringComparison.OrdinalIgnoreCase));
+            folder = applied == version.Count ? FolderLabel(first, _patchesByFolder.GetValueOrDefault(directory)) : null;
+        }
+
+        var common = own.TrueForAll(label => string.Equals(label, own[0], StringComparison.OrdinalIgnoreCase));
+        var labels = LabelSources(first, folder)
+            .Where(s => s.Source != LabelSource.Patch)
+            .Select(s => Label(s.Name, setPrefixes, version[0].Origin.Crc32, withoutTrack: true));
+        return ChooseLabel(common ? labels.Prepend(own[0]) : labels.Append(own[0]));
+    }
+
+    /// <summary>
+    /// The name of a file of a game in several files with the label of its patched version: after the name of the game when
+    /// the file starts with it (<c>Game (USA) [T-Fr] (Track 1).bin</c>), otherwise at its end (<c>track03 [T-Fr].bin</c>).
+    /// </summary>
+    internal static string WithSetLabel(string originName, string setName, string label, NamingConvention convention)
+    {
+        var file = Path.GetFileName(originName);
+        if (WithoutPrefix(Path.GetFileNameWithoutExtension(file), setName) is null)
+        {
+            return WithLabel(originName, label, convention);
+        }
+
+        var separator = convention == NamingConvention.Tosec ? string.Empty : " ";
+        return $"{originName[..^file.Length]}{file[..setName.Length]}{separator}[{label}]{file[setName.Length..]}";
     }
 
     /// <summary>Label of the patched version an example of the interface shows (<see cref="ExamplePatchedName"/>).</summary>
@@ -1532,30 +1916,40 @@ public sealed partial class PatchMatcher
     }
 
     /// <summary>The label a name gives, or an empty string (see <see cref="PatchedName"/>).</summary>
-    private static string Label(string name, string originBase, string originTitle, uint originCrc)
+    /// <param name="prefixes">The names of the origin, the longest first: the first one the name starts with is removed.</param>
+    /// <param name="withoutTrack">Whether the track the rest starts with is removed too (<see cref="TrackPrefixRegex"/>).</param>
+    private static string Label(string name, IReadOnlyList<string> prefixes, uint originCrc, bool withoutTrack = false)
     {
         var text = CrcTokenRegex().Replace(name, m =>
             uint.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture) == originCrc ? " " : m.Value);
         text = CollapseSpaces(EmptyPairRegex().Replace(text, " "));
-        text = WithoutPrefix(text, originBase) ?? WithoutPrefix(text, originTitle) ?? text;
+        text = prefixes.Select(prefix => WithoutPrefix(text, prefix)).FirstOrDefault(rest => rest is not null) ?? text;
+        if (withoutTrack)
+        {
+            text = TrackPrefixRegex().Replace(text, string.Empty);
+        }
+
         text = Tidy(text.Replace('(', ' ').Replace(')', ' ').Replace('[', ' ').Replace(']', ' ').Replace('{', ' ').Replace('}', ' '));
         return text.Any(char.IsLetterOrDigit) ? text : string.Empty;
     }
 
     /// <summary>
-    /// What follows <paramref name="prefix"/> at the start of <paramref name="text"/>, case and underscores ignored, when
-    /// it ends there a word; otherwise <see langword="null"/>.
+    /// What follows <paramref name="prefix"/> at the start of <paramref name="text"/>, case ignored and underscores or dots
+    /// read as spaces (<c>Cyber.Speedway.Japanese.Soundtrack</c>), when it ends there a word; otherwise
+    /// <see langword="null"/>.
     /// </summary>
     private static string? WithoutPrefix(string text, string prefix)
     {
         if (prefix.Length == 0
-            || !text.Replace('_', ' ').StartsWith(prefix.Replace('_', ' '), StringComparison.OrdinalIgnoreCase)
+            || !Spaced(text).StartsWith(Spaced(prefix), StringComparison.OrdinalIgnoreCase)
             || (text.Length > prefix.Length && char.IsLetterOrDigit(text[prefix.Length])))
         {
             return null;
         }
 
         return text[prefix.Length..];
+
+        static string Spaced(string name) => name.Replace('_', ' ').Replace('.', ' ');
     }
 
     private static string CollapseSpaces(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -1581,11 +1975,12 @@ public sealed partial class PatchMatcher
     /// its title, as <see cref="Label"/> removes them (<see cref="WithoutPrefix"/>: case and underscores ignored, the end
     /// of a word required): <c>chrono_trigger_fr.ips</c> designates the files of title <c>Chrono Trigger</c>. Its whole
     /// name before its title alone, the longest first (<c>Super Mario Bros 3</c> before <c>Super Mario Bros</c>), then
-    /// the one the sort writes, then the first by path. Never a file of a game in several files.
+    /// the one the sort writes, then the first by path. A name of a game in several files proposes one of its tracks
+    /// (<see cref="MainTrackAsync"/>), unless it names a track; never a descriptor.
     /// </summary>
-    private void SuggestOriginsByName(List<Candidate> candidates)
+    private async Task SuggestOriginsByNameAsync(List<Candidate> candidates, CancellationToken cancellationToken)
     {
-        List<(Candidate Form, string Name, string Title)>? origins = null;
+        List<NamedForm>? origins = null;
         for (var i = 0; i < _unapplied.Count; i++)
         {
             var unapplied = _unapplied[i];
@@ -1609,7 +2004,7 @@ public sealed partial class PatchMatcher
                 continue;
             }
 
-            origins ??= Named(candidates.Where(c => !c.IsMultiFile));
+            origins ??= Named(candidates.Where(c => !c.IsDescriptor));
 
             // The size the patch needs leaves out the ROMs too small for it
             var fitting = header is null ? origins : origins.FindAll(o => header.FitsSource(o.Form.Size));
@@ -1623,7 +2018,7 @@ public sealed partial class PatchMatcher
             var reason = unapplied.Reason;
             if (byNotes)
             {
-                var (named, missing) = SuggestFromNotes(unapplied.File, fitting);
+                var (named, missing) = await SuggestFromNotesAsync(unapplied.File, fitting, cancellationToken).ConfigureAwait(false);
                 suggestions.AddRange(named.Where(s => !suggestions.Exists(n => ReferenceEquals(n.Origin, s.Origin))));
 
                 // Without CRC32 of the DAT, the ROM the readme names is the best clue left
@@ -1635,7 +2030,7 @@ public sealed partial class PatchMatcher
 
             if (byName)
             {
-                suggestions.AddRange(SuggestOrigins(unapplied.File, fitting)
+                suggestions.AddRange((await SuggestOriginsAsync(unapplied.File, fitting, cancellationToken).ConfigureAwait(false))
                     .Where(s => !suggestions.Exists(n => ReferenceEquals(n.Origin, s.Origin))));
             }
 
@@ -1651,12 +2046,23 @@ public sealed partial class PatchMatcher
         }
     }
 
-    /// <summary>Forms with the name of their ROM and its title, for the suggestions by name.</summary>
-    private static List<(Candidate Form, string Name, string Title)> Named(IEnumerable<Candidate> candidates) =>
+    /// <summary>A form with the name of its ROM and its title, for the suggestions by name.</summary>
+    /// <param name="SetName">The name of its game, for a track of a game in several files: its title is then that of the game.</param>
+    private sealed record NamedForm(Candidate Form, string Name, string Title, string? SetName)
+    {
+        /// <summary>
+        /// Whether the name is that of one ROM: a track that is not named after its game (<c>track03.bin</c>) has the name
+        /// of those of every other game.
+        /// </summary>
+        public bool NamesItsRom => SetName is null || WithoutPrefix(Name, SetName) is not null;
+    }
+
+    private static List<NamedForm> Named(IEnumerable<Candidate> candidates) =>
         [.. candidates.Select(c =>
         {
             var name = Path.GetFileNameWithoutExtension(Path.GetFileName(OriginName(c.Item)));
-            return (c, name, TitleOf(name));
+            var setName = c.IsInSet ? SetName(c.Set) : null;
+            return new NamedForm(c, name, TitleOf(setName ?? name), setName);
         })];
 
     /// <summary>
@@ -1666,12 +2072,13 @@ public sealed partial class PatchMatcher
     /// </summary>
     private static IEnumerable<PatchOriginSuggestion> SuggestFromSourceName(
         string sourceName,
-        List<(Candidate Form, string Name, string Title)> origins) =>
+        List<NamedForm> origins) =>
         origins
-            .Where(o => string.Equals(Path.GetFileName(o.Form.Item.DisplayName), sourceName, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(Path.GetFileName(OriginName(o.Form.Item)), sourceName, StringComparison.OrdinalIgnoreCase))
+            .Where(o => o.NamesItsRom
+                && (string.Equals(Path.GetFileName(o.Form.Item.DisplayName), sourceName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(Path.GetFileName(OriginName(o.Form.Item)), sourceName, StringComparison.OrdinalIgnoreCase)))
             .DistinctBy(o => o.Form.Item, ReferenceEqualityComparer.Instance)
-            .OrderByDescending(o => SelectionFilter.IsReleaseWritten(o.Form.Item))
+            .OrderByDescending(o => SelectionFilter.IsReleaseWritten(o.Form.Set))
             .ThenBy(o => o.Form.Item.SourcePath, StringComparer.Ordinal)
             .ThenBy(o => o.Form.Item.ArchiveMember, StringComparer.Ordinal)
             .Select(o => new PatchOriginSuggestion(o.Form.Item, o.Form.Crc32, o.Form.Offset)
@@ -1687,7 +2094,7 @@ public sealed partial class PatchMatcher
     /// </summary>
     private static IEnumerable<PatchOriginSuggestion> SuggestFromSize(
         long minimum,
-        List<(Candidate Form, string Name, string Title)> origins)
+        List<NamedForm> origins)
     {
         var margin = SizeMargin(minimum);
         var close = origins
@@ -1701,7 +2108,7 @@ public sealed partial class PatchMatcher
 
         return close
             .OrderBy(o => o.Form.Size - minimum)
-            .ThenByDescending(o => SelectionFilter.IsReleaseWritten(o.Form.Item))
+            .ThenByDescending(o => SelectionFilter.IsReleaseWritten(o.Form.Set))
             .ThenBy(o => o.Form.Item.SourcePath, StringComparer.Ordinal)
             .ThenBy(o => o.Form.Item.ArchiveMember, StringComparer.Ordinal)
             .Select(o => new PatchOriginSuggestion(o.Form.Item, o.Form.Crc32, o.Form.Offset)
@@ -1764,9 +2171,10 @@ public sealed partial class PatchMatcher
     /// reason that names the first one of the DAT missing from it (<c>reason.patch_named_origin_missing</c>, with its DAT
     /// in a lot). Names only: a readme can name another revision, or a ROM a translation must be applied to first.
     /// </summary>
-    private (List<PatchOriginSuggestion> Named, LocalizedMessage? Missing) SuggestFromNotes(
+    private async Task<(List<PatchOriginSuggestion> Named, LocalizedMessage? Missing)> SuggestFromNotesAsync(
         PatchFile patch,
-        List<(Candidate Form, string Name, string Title)> origins)
+        List<NamedForm> origins,
+        CancellationToken cancellationToken)
     {
         var names = CitableNames(origins);
         var named = new List<PatchOriginSuggestion>();
@@ -1775,11 +2183,20 @@ public sealed partial class PatchMatcher
         {
             foreach (var cited in CitedNames(text, names.Known.Contains))
             {
-                var fitting = origins
-                    .Where(o => string.Equals(Path.GetFileName(OriginName(o.Form.Item)), cited, StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(o.Form.Item.DatGameName, cited, StringComparison.OrdinalIgnoreCase))
+                // The file cited; for a game cited by its name, its ROM or, of a game in several files, its main track
+                var files = origins.FindAll(o => string.Equals(Path.GetFileName(OriginName(o.Form.Item)), cited, StringComparison.OrdinalIgnoreCase));
+                var games = origins.FindAll(o => string.Equals(o.Form.Item.DatGameName, cited, StringComparison.OrdinalIgnoreCase));
+                files.AddRange(games.Where(o => !o.Form.IsInSet));
+                foreach (var set in games.Where(o => o.Form.IsInSet).GroupBy(o => o.Form.Set).Where(g => !files.Exists(f => f.Form.Set == g.Key)).ToList())
+                {
+                    var main = await MainTrackAsync(patch, [.. set.Select(o => o.Form)], cancellationToken).ConfigureAwait(false);
+                    files.Add(set.First(o => o.Form == main));
+                }
+
+                var fitting = files
+                    .DistinctBy(o => o.Form.Item)
                     .Where(o => !named.Exists(n => ReferenceEquals(n.Origin, o.Form.Item)))
-                    .OrderByDescending(o => SelectionFilter.IsReleaseWritten(o.Form.Item))
+                    .OrderByDescending(o => SelectionFilter.IsReleaseWritten(o.Form.Set))
                     .ThenBy(o => o.Form.Item.SourcePath, StringComparer.Ordinal)
                     .ThenBy(o => o.Form.Item.ArchiveMember, StringComparer.Ordinal)
                     .ToList();
@@ -1804,7 +2221,7 @@ public sealed partial class PatchMatcher
     /// already read, as <see cref="DatHasCopierHeaderPlatform"/>), each of the DAT with what names it in a reason (its
     /// DAT after it in a lot).
     /// </summary>
-    private (HashSet<string> Known, Dictionary<string, string> InDat) CitableNames(List<(Candidate Form, string Name, string Title)> origins)
+    private (HashSet<string> Known, Dictionary<string, string> InDat) CitableNames(List<NamedForm> origins)
     {
         if (_citableNames is { } built)
         {
@@ -1831,7 +2248,7 @@ public sealed partial class PatchMatcher
         }
 
         var known = new HashSet<string>(inDat.Keys, StringComparer.OrdinalIgnoreCase);
-        foreach (var (form, _, _) in origins)
+        foreach (var form in origins.Select(o => o.Form))
         {
             known.Add(Path.GetFileName(OriginName(form.Item)));
             if (!string.IsNullOrEmpty(form.Item.DatGameName))
@@ -1844,7 +2261,7 @@ public sealed partial class PatchMatcher
         return (known, inDat);
     }
 
-    private List<PatchOriginSuggestion> SuggestOrigins(PatchFile patch, List<(Candidate Form, string Name, string Title)> origins)
+    private async Task<List<PatchOriginSuggestion>> SuggestOriginsAsync(PatchFile patch, List<NamedForm> origins, CancellationToken cancellationToken)
     {
         var sources = LabelSources(patch, FolderLabel(patch)).ToList();
 
@@ -1864,17 +2281,29 @@ public sealed partial class PatchMatcher
             }
 
             var fitting = new List<(Candidate Form, bool WholeName, int Length, bool InTarget)>();
-            foreach (var (form, originName, title) in origins)
+            var tracks = new List<(Candidate Form, bool WholeName, int Length, bool InTarget)>();
+            foreach (var origin in origins)
             {
-                var inTarget = target is not null && _scoring.GetEffectiveLanguages(form.Item.Parsed).Contains(target);
-                if (WithoutPrefix(name, originName) is not null)
+                var inTarget = target is not null && _scoring.GetEffectiveLanguages(origin.Form.Set.Parsed).Contains(target);
+                if (origin.NamesItsRom && WithoutPrefix(name, origin.Name) is not null)
                 {
-                    fitting.Add((form, true, originName.Length, inTarget));
+                    fitting.Add((origin.Form, true, origin.Name.Length, inTarget));
                 }
-                else if (WithoutPrefix(name, title) is not null)
+                else if (origin.SetName is { } setName && WithoutPrefix(name, setName) is not null)
                 {
-                    fitting.Add((form, false, title.Length, inTarget));
+                    tracks.Add((origin.Form, true, setName.Length, inTarget));
                 }
+                else if (WithoutPrefix(name, origin.Title) is not null)
+                {
+                    (origin.SetName is null ? fitting : tracks).Add((origin.Form, false, origin.Title.Length, inTarget));
+                }
+            }
+
+            // A game in several files named without its track: one track stands for it
+            foreach (var set in tracks.GroupBy(f => f.Form.Set).Where(g => !fitting.Exists(f => f.Form.Set == g.Key)).ToList())
+            {
+                var main = await MainTrackAsync(patch, [.. set.Select(f => f.Form)], cancellationToken).ConfigureAwait(false);
+                fitting.Add(set.First(f => f.Form == main));
             }
 
             if (fitting.Count > 0)
@@ -1890,7 +2319,7 @@ public sealed partial class PatchMatcher
                     .OrderBy(f => f.InTarget)
                     .ThenByDescending(f => f.WholeName)
                     .ThenByDescending(f => f.Length)
-                    .ThenByDescending(f => SelectionFilter.IsReleaseWritten(f.Form.Item))
+                    .ThenByDescending(f => SelectionFilter.IsReleaseWritten(f.Form.Set))
                     .ThenBy(f => f.Form.Item.SourcePath, StringComparer.Ordinal)
                     .ThenBy(f => f.Form.Item.ArchiveMember, StringComparer.Ordinal)
                     .Take(MaxSuggestions)

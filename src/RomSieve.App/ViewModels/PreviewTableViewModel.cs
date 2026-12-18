@@ -371,7 +371,7 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
         && item.Status != FileStatus.Unmatched
         && item.Status != FileStatus.Error
         && item.IdentificationFailure == IdentificationFailure.None
-        && item.Patch is null;
+        && !item.IsPatchedVersion;
 
     public bool CanResetSelected1G1ROverride =>
         !_getIsRunning() && GetOverrideKey(SelectedRow) is { } key && _manual1G1RWinners.ContainsKey(key);
@@ -1091,8 +1091,8 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
             var rows = group.Rows
                 .Where(r => r.Item.Is1G1RWinner)
                 .OrderBy(r => r.DiskSortKey.DiscNum)
-                .Concat(group.Rows.Where(r => !r.Item.Is1G1RWinner && r.Item.Patch is not null))
-                .Concat(group.Rows.Where(r => !r.Item.Is1G1RWinner && r.Item.Patch is null))
+                .Concat(group.Rows.Where(r => !r.Item.Is1G1RWinner && r.Item.IsPatchedVersion))
+                .Concat(group.Rows.Where(r => !r.Item.Is1G1RWinner && !r.Item.IsPatchedVersion))
                 .ToList();
             var shownRows = rows.Where(visible.Contains).ToList();
 
@@ -1318,7 +1318,7 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
                     && criterionGames.Contains(row.CanonicalGameKey)))
             && (!changedOnly || row.IsChangedSinceLastRun)
             && (!checkedOnly || row.IsSortChecked)
-            && (!patchedOnly || row.Item.Patch is not null)
+            && (!patchedOnly || row.Item.IsPatchedVersion)
             && (query.IsEmpty || query.Matches(row.SearchTitle, row.SearchSource, row.SearchCategory, row.SearchDat));
     }
 

@@ -323,7 +323,7 @@ public sealed class PpfSortTests : IDisposable
     }
 
     [Fact]
-    public async Task ATrackOfAGameInSeveralFiles_ShouldBeNamedInTheReason()
+    public async Task ATrackOfAGameInSeveralFiles_ShouldBeRecognizedByTheExtract()
     {
         _temp.WriteBytes("src/Disc (Japan).bin", Japan);
         var cue = Ascii("FILE \"Disc (Japan).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n");
@@ -335,9 +335,10 @@ public sealed class PpfSortTests : IDisposable
 
         var result = await SimulateAsync(dat);
 
-        var unapplied = Unapplied(result);
-        unapplied.Reason.Key.Should().Be("reason.patch_multi_file");
-        unapplied.Reason.Args["origin"].Should().Be("Disc (Japan).bin");
+        result.UnappliedPatches.Should().BeEmpty();
+        var track = result.Items.Single(it => it.IsPatchedVersion).RelatedItems.Should().ContainSingle().Subject;
+        track.Patch!.Origin.DisplayName.Should().Be("Disc (Japan).bin");
+        track.TargetFilename.Should().Be("Disc (Japan) [hack].bin");
     }
 
     // =========================================================================

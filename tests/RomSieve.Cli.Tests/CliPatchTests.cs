@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using RomSieve.Core.Models;
 using RomSieve.Core.Services;
@@ -463,6 +464,48 @@ public sealed class CliPatchTests : IDisposable
         File.Exists(LinksPath).Should().BeFalse();
         sorted.ExitCode.Should().Be(ExitCodes.Success, sorted.Error);
         File.ReadAllBytes(Path.Combine(_destination, "Disc (Japan) [T-Fr].sfc")).Should().Equal(translated);
+    }
+
+    [Fact]
+    public async Task Patches_LinkToTheTracksOfADisc_ShouldMakeOneVersionOfThePatchesOfAnArchive()
+    {
+        var (first, second) = (Data(21, 4096), Data(22, 3000));
+        var cue = Ascii("FILE \"Disc (USA) (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\nFILE \"Disc (USA) (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n");
+        _temp.WriteBytes("source/Disc (USA).cue", cue);
+        _temp.WriteBytes("source/Disc (USA) (Track 1).bin", first);
+        _temp.WriteBytes("source/Disc (USA) (Track 2).bin", second);
+        File.WriteAllText(_dat, File.ReadAllText(_dat).Replace("</datafile>", $"""
+            <game name="Disc (USA)"><description>Disc (USA)</description><rom name="Disc (USA).cue" size="{cue.Length}" crc="{Crc(cue):x8}"/>
+            <rom name="Disc (USA) (Track 1).bin" size="{first.Length}" crc="{Crc(first):x8}"/><rom name="Disc (USA) (Track 2).bin" size="{second.Length}" crc="{Crc(second):x8}"/></game></datafile>
+            """));
+        var (firstHack, secondHack) = ((byte[])[.. Ascii("One"), .. first[3..]], (byte[])[.. Ascii("Two"), .. second[3..]]);
+        using (var zip = ZipFile.Open(Path.Combine(_patches, "Disc New Music.zip"), ZipArchiveMode.Create))
+        {
+            foreach (var (name, patch) in new[] { ("ips/Disc (USA) (Track 1).ips", IpsDiff(first, firstHack)), ("ips/Disc (USA) (Track 2).ips", IpsDiff(second, secondHack)) })
+            {
+                using var stream = zip.CreateEntry(name).Open();
+                stream.Write(patch);
+            }
+        }
+
+        var proposed = await RunAsync("patches", "--patches", _patches);
+        proposed.Output.Should().Contain("Disc (USA) (Track 2).bin").And.NotContain("Applied, ips/Disc");
+
+        // By the name of the patch alone, then with its folder in the archive
+        var one = await RunAsync("patches", "--patches", _patches, "--link", "Disc (USA) (Track 1).ips", "--rom", "Disc (USA) (Track 1).bin", "--yes");
+        var two = await RunAsync("patches", "--patches", _patches, "--link", "ips/Disc (USA) (Track 2).ips", "--rom", "Disc (USA) (Track 2).bin", "--yes");
+        one.ExitCode.Should().Be(ExitCodes.Success, one.Error);
+        two.ExitCode.Should().Be(ExitCodes.Success, two.Error);
+
+        var applied = await RunAsync("patches", "--patches", _patches);
+        applied.Output.Should().Contain("to Disc (USA) (Track 1).bin (your choice)").And.Contain("to Disc (USA) (Track 2).bin (your choice)");
+        var sorted = await RunAsync("run", "--patches", _patches, "--execute");
+
+        sorted.ExitCode.Should().Be(ExitCodes.Success, sorted.Error);
+        DestinationFiles().Should().Contain("Disc (USA) [New Music] (Track 1).bin");
+        File.ReadAllBytes(Path.Combine(_destination, "Disc (USA) [New Music] (Track 1).bin")).Should().Equal(firstHack);
+        File.ReadAllBytes(Path.Combine(_destination, "Disc (USA) [New Music] (Track 2).bin")).Should().Equal(secondHack);
+        File.ReadAllText(Path.Combine(_destination, "Disc (USA) [New Music].cue")).Should().Contain("\"Disc (USA) [New Music] (Track 2).bin\"");
     }
 
     [Fact]

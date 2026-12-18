@@ -1095,17 +1095,106 @@ public sealed class PatchesViewModelTests : IDisposable
         await SimulateAsync();
         var window = CreateWindow();
         var version = PatchedVersion();
-        window.CanIgnoreFor(version).Should().BeTrue();
-        window.CanIgnoreFor(null).Should().BeFalse();
+        window.CanIgnoreFor([version]).Should().BeTrue();
+        window.CanIgnoreFor([]).Should().BeFalse();
 
-        await window.IgnoreForAsync(version);
+        await window.IgnoreForAsync([version]);
 
         LinkOf(bps)!.Kind.Should().Be(PatchLinkKind.Ignored);
         _simulations.Should().Be(2, "the table shows the patch set aside at once");
         _result!.Items.Should().NotContain(it => it.Patch != null);
         _result.IgnoredPatches.Should().ContainSingle();
         _log.Should().Contain(l => l.Message.Key == "log.patch_choice");
-        CreateWindow(isRunning: () => true).CanIgnoreFor(version).Should().BeFalse("nothing changes during a run");
+        CreateWindow(isRunning: () => true).CanIgnoreFor([version]).Should().BeFalse("nothing changes during a run");
+    }
+
+    // =========================================================================
+    // Games in several files
+    // =========================================================================
+
+    /// <summary>A disc of two tracks next to the two releases, described by the DAT.</summary>
+    private void WriteDisc(byte[] first, byte[] second)
+    {
+        WriteJapanAndUsa();
+        var cue = Ascii("FILE \"Disc (USA) (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\nFILE \"Disc (USA) (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n");
+        _temp.WriteBytes("src/Disc (USA).cue", cue);
+        _temp.WriteBytes("src/Disc (USA) (Track 1).bin", first);
+        _temp.WriteBytes("src/Disc (USA) (Track 2).bin", second);
+        File.WriteAllText(_config.DatFile!, File.ReadAllText(_config.DatFile!).Replace("</datafile>", $"""
+            <game name="Disc (USA)"><description>Disc (USA)</description><rom name="Disc (USA).cue" size="{cue.Length}" crc="{Crc(cue):x8}"/>
+            <rom name="Disc (USA) (Track 1).bin" size="{first.Length}" crc="{Crc(first):x8}"/><rom name="Disc (USA) (Track 2).bin" size="{second.Length}" crc="{Crc(second):x8}"/></game></datafile>
+            """));
+    }
+
+    [Fact]
+    public async Task ATrackOfADisc_ShouldBeProposedAndFound_NotItsDescriptor()
+    {
+        var first = Data(11, 4000);
+        WriteDisc(first, Data(12, 3000));
+        var patch = IpsDiff(first, [.. Ascii("Francais"), .. first[8..]]);
+        _temp.WriteBytes("patches/Disc (T-Fr).ips", patch);
+        var window = await LoadAsync();
+        var row = Row(window, "Disc (T-Fr).ips");
+
+        row.Origins.Select(o => o.Label).Should().Equal("Disc (USA) (Track 1).bin");
+        window.SelectedRow = row;
+        window.OriginSearchText = "disc";
+        window.OriginSearchResults.Select(o => o.Label).Should().BeEquivalentTo("Disc (USA) (Track 1).bin", "Disc (USA) (Track 2).bin");
+
+        row.SelectedOrigin = row.Origins[0];
+        await row.FormsLoading;
+        await window.ApplyCommand.ExecuteAsync(null);
+        await SimulateAsync();
+
+        LinkOf(patch).Should().Be(PatchLink.ToOrigin("Disc (T-Fr).ips", Crc(first), "Disc (USA) (Track 1).bin"));
+        _result!.Items.Should().ContainSingle(it => it.IsPatchedVersion).Which.TargetFilename.Should().Be("Disc (USA) [T-Fr].cue");
+    }
+
+    [Fact]
+    public async Task ThePatchesOfADisc_ShouldEachHaveTheirRow_AndBeSetAsideTogetherFromTheTable()
+    {
+        var (first, second) = (Data(11, 4000), Data(12, 3000));
+        WriteDisc(first, second);
+        var (one, two) = (BpsLinear(first, Translate(first)), BpsLinear(second, Translate(second)));
+        _temp.WriteBytes("patches/Hack/1.bps", one);
+        _temp.WriteBytes("patches/Hack/2.bps", two);
+        var window = await LoadAsync();
+        ListOf(window).Should().Equal("Appliqués (2)", "1.bps", "2.bps");
+
+        var versions = _result!.Items.Single(it => it.IsPatchedVersion).Patches.ToList();
+        window.OpenForLabel(versions).Should().Be("Voir ses patchs…");
+        window.IgnoreForLabel(versions).Should().Be("Ne pas appliquer ces patchs");
+        window.IgnoreForLabel([versions[0]]).Should().NotBe("Ne pas appliquer ces patchs");
+        window.CanIgnoreFor(versions).Should().BeTrue();
+
+        await window.IgnoreForAsync(versions);
+
+        LinkOf(one)!.Kind.Should().Be(PatchLinkKind.Ignored);
+        LinkOf(two)!.Kind.Should().Be(PatchLinkKind.Ignored);
+        _result!.Items.Should().NotContain(it => it.IsPatchedVersion);
+        _simulations.Should().Be(2, "both are set aside in one step");
+    }
+
+    [Fact]
+    public async Task ADiscPatchedByTwoPatches_ShouldNameThemInTheDetailOfTheTable()
+    {
+        var (first, second) = (Data(11, 4000), Data(12, 3000));
+        WriteDisc(first, second);
+        _temp.WriteBytes("patches/Hack/1.bps", BpsLinear(first, Translate(first)));
+        _temp.WriteBytes("patches/Hack/2.bps", BpsLinear(second, Translate(second)));
+        await SimulateAsync();
+
+        var version = _result!.Items.Single(it => it.IsPatchedVersion);
+        var (label, text) = PreviewItemViewModel.FormatDetailPatch(version, _services.I18n);
+        var (originLabel, originText) = PreviewItemViewModel.FormatDetailPatch(_result.Items.Single(it => it.DisplayName == "Disc (USA).cue"), _services.I18n);
+
+        label.Should().Be("Patchs");
+        var lines = text.Split(Environment.NewLine);
+        lines.Should().HaveCount(2);
+        lines[0].Should().Contain("1.bps").And.Contain("Disc (USA) (Track 1).bin");
+        lines[1].Should().Contain("2.bps").And.Contain("Disc (USA) (Track 2).bin");
+        originLabel.Should().Be("Versions patchées");
+        originText.Should().Be("Disc (USA) [Hack].cue");
     }
 
     [Fact]

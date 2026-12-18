@@ -938,7 +938,7 @@ public sealed class CliApplication
             return Fail(ExitCodes.InvalidConfiguration, ex.Message);
         }
 
-        var applied = result.Items.Select(it => it.Patch).OfType<PatchedVersion>().DistinctBy(p => p.File).ToList();
+        var applied = result.Items.SelectMany(it => it.Patches).DistinctBy(p => p.File).ToList();
         WriteLine(_localization.Format(LocalizedMessage.Create(
             "cli.patches_summary",
             ("patched", LocalizedMessage.Count("patches.count_patched", result.Stats.PatchedCount)),
@@ -1067,14 +1067,13 @@ public sealed class CliApplication
             .ToList();
         var linkService = services.GetRequiredService<IPatchLinkService>();
         var recorded = linkService.Load().Links;
-        static string Slashes(string path) => path.Replace('\\', '/');
 
         string? error = null;
         SimulatedPatch? Find(string option, string name)
         {
             // Its path in the patch folder first, then its name, which several patches may share
             var byPath = patches.Where(p => string.Equals(Slashes(describe(p.File)), Slashes(name), StringComparison.OrdinalIgnoreCase)).ToList();
-            var found = byPath.Count > 0 ? byPath : patches.Where(p => string.Equals(p.File.DisplayName, name, StringComparison.OrdinalIgnoreCase)).ToList();
+            var found = byPath.Count > 0 ? byPath : patches.Where(p => IsNamed(p.File.DisplayName, name)).ToList();
             var names = patches.Count == 0 ? "-" : string.Join(", ", patches.Select(p => describe(p.File)));
             if (found.Count == 0)
             {
@@ -1180,6 +1179,16 @@ public sealed class CliApplication
         return ExitCodes.Success;
     }
 
+    private static string Slashes(string path) => path.Replace('\\', '/');
+
+    /// <summary>
+    /// Whether a name given on the command line is that of a patch or of a ROM, whatever the case: for a file in a folder
+    /// of an archive, with or without this folder.
+    /// </summary>
+    private static bool IsNamed(string displayName, string name) =>
+        string.Equals(Slashes(displayName), Slashes(name), StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Path.GetFileName(Slashes(displayName)), name, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>What a choice does, as the log of the interface says it.</summary>
     private string ChoiceText(PatchLink? link) => link?.Kind switch
     {
@@ -1190,8 +1199,8 @@ public sealed class CliApplication
 
     /// <summary>
     /// The form of a ROM of the simulation that <c>--rom</c> designates: a CRC32 of eight hexadecimal digits (the form of
-    /// that CRC32, with or without a copier header), or a name, whatever the case, of a ROM with a single form. A ROM may
-    /// be the origin of a patch only (<see cref="PatchMatcher.IsPatchOrigin"/>, never a file of a game in several files).
+    /// that CRC32, with or without a copier header), or a name, whatever the case, of a ROM with a single form: a file a
+    /// patch may apply to (<see cref="PatchMatcher.OriginsOf"/>), the tracks of a game in several files included.
     /// </summary>
     private async Task<(PatchOriginSuggestion? Form, string? Error)> FindRomFormAsync(
         string rom,
@@ -1200,9 +1209,7 @@ public sealed class CliApplication
         SortExecutionResult result,
         CancellationToken cancellationToken)
     {
-        var origins = result.Items
-            .Where(it => PatchMatcher.IsPatchOrigin(it) && it.RelatedItems.Count == 0 && !it.IsMultiMedia)
-            .ToList();
+        var origins = PatchMatcher.OriginsOf(result.Items).ToList();
         var detectHeaders = config.Filters.DetectCopierHeaders;
         if (rom.Length == 8 && uint.TryParse(rom, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var crc))
         {
@@ -1218,7 +1225,7 @@ public sealed class CliApplication
             return (null, Tr("cli.patches_rom_unknown", ("rom", rom)));
         }
 
-        var named = origins.Where(it => string.Equals(it.DisplayName, rom, StringComparison.OrdinalIgnoreCase)).ToList();
+        var named = origins.Where(it => IsNamed(it.DisplayName, rom)).ToList();
         if (named.Count == 0)
         {
             return (null, Tr("cli.patches_rom_unknown", ("rom", rom)));

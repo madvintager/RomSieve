@@ -383,7 +383,7 @@ public sealed class PatchMatchingTests : IDisposable
     // =========================================================================
 
     [Fact]
-    public async Task AnOriginInAGameOfSeveralFiles_ShouldNotBeApplied()
+    public async Task ATrackOfAGameOfSeveralFiles_ShouldGiveAPatchedVersionOfTheWholeGame()
     {
         var track = Data(5, 2352 * 4);
         var cue = Ascii("FILE \"Game (Europe).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n");
@@ -401,14 +401,17 @@ public sealed class PatchMatchingTests : IDisposable
 
         var (result, _) = await SimulateAsync(config);
 
-        result.Items.Should().NotContain(it => it.Patch != null);
-        var reason = result.UnappliedPatches.Should().ContainSingle().Which.Reason;
-        reason.Key.Should().Be("reason.patch_multi_file");
-        reason.Args["origin"].Should().Be("Game (Europe).bin");
+        // The rest of it (several tracks, resized ones, transfers) is in PatchedSetTests
+        result.UnappliedPatches.Should().BeEmpty();
+        var patched = result.Items.Should().ContainSingle(it => it.IsPatchedVersion).Subject;
+        patched.TargetFilename.Should().Be("Game (Europe) [T-En].cue");
+        var file = patched.RelatedItems.Should().ContainSingle().Subject;
+        file.TargetFilename.Should().Be("Game (Europe) [T-En].bin");
+        file.Patch!.Origin.DisplayName.Should().Be("Game (Europe).bin");
     }
 
     [Fact]
-    public async Task AnOriginInAMultiDiskSet_ShouldNotBeApplied()
+    public async Task ADiskOfAMultiDiskSet_ShouldBePatchedOnItsOwn()
     {
         var disk1 = Data(11, 2048);
         var disk2 = Data(12, 2048);
@@ -426,8 +429,11 @@ public sealed class PatchMatchingTests : IDisposable
 
         var (result, _) = await SimulateAsync(config);
 
-        result.Items.Should().NotContain(it => it.Patch != null, "a disk of a set is never patched alone");
-        result.UnappliedPatches.Should().ContainSingle().Which.Reason.Key.Should().Be("reason.patch_multi_file");
+        result.UnappliedPatches.Should().BeEmpty();
+        var patched = PatchedVersion(result);
+        patched.TargetFilename.Should().Be("Game (1990)(Ocean)(Disk 1 of 2)[t Eng].adf");
+        patched.RelatedItems.Should().BeEmpty("the other disk is not part of the version");
+        result.Items.Should().HaveCount(3);
     }
 
     // =========================================================================
@@ -692,6 +698,8 @@ public sealed class PatchMatchingTests : IDisposable
     [InlineData("Game Translation v1.0.zip", "patch.ips", null, "Game (Japan) [Translation v1.0].sfc")]
     [InlineData("translations.zip", "CT English/patch.ips", null, "Game (Japan) [CT English].sfc")]
     [InlineData("translations.zip", "Game (Japan) (T-En).bps", null, "Game (Japan) [T-En].sfc")]
+    // The folder of an archive named after a format says nothing, and the dots of a name are read as spaces
+    [InlineData("Game.New.Music.zip", "xdeltas/Game (Japan).xdelta", null, "Game (Japan) [New.Music].sfc")]
     [InlineData(null, "Game (Japan).bps", "fr", "Game (Japan) [fr].sfc")]
     [InlineData(null, "patch.bps", "Game Redux", "Game (Japan) [Redux].sfc")]
     [InlineData(null, "Game (Japan) (Hack).bps", "Game", "Game (Japan) [Hack].sfc")]
