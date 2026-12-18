@@ -34,6 +34,12 @@ public sealed record UpdateCheckResult(
 }
 
 /// <summary>
+/// Releases published since a version, the newest first, with their notes; <see cref="Error"/> is translated only when
+/// displayed.
+/// </summary>
+public sealed record ReleaseListResult(IReadOnlyList<UpdateInfo> Releases, LocalizedMessage? Error = null);
+
+/// <summary>
 /// Service checking for newer releases via the GitHub Releases API.
 /// </summary>
 public interface IUpdateCheckService
@@ -45,5 +51,13 @@ public interface IUpdateCheckService
     Task<UpdateCheckResult> CheckForUpdatesAsync(
         string? currentVersion = null,
         CancellationToken cancellationToken = default);
-}
 
+    /// <summary>
+    /// Every published release newer than <paramref name="currentVersion"/> (the running version by default), the newest
+    /// first, without the drafts and the pre-releases. Never throws, except <see cref="OperationCanceledException"/> when
+    /// <paramref name="cancellationToken"/> is cancelled.
+    /// </summary>
+    Task<ReleaseListResult> GetReleasesSinceAsync(
+        string? currentVersion = null,
+        CancellationToken cancellationToken = default);
+}

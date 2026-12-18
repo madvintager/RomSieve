@@ -10,7 +10,7 @@ namespace RomSieve.App.ViewModels;
 
 /// <summary>
 /// Update checker: manual check, automatic check at startup (at most once every <see cref="StartupCheckInterval"/>,
-/// never in a development build), notification banner and versions the user chose to ignore. The newer release found
+/// never in a development build), notification banner, window of what changed and versions the user chose to ignore. The newer release found
 /// by the last successful check is kept, so that the banner comes back at each startup until that release is installed
 /// or ignored. Its options are stored in <c>config.json</c> (<see cref="WriteTo"/>, <see cref="ReadFrom"/>), saved by
 /// the owner through the callback it receives.
@@ -135,7 +135,10 @@ public sealed partial class UpdateCheckerViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Manual check: shows the banner, or tells the user that they are up to date or that the check failed.</summary>
+    /// <summary>
+    /// Manual check: shows the banner and what changed in the new version, or tells the user that they are up to date or
+    /// that the check failed.
+    /// </summary>
     [RelayCommand]
     public async Task CheckForUpdatesAsync()
     {
@@ -156,19 +159,51 @@ public sealed partial class UpdateCheckerViewModel : ViewModelBase
         if (result.IsUpdateAvailable && result.LatestRelease is not null)
         {
             ShowNotification(result.LatestRelease);
-        }
-        else
-        {
-            await _dialogService.ShowInfoAsync(
-                _localization.Tr("update.up_to_date_title"),
-                _localization.Tr("update.up_to_date_message", ("version", result.CurrentVersion)));
+            await _saveConfiguration();
+            await ShowReleaseNotesAsync();
+            return;
         }
 
+        await _dialogService.ShowInfoAsync(
+            _localization.Tr("update.up_to_date_title"),
+            _localization.Tr("update.up_to_date_message", ("version", result.CurrentVersion)));
         await _saveConfiguration();
     }
 
-    /// <summary>Opens the page of the release in the browser, or the list of releases if its address is not trusted.</summary>
+    /// <summary>Opens the window of what changed since the running version, on the release of the banner.</summary>
     [RelayCommand]
+    public async Task ShowReleaseNotesAsync()
+    {
+        if (LatestRelease is not { } announced)
+        {
+            return;
+        }
+
+        await _dialogService.ShowUpdateAsync(new UpdateWindowViewModel(
+            _updateService,
+            _localization,
+            announced,
+            _currentVersion,
+            KeepRelease,
+            OpenReleasePageAsync,
+            IgnoreVersionAsync));
+
+        // The window found a release published since the check, which ignoring it has already saved
+        if (!ReferenceEquals(LatestRelease, announced) && IsNotificationVisible)
+        {
+            await _saveConfiguration();
+        }
+    }
+
+    /// <summary>The release the banner announces and the next startups remember.</summary>
+    private void KeepRelease(UpdateInfo release)
+    {
+        LatestRelease = release;
+        AvailableUpdateTag = release.TagName;
+        AvailableUpdateUrl = release.HtmlUrl;
+    }
+
+    /// <summary>Opens the page of the release in the browser, or the list of releases if its address is not trusted.</summary>
     public Task OpenReleasePageAsync() =>
         _dialogService.OpenUrlAsync(IsTrustedReleaseUrl(LatestRelease?.HtmlUrl) ? LatestRelease!.HtmlUrl : ReleasesPageUrl);
 

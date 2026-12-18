@@ -27,6 +27,11 @@ public sealed class UpdateCheckerViewModelTests
             CallCount++;
             return ExceptionToThrow is null ? Task.FromResult(ResultToReturn) : Task.FromException<UpdateCheckResult>(ExceptionToThrow);
         }
+
+        public ReleaseListResult ReleasesToReturn { get; set; } = new([]);
+
+        public Task<ReleaseListResult> GetReleasesSinceAsync(string? currentVersion = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ReleasesToReturn);
     }
 
     private sealed class Harness
@@ -170,6 +175,124 @@ public sealed class UpdateCheckerViewModelTests
         await harness.ViewModel.CheckForUpdatesAsync();
 
         harness.ViewModel.IsNotificationVisible.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ManualCheck_WhenUpdateAvailable_ShouldOpenTheWindowOfWhatChanged()
+    {
+        var harness = new Harness();
+        harness.Service.ResultToReturn = UpdateCheckResult.Available("1.0.0", Release120 with { Body = "notes of 1.2.0" });
+
+        await harness.ViewModel.CheckForUpdatesAsync();
+
+        var window = harness.Dialogs.ShownUpdates.Should().ContainSingle().Subject;
+        window.HeadingText.Should().Be("RomSieve 1.2.0 est disponible (vous utilisez la 1.0.0)");
+        window.Notes.Should().ContainSingle("the check has already read these notes").Which.Version.Should().Be("1.2.0");
+        harness.Dialogs.ShownMessages.Should().BeEmpty();
+        harness.SaveCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task StartupCheck_ShouldNeverOpenTheWindow()
+    {
+        var harness = new Harness();
+        harness.Service.ResultToReturn = UpdateCheckResult.Available("1.0.0", Release120);
+
+        await harness.ViewModel.RunStartupAsync(Now);
+        harness.Dialogs.ShownUpdates.Should().BeEmpty();
+
+        await harness.ViewModel.ShowReleaseNotesAsync();
+        harness.Dialogs.ShownUpdates.Should().ContainSingle("the banner opens it");
+    }
+
+    [Fact]
+    public async Task Window_OfAKeptRelease_ShouldReadTheNotesOfEveryVersionSkipped()
+    {
+        var harness = WithKeptRelease();
+        harness.Service.ReleasesToReturn = new([Release120 with { Body = "## New" }, new("v1.1.0", "1.1.0", ReleaseUrl, Body: "- fixed"), new("v1.0.1", "1.0.1", ReleaseUrl)]);
+        harness.Dialogs.OnShowUpdate = window =>
+        {
+            window.Notes.Should().BeEmpty("the kept release has no notes");
+            return window.LoadAsync();
+        };
+        await harness.ViewModel.RunStartupAsync(Now);
+
+        await harness.ViewModel.ShowReleaseNotesAsync();
+
+        var shown = harness.Dialogs.ShownUpdates.Single();
+        shown.Notes.Select(n => n.Version).Should().Equal(["1.2.0", "1.1.0"], "a release without notes is left out");
+        shown.IsLoading.Should().BeFalse();
+        shown.HasMessage.Should().BeFalse();
+        harness.SaveCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Window_WhenGitHubDoesNotAnswer_ShouldTellSoAndKeepTheNotesItHas()
+    {
+        var harness = new Harness();
+        harness.Service.ReleasesToReturn = new([], LocalizedMessage.Create("update.error_timeout"));
+        harness.Dialogs.OnShowUpdate = window => window.LoadAsync();
+        harness.Service.ResultToReturn = UpdateCheckResult.Available("1.0.0", Release120 with { Body = "notes of 1.2.0" });
+        await harness.ViewModel.CheckForUpdatesAsync();
+
+        var kept = WithKeptRelease();
+        kept.Service.ReleasesToReturn = harness.Service.ReleasesToReturn;
+        kept.Dialogs.OnShowUpdate = window => window.LoadAsync();
+        await kept.ViewModel.RunStartupAsync(Now);
+        await kept.ViewModel.ShowReleaseNotesAsync();
+
+        var known = harness.Dialogs.ShownUpdates.Single();
+        known.Notes.Should().ContainSingle();
+        known.MessageText.Should().Be("Les notes des versions précédentes n'ont pas pu être lues : GitHub n'a pas répondu à temps.");
+        var unknown = kept.Dialogs.ShownUpdates.Single();
+        unknown.Notes.Should().BeEmpty();
+        unknown.MessageText.Should().Be("Les notes de version n'ont pas pu être lues : GitHub n'a pas répondu à temps.");
+    }
+
+    [Fact]
+    public async Task Window_WhenNoReleaseHasNotes_ShouldSaySo()
+    {
+        var harness = new Harness();
+        harness.Service.ResultToReturn = UpdateCheckResult.Available("1.0.0", Release120);
+        harness.Service.ReleasesToReturn = new([Release120]);
+        harness.Dialogs.OnShowUpdate = window => window.LoadAsync();
+
+        await harness.ViewModel.CheckForUpdatesAsync();
+
+        harness.Dialogs.ShownUpdates.Single().MessageText.Should().Be("Cette version n'a pas de notes.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Window_WhenANewerReleaseWasPublishedSinceTheCheck_ShouldAnnounceItAndIgnoreIt(bool ignore)
+    {
+        const string newerUrl = "https://github.com/madvintager/romsieve/releases/tag/v1.3.0";
+        var harness = WithKeptRelease();
+        harness.Service.ReleasesToReturn = new([new("v1.3.0", "1.3.0", newerUrl, Body: "newer"), Release120 with { Body = "older" }]);
+        var closed = 0;
+        harness.Dialogs.OnShowUpdate = async window =>
+        {
+            window.CloseRequested += (_, _) => closed++;
+            await window.LoadAsync();
+            await window.OpenReleasePageCommand.ExecuteAsync(null);
+            if (ignore)
+            {
+                await window.IgnoreVersionCommand.ExecuteAsync(null);
+            }
+        };
+        await harness.ViewModel.RunStartupAsync(Now);
+
+        await harness.ViewModel.ShowReleaseNotesAsync();
+
+        harness.Dialogs.ShownUpdates.Single().HeadingText.Should().Contain("1.3.0");
+        harness.Dialogs.OpenedUrls.Should().Equal(newerUrl);
+        harness.ViewModel.AvailableUpdateTag.Should().Be("v1.3.0");
+        harness.ViewModel.AvailableUpdateUrl.Should().Be(newerUrl);
+        harness.ViewModel.IgnoredVersion.Should().Be(ignore ? "1.3.0" : null);
+        harness.ViewModel.IsNotificationVisible.Should().Be(!ignore);
+        closed.Should().Be(ignore ? 1 : 0);
+        harness.SaveCount.Should().Be(1);
     }
 
     [Fact]

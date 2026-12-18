@@ -150,5 +150,75 @@ public sealed class UpdateCheckServiceTests
 
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
-}
 
+    private static UpdateCheckService ServiceAnswering(string json, out MockHttpMessageHandler handler)
+    {
+        handler = new MockHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+        });
+        return new UpdateCheckService(new HttpClient(handler));
+    }
+
+    [Fact]
+    public async Task GetReleasesSinceAsync_ShouldGiveEveryNewerReleaseNewestFirst()
+    {
+        var service = ServiceAnswering("""
+            [
+              { "tag_name": "v1.9.1", "body": "notes of 1.9.1", "published_at": "2026-11-10T14:45:25Z" },
+              { "tag_name": "v1.10.0", "body": "notes of 1.10.0" },
+              { "tag_name": "v2.0.0-beta1", "prerelease": true },
+              { "tag_name": "v3.0.0", "draft": true },
+              { "tag_name": "nightly" },
+              { "tag_name": "" },
+              null,
+              { "tag_name": "v1.9.0", "body": "the running version" },
+              { "tag_name": "v1.8.0" }
+            ]
+            """, out var handler);
+
+        var result = await service.GetReleasesSinceAsync("1.9.0");
+
+        result.Error.Should().BeNull();
+        result.Releases.Select(r => (r.Version, r.Body)).Should().Equal(("1.10.0", "notes of 1.10.0"), ("1.9.1", "notes of 1.9.1"));
+        result.Releases[1].PublishedAt.Should().Be(new DateTimeOffset(2026, 11, 10, 14, 45, 25, TimeSpan.Zero));
+        handler.LastRequest!.RequestUri!.AbsolutePath.Should().Be("/repos/madvintager/romsieve/releases");
+        handler.LastRequest.Headers.UserAgent.ToString().Should().StartWith("RomSieve/");
+    }
+
+    [Fact]
+    public async Task GetReleasesSinceAsync_WhenUpToDate_ShouldGiveNothing()
+    {
+        var result = await ServiceAnswering("""[{ "tag_name": "v1.0.0" }]""", out _).GetReleasesSinceAsync("1.0.0");
+
+        result.Releases.Should().BeEmpty();
+        result.Error.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetReleasesSinceAsync_WhenGitHubFails_ShouldTellWhy()
+    {
+        using var refused = new HttpClient(new MockHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.Forbidden)));
+        (await new UpdateCheckService(refused).GetReleasesSinceAsync("1.0.0")).Error
+            .Should().Be(LocalizedMessage.Create("update.error_http", ("status", 403)));
+
+        using var slow = new HttpClient(new DelayedHttpMessageHandler(TimeSpan.FromSeconds(10)));
+        (await new UpdateCheckService(slow, timeout: TimeSpan.FromMilliseconds(50)).GetReleasesSinceAsync("1.0.0")).Error
+            .Should().Be(LocalizedMessage.Create("update.error_timeout"));
+
+        var unexpected = await ServiceAnswering("""{ "message": "not a list" }""", out _).GetReleasesSinceAsync("1.0.0");
+        unexpected.Error.Should().NotBeNull();
+        unexpected.Releases.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetReleasesSinceAsync_WhenCancelledByCaller_ShouldThrow()
+    {
+        using var client = new HttpClient(new DelayedHttpMessageHandler(TimeSpan.FromSeconds(10)));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        var act = () => new UpdateCheckService(client).GetReleasesSinceAsync("1.0.0", cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+}

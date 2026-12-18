@@ -82,4 +82,10 @@ public interface IDialogService
     /// window is closed (at once for a window that could not be shown).
     /// </summary>
     Task ShowCatalogAuditAsync(CatalogAuditViewModel audit);
+
+    /// <summary>
+    /// Shows what changed in a new version, above the preferences when they are open, and returns once the window is closed
+    /// (at once for a window that could not be shown).
+    /// </summary>
+    Task ShowUpdateAsync(UpdateWindowViewModel update);
 }

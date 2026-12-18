@@ -125,6 +125,8 @@ public sealed partial class GuiTests : IDisposable
         public Task ShowPatchesAsync(PatchesViewModel patches) => Task.CompletedTask;
 
         public Task ShowCatalogAuditAsync(CatalogAuditViewModel audit) => Task.CompletedTask;
+
+        public Task ShowUpdateAsync(UpdateWindowViewModel update) => Task.CompletedTask;
     }
 
     // =========================================================================

@@ -90,8 +90,8 @@ caractères `/ \ : * ? " < > |` ni aucun nom réservé de Windows (`CON`, `NUL`.
 
 RomSieve peut vous signaler la publication d'une nouvelle version sur GitHub :
 
-* **Vérifier maintenant**, dans la fenêtre des préférences, vérifie aussitôt, et vous indique si vous avez déjà la
-  dernière version.
+* **Vérifier maintenant**, dans la fenêtre des préférences, vérifie aussitôt : la fenêtre des
+  [nouveautés](#notes-de-version) s'ouvre, ou RomSieve vous indique que vous avez déjà la dernière version.
 * **Vérifier les mises à jour au démarrage** (activé par défaut) vérifie au lancement de RomSieve, en arrière-plan,
   si la dernière vérification date de plus de 6 heures. Rien ne s'affiche si aucune nouvelle version n'est
   disponible, ni si GitHub est injoignable : une vérification qui échoue est retentée au lancement suivant.
@@ -100,13 +100,24 @@ Quand une nouvelle version est disponible, un bandeau apparaît en haut de la fe
 version : le bandeau revient à chaque lancement, sans nouvelle vérification, tant que la version n'est ni installée ni
 ignorée.
 
-* **Voir la version** ouvre la page de la version dans votre navigateur, avec ses notes et ses téléchargements.
+* **Voir les nouveautés** affiche [ce qui change](#notes-de-version) dans la nouvelle version.
 * **Ignorer** masque le bandeau et n'annonce plus cette version au démarrage ; la suivante sera annoncée.
   **Vérifier maintenant** l'affiche toujours.
 * La croix masque le bandeau jusqu'au prochain lancement.
 
+### Notes de version
+
+La fenêtre **Nouvelle version de RomSieve** affiche les notes de la nouvelle version, et celles de chaque version publiée
+depuis la vôtre si vous en avez sauté, la plus récente en tête. Les notes sont en anglais, quelle que soit la langue de
+l'interface, et leur texte peut être sélectionné et copié. Elles sont lues sur GitHub à l'ouverture de la fenêtre ; si
+GitHub est injoignable, la fenêtre le dit.
+
+* **Ouvrir la page de la version** ouvre la page de la version dans votre navigateur, avec ses téléchargements.
+* **Ignorer cette version** a le même effet que **Ignorer** dans le bandeau.
+* **Plus tard** ferme la fenêtre ; le bandeau reste.
+
 RomSieve ne télécharge et n'installe jamais rien de lui-même. Une vérification demande seulement à l'API de GitHub la
-dernière version publiée ; la requête transmet la version de RomSieve et aucune information sur votre collection. Les
+dernière version publiée, et la fenêtre la liste des versions ; la requête transmet la version de RomSieve et aucune information sur votre collection. Les
 préversions ne sont pas annoncées. Décochez **Vérifier les mises à jour au démarrage** pour que RomSieve n'accède à
 Internet que si vous le lui demandez.
 

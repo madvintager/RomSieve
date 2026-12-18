@@ -29,6 +29,9 @@ public sealed partial class GuiTests
             CallCount++;
             return Task.FromResult(UpdateCheckResult.UpToDate("1.0.0"));
         }
+
+        public Task<ReleaseListResult> GetReleasesSinceAsync(string? currentVersion = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ReleaseListResult([]));
     }
 
     [Fact]

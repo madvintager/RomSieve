@@ -54,6 +54,12 @@ public sealed class HeadlessDialogService : IDialogService
     /// <summary>What the user does in the next windows of the audit of the catalog, before closing them.</summary>
     public Func<CatalogAuditViewModel, Task>? OnShowCatalogAudit { get; set; }
 
+    /// <summary>Windows of a new version shown, in order.</summary>
+    public List<UpdateWindowViewModel> ShownUpdates { get; } = [];
+
+    /// <summary>What the user does in the next windows of a new version, before closing them.</summary>
+    public Func<UpdateWindowViewModel, Task>? OnShowUpdate { get; set; }
+
     public Task<string?> PickFolderAsync(string title, string? initialDirectory = null) =>
         Task.FromResult(NextPickedFolder);
 
@@ -148,6 +154,15 @@ public sealed class HeadlessDialogService : IDialogService
         if (OnShowCatalogAudit is not null)
         {
             await OnShowCatalogAudit(audit);
+        }
+    }
+
+    public async Task ShowUpdateAsync(UpdateWindowViewModel update)
+    {
+        ShownUpdates.Add(update);
+        if (OnShowUpdate is not null)
+        {
+            await OnShowUpdate(update);
         }
     }
 }

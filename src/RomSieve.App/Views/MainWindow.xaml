@@ -753,8 +753,9 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Button x:Name="BtnViewUpdate"
-                  Content="{Binding I18n[update.btn_view_release]}"
-                  Command="{Binding Updates.OpenReleasePageCommand}"
+                  Content="{Binding I18n[update.btn_view_notes]}"
+                  ToolTip.Tip="{Binding I18n[update.tooltip_view_notes]}"
+                  Command="{Binding Updates.ShowReleaseNotesCommand}"
                   FontSize="11"
                   Padding="8,2" />
           <Button x:Name="BtnIgnoreUpdate"

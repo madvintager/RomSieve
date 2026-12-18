@@ -339,6 +339,18 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
         await new CatalogAuditWindow { DataContext = audit }.ShowDialog(owner);
     }
 
+    public async Task ShowUpdateAsync(UpdateWindowViewModel update)
+    {
+        // The manual check is in the preferences window
+        var owner = _preferencesWindow ?? ownerProvider();
+        if (owner is null || !owner.IsVisible)
+        {
+            return;
+        }
+
+        await new UpdateWindow { DataContext = update }.ShowDialog(owner);
+    }
+
     public async Task OpenUrlAsync(string url)
     {
         var owner = ownerProvider();

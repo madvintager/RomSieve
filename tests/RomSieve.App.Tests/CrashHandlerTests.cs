@@ -188,6 +188,8 @@ public sealed class CrashHandlerTests : IDisposable
         public Task ShowPatchesAsync(PatchesViewModel patches) => Task.CompletedTask;
 
         public Task ShowCatalogAuditAsync(CatalogAuditViewModel audit) => Task.CompletedTask;
+
+        public Task ShowUpdateAsync(UpdateWindowViewModel update) => Task.CompletedTask;
     }
 
     private sealed class FailingDialogService : IDialogService
@@ -221,5 +223,7 @@ public sealed class CrashHandlerTests : IDisposable
         public Task ShowPatchesAsync(PatchesViewModel patches) => Task.CompletedTask;
 
         public Task ShowCatalogAuditAsync(CatalogAuditViewModel audit) => Task.CompletedTask;
+
+        public Task ShowUpdateAsync(UpdateWindowViewModel update) => Task.CompletedTask;
     }
 }
