@@ -43,7 +43,7 @@ public sealed class MameRatingFiltersViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task RatingFile_ShouldBeReadOnceChosen()
+    public Task RatingFile_ShouldBeReadOnceChosen() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
     {
         var vm = CreateViewModel();
         var ratings = vm.Filters.Ratings;
@@ -62,10 +62,10 @@ public sealed class MameRatingFiltersViewModelTests : IDisposable
         vm.UiLocale = "en";
         ratings.StatusText.Should().Be("Rating file not found or unreadable.");
         ratings.RatingOptions[4].Label.Should().Be("80 or more");
-    }
+    });
 
     [Fact]
-    public async Task Options_ShouldBeReadPresentedAndSaved()
+    public Task Options_ShouldBeReadPresentedAndSaved() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
     {
         var vm = CreateViewModel("""{ "mame_minimum_rating": 80, "mame_exclude_unrated": true }""");
         var ratings = vm.Filters.Ratings;
@@ -94,14 +94,14 @@ public sealed class MameRatingFiltersViewModelTests : IDisposable
         saved.RootElement.GetProperty("mame_exclude_unrated").GetBoolean().Should().BeFalse();
         saved.RootElement.GetProperty("mame_size_budget_gb").GetDouble().Should().Be(31.5);
         saved.RootElement.GetProperty("mame_rating_file").GetString().Should().BeEmpty();
-    }
+    });
 
     /// <summary>
     /// The ratings and size buttons of the "Refine" row: the ratings button says when there is no file (no restriction
     /// then), names its only restriction or counts them; the size button gives the budget.
     /// </summary>
     [Fact]
-    public async Task Summary_ShouldNameOrCountTheRestrictions()
+    public Task Summary_ShouldNameOrCountTheRestrictions() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
     {
         var vm = CreateViewModel("""{ "mame_exclude_unrated": true }""");
         var ratings = vm.Filters.Ratings;
@@ -130,7 +130,7 @@ public sealed class MameRatingFiltersViewModelTests : IDisposable
         vm.UiLocale = "en";
         ratings.BudgetText.Should().Be("Size: 31.5 GB at most");
         ratings.RatingsText.Should().Be("Ratings: all");
-    }
+    });
 
     [Fact]
     public void SavedBudget_ShouldTurnTheLimitOn()

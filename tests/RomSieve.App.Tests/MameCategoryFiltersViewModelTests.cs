@@ -46,7 +46,7 @@ public sealed class MameCategoryFiltersViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task CategoryFile_ShouldListItsGenresOnceChosen()
+    public Task CategoryFile_ShouldListItsGenresOnceChosen() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
     {
         var vm = CreateViewModel();
         var categories = vm.Filters.Categories;
@@ -71,10 +71,10 @@ public sealed class MameCategoryFiltersViewModelTests : IDisposable
         await categories.LoadAsync(Path.Combine(_tmp.Path, "missing.ini"));
         categories.HasCategories.Should().BeFalse();
         categories.StatusText.Should().Be("Fichier de catégories introuvable ou illisible.");
-    }
+    });
 
     [Fact]
-    public async Task Options_ShouldBeReadPresentedAndSaved()
+    public Task Options_ShouldBeReadPresentedAndSaved() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
     {
         var file = _tmp.WriteText("catlist.ini", CatList);
         var vm = CreateViewModel(JsonSerializer.Serialize(new Dictionary<string, object>
@@ -110,14 +110,14 @@ public sealed class MameCategoryFiltersViewModelTests : IDisposable
         saved.RootElement.GetProperty("mame_arcade_only").GetBoolean().Should().BeTrue();
         saved.RootElement.GetProperty("mame_excluded_genres").EnumerateArray().Select(e => e.GetString())
             .Should().Equal("Casino", "Shooter");
-    }
+    });
 
     /// <summary>
     /// The categories button of the "Refine" row: it says when there is no file (no restriction then, as nothing is
     /// excluded), names its only restriction, and counts them when there are more.
     /// </summary>
     [Fact]
-    public async Task Summary_ShouldNameOrCountTheRestrictions()
+    public Task Summary_ShouldNameOrCountTheRestrictions() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
     {
         var vm = CreateViewModel("""{ "mame_exclude_mature": true }""");
         var categories = vm.Filters.Categories;
@@ -149,14 +149,14 @@ public sealed class MameCategoryFiltersViewModelTests : IDisposable
         categories.SummaryText.Should().Be($"Catégories : {categories.GenresText}");
         vm.UiLocale = "en";
         categories.SummaryText.Should().Be($"Categories: {categories.GenresText}");
-    }
+    });
 
     /// <summary>
     /// "Uncheck all" excludes every listed genre, those excluded before included; "Check all" excludes none, and a genre
     /// the file does not have then leaves the list. Each is disabled when it would change nothing.
     /// </summary>
     [Fact]
-    public async Task AllGenres_ShouldBeCheckedOrUncheckedAtOnce()
+    public Task AllGenres_ShouldBeCheckedOrUncheckedAtOnce() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
     {
         var vm = CreateViewModel(JsonSerializer.Serialize(new Dictionary<string, object>
         {
@@ -186,11 +186,11 @@ public sealed class MameCategoryFiltersViewModelTests : IDisposable
         categories.Genres.Should().OnlyContain(g => g.IsKept);
         categories.GenresText.Should().Be("Tous les genres");
         categories.KeepAllGenresCommand.CanExecute(null).Should().BeFalse();
-    }
+    });
 
     /// <summary>The panel says why the arcade filter is greyed out only when a file is read that does not mark the arcade.</summary>
     [Fact]
-    public async Task ArcadeFilterMissing_ShouldOnlyBeSaidOfAFileWithoutArcadeMarks()
+    public Task ArcadeFilterMissing_ShouldOnlyBeSaidOfAFileWithoutArcadeMarks() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
     {
         var vm = CreateViewModel();
         var categories = vm.Filters.Categories;
@@ -202,10 +202,10 @@ public sealed class MameCategoryFiltersViewModelTests : IDisposable
         await categories.LoadAsync(_tmp.WriteText("catver.ini", "[Category]\nsf2=Fighter / Versus\n"));
         categories.IsArcadeFilterMissing.Should().BeTrue();
         categories.IsArcadeFilterAvailable.Should().BeFalse();
-    }
+    });
 
     [Fact]
-    public async Task LanguageSwitch_ShouldTranslateTheTexts()
+    public Task LanguageSwitch_ShouldTranslateTheTexts() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
     {
         var vm = CreateViewModel();
         var categories = vm.Filters.Categories;
@@ -218,7 +218,7 @@ public sealed class MameCategoryFiltersViewModelTests : IDisposable
         categories.StatusText.Should().Be("4 machines in 4 genres.");
         categories.GenresText.Should().Be("3 genres out of 4");
         categories.GenresTooltip.Should().EndWith("Excluded: Casino");
-    }
+    });
 
     [Fact]
     public void Directories_ShouldOfferTheCategoryFileAndItsVariablesWithMame()

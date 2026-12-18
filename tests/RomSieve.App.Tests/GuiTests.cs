@@ -31,17 +31,8 @@ public sealed partial class GuiTests : IDisposable
     private static Task RunOnUiThreadAsync(Action action) =>
         HeadlessTestSession.Session.Dispatch(action, System.Threading.CancellationToken.None);
 
-    /// <summary>
-    /// Runs an asynchronous test body on the UI thread and waits for its end. The session has no overload for a
-    /// <see cref="Func{Task}"/>: passed as is, it is taken as a function returning a value, and the returned task ends at
-    /// the first await of the body, losing what follows and its failures.
-    /// </summary>
-    private static Task RunOnUiThreadAsync(Func<Task> action) =>
-        HeadlessTestSession.Session.Dispatch(async () =>
-        {
-            await action();
-            return true;
-        }, System.Threading.CancellationToken.None);
+    /// <inheritdoc cref="HeadlessTestSession.RunOnUiThreadAsync" />
+    private static Task RunOnUiThreadAsync(Func<Task> action) => HeadlessTestSession.RunOnUiThreadAsync(action);
 
     private readonly string _tempDir;
     private readonly string _isolatedConfigPath;

@@ -37,4 +37,18 @@ internal static class HeadlessTestSession
         () => HeadlessUnitTestSession.StartNew(typeof(AppBuilderEntryPoint), AvaloniaTestIsolationLevel.PerAssembly));
 
     public static HeadlessUnitTestSession Session => LazySession.Value;
+
+    /// <summary>
+    /// Runs an asynchronous test body on the UI thread and waits for its end. The session has no overload for a
+    /// <see cref="Func{Task}"/>: passed as is, it is taken as a function returning a value, and the returned task ends at
+    /// the first await of the body, losing what follows and its failures. A test of a ViewModel that reads a file off the
+    /// UI thread runs here too: elsewhere, the end of the read changes the ViewModel on another thread, while the test or
+    /// the reading of the configuration still uses it, which never happens in the application.
+    /// </summary>
+    public static Task RunOnUiThreadAsync(Func<Task> action) =>
+        Session.Dispatch(async () =>
+        {
+            await action();
+            return true;
+        }, CancellationToken.None);
 }

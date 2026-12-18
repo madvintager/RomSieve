@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using CsCheck;
 using FluentAssertions;
 using RomSieve.Core.Models;
@@ -68,6 +69,7 @@ public sealed class ReleaseNotesParserTests
     [InlineData("")]
     [InlineData(" \r\n\r\n ")]
     [InlineData("<!-- generated\nby GitHub -->")]
+    [InlineData("<!-- hidden <!-->")]
     public void NotesWithoutText_ShouldGiveNoBlock(string? notes)
     {
         ReleaseNotesParser.Parse(notes).Should().BeEmpty();
@@ -122,16 +124,18 @@ public sealed class ReleaseNotesParserTests
     [Fact]
     public void AnyText_ShouldNeverThrowNorLoseItsWords()
     {
-        // Pieces of Markdown in any order: whatever they mean together, the words are all shown, in order
+        // Pieces of Markdown in any order: whatever they mean together, the words are all shown, in order. Each word is
+        // unique, since a link whose text is its address shows it once; no HTML comment, whose words are hidden.
         var piece = Gen.OneOfConst(
-            "word", "*", "**", "***", "_", "__", "`", "``", "[", "]", "(", ")", "![", "<", ">", "#", "## ", "- ", "  ", "\n", "\r\n", "\n\n", "\\", "<!--", " ");
+            "word", "*", "**", "***", "_", "__", "`", "``", "[", "]", "(", ")", "![", "<", ">", "#", "## ", "- ", "  ", "\n", "\r\n", "\n\n", "\\", " ");
         piece.Array[0, 40].Sample(pieces =>
         {
-            var text = string.Concat(pieces);
+            var text = string.Concat(pieces.Select((p, index) => p == "word" ? $"word{index}." : p));
+            var words = pieces.Select((p, index) => (p, index)).Where(x => x.p == "word").Select(x => $"word{x.index}.");
             var blocks = ReleaseNotesParser.Parse(text);
-            var shown = string.Concat(blocks.Select(b => b.Text));
-            var count = shown.Split("word").Length - 1;
-            return count == pieces.Count(p => p == "word") && blocks.All(b => b.Spans.All(s => s.Text.Length > 0));
+            var shown = string.Join(' ', blocks.Select(b => b.Text));
+            return Regex.Matches(shown, @"word\d+\.").Select(m => m.Value).SequenceEqual(words)
+                && blocks.All(b => b.Spans.All(span => span.Text.Length > 0));
         });
     }
 }
