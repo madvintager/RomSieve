@@ -866,9 +866,9 @@ public sealed class CliApplication
 
     /// <summary>
     /// Simulates the run of the options (as <c>run</c> without <c>--execute</c>, nothing written) and lists its patches:
-    /// those left out with their reason and the ROMs proposed for an IPS, those applied with their ROM and what designates
-    /// it, and those set aside. Then records the choices asked for (<see cref="IPatchLinkService"/>): <c>--link</c> with
-    /// <c>--rom</c> applies an IPS to a ROM, <c>--ignore</c> sets a patch aside, <c>--auto</c> forgets the choice of a patch;
+    /// those left out with their reason and the ROMs proposed for a patch that does not designate its ROM, those applied
+    /// with their ROM and what designates it, and those set aside. Then records the choices asked for
+    /// (<see cref="IPatchLinkService"/>): <c>--link</c> with <c>--rom</c> applies such a patch to a ROM, <c>--ignore</c> sets a patch aside, <c>--auto</c> forgets the choice of a patch;
     /// shown without <c>--yes</c>, recorded with it, no file changed. With <c>--name-from-notes</c>, shows the CRC32 the IPS
     /// applied thanks to their readme would get in their name and, with <c>--yes</c>, writes it
     /// (<see cref="IPatchNamingService"/>): other tools then apply them too. A suggestion is never taken.
@@ -1038,8 +1038,11 @@ public sealed class CliApplication
         return refused == 0 ? ExitCodes.Success : ExitCodes.CompletedWithErrors;
     }
 
-    /// <summary>A patch of the simulation, whatever became of it, with what a choice needs.</summary>
-    private sealed record SimulatedPatch(PatchFile File, PatchKey? Key, PatchFormat? Format);
+    /// <summary>
+    /// A patch of the simulation, whatever became of it, with what a choice needs: its key, and whether it can be given a
+    /// ROM (a patch that does not designate its own, <see cref="PatchHeader.DesignatesItsRom"/>).
+    /// </summary>
+    private sealed record SimulatedPatch(PatchFile File, PatchKey? Key, bool CanBeGivenARom);
 
     /// <summary>
     /// The choices of <c>--link --rom</c>, <c>--ignore</c> and <c>--auto</c>, for the patches of the simulation (by name
@@ -1056,9 +1059,9 @@ public sealed class CliApplication
         Func<PatchFile, string> describe,
         CancellationToken cancellationToken)
     {
-        var patches = result.UnappliedPatches.Select(u => new SimulatedPatch(u.File, u.Key, u.Format))
-            .Concat(applied.Select(p => new SimulatedPatch(p.File, p.Key, p.Format)))
-            .Concat(result.IgnoredPatches.Select(i => new SimulatedPatch(i.File, i.Key, i.Format)))
+        var patches = result.UnappliedPatches.Select(u => new SimulatedPatch(u.File, u.Key, u.CanBeGivenARom))
+            .Concat(applied.Select(p => new SimulatedPatch(p.File, p.Key, p.CanBeGivenARom)))
+            .Concat(result.IgnoredPatches.Select(i => new SimulatedPatch(i.File, i.Key, i.CanBeGivenARom)))
             .DistinctBy(p => p.File)
             .ToList();
         var linkService = services.GetRequiredService<IPatchLinkService>();
@@ -1113,7 +1116,7 @@ public sealed class CliApplication
                 return Fail(ExitCodes.InvalidArguments, error!);
             }
 
-            if (patch.Format is not (PatchFormat.Ips or PatchFormat.Ips32))
+            if (!patch.CanBeGivenARom)
             {
                 return Fail(ExitCodes.InvalidArguments, Tr("cli.patches_link_not_ips", ("name", describe(patch.File))));
             }

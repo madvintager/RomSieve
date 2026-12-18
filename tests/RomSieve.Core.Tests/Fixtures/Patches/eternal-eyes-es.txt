@@ -1,0 +1,4 @@
+Source required: Eternal Eyes (USA) (SLUS-01034), single-track .bin/.cue
+  File  Eternal Eyes (USA).bin
+  CRC32 6FE7E707
+  SHA1  6fef76b2cc8febd5f3f093209c99c2caf9b82318

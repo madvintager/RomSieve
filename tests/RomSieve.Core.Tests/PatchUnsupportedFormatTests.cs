@@ -7,7 +7,7 @@ using static RomSieve.Core.Tests.Fixtures.PatchTestEncoder;
 namespace RomSieve.Core.Tests;
 
 /// <summary>
-/// The patches of a format RomSieve does not apply (xdelta, PPF, APS…): recognized by their signature then their
+/// The patches of a format RomSieve does not apply (PPF, APS, xdelta 1…): recognized by their signature then their
 /// extension, listed by the patch folder (archives too), reported as patches not applied with the name of their format,
 /// read for their key alone so that the user may set them aside, never counted among the patches of a folder by the
 /// others, and never sorted as ROMs when the patch folder is the source.
@@ -23,8 +23,8 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     private static readonly byte[] Japan = Data(1, 4096);
     private static readonly byte[] Usa = Data(2, 4096);
 
-    /// <summary>The start of an xdelta 3 patch (VCDIFF signature, version 0), then bytes of no meaning.</summary>
-    private static readonly byte[] Xdelta = [0xD6, 0xC3, 0xC4, 0x00, 0x00, .. Data(3, 300)];
+    /// <summary>The start of an APS patch for the N64, then bytes of no meaning.</summary>
+    private static readonly byte[] Aps = [.. Ascii("APS10"), 0x01, .. Data(3, 300)];
 
     /// <summary>The start of a PPF 3.0 patch, then bytes of no meaning.</summary>
     private static readonly byte[] Ppf = [.. Ascii("PPF30"), 0x02, .. Data(4, 200)];
@@ -106,11 +106,6 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     // =========================================================================
 
     [Theory]
-    [InlineData("Game (T-En).xdelta", "xdelta")]
-    [InlineData("Game (T-En).xdelta3", "xdelta")]
-    [InlineData("Game (T-En).xd3", "xdelta")]
-    [InlineData("Game (T-En).vcdiff", "xdelta")]
-    [InlineData("Game (T-En).delta", "xdelta")]
     [InlineData("GAME.PPF", "PPF")]
     [InlineData("Game (Hack).aps", "APS")]
     [InlineData("EarthBound (Hack).ebp", "EBP")]
@@ -131,9 +126,15 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     [InlineData("Game.IPS32")]
     [InlineData("Game.ups")]
     [InlineData("Game.bps")]
+    [InlineData("Game (T-En).xdelta")]
+    [InlineData("Game (T-En).xdelta3")]
+    [InlineData("Game (T-En).xd3")]
+    [InlineData("Game (T-En).vcdiff")]
+    [InlineData("Game (T-En).DELTA")]
     public void TheExtensionOfAnAppliedFormat_ShouldStillBeAPatch(string fileName)
     {
         PatchService.IsPatchFileName(fileName).Should().BeTrue();
+        PatchService.HasPatchExtension(fileName).Should().BeTrue();
         PatchService.UnsupportedFormatOf(fileName, Ascii("PATCH")).Should().BeNull();
     }
 
@@ -149,7 +150,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     }
 
     [Theory]
-    [InlineData(new byte[] { 0xD6, 0xC3, 0xC4, 0x00, 0x05 }, "xdelta")]
+    [InlineData(new byte[] { 0xD6, 0xC3, 0xC4, (byte)'S', 0x05 }, "xdelta")]
     [InlineData(new byte[] { (byte)'%', (byte)'X', (byte)'D', (byte)'Z', (byte)'0', (byte)'0', (byte)'4' }, "xdelta 1")]
     [InlineData(new byte[] { (byte)'P', (byte)'P', (byte)'F', (byte)'2', (byte)'0' }, "PPF")]
     [InlineData(new byte[] { (byte)'A', (byte)'P', (byte)'S', (byte)'1', (byte)'0' }, "APS")]
@@ -186,19 +187,19 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     public async Task AnUnsupportedPatch_ShouldBeReportedWithItsFormat_OnTheDiskAndInAnArchive()
     {
         var dat = WriteJapanAndUsa();
-        _temp.WriteBytes("patches/Game (Japan) (T-En).xdelta", Xdelta);
+        _temp.WriteBytes("patches/Game (Japan) (Hack).aps", Aps);
         WriteZip("patches/Game (USA) (Hack).zip", ("Game (USA) (Hack).ppf", Ppf), ("readme.txt", Ascii("A hack")));
 
         var (result, log) = await SimulateAsync(Config(dat));
 
         result.Items.Should().NotContain(it => it.Patch != null);
         result.UnappliedPatches.Should().HaveCount(2);
-        var xdelta = result.UnappliedPatches.Single(u => u.File.DisplayName == "Game (Japan) (T-En).xdelta");
-        xdelta.Reason.Key.Should().Be("reason.patch_unsupported_format");
-        xdelta.Reason.Args["format"].Should().Be("xdelta");
-        xdelta.Key.Should().Be(PatchKey.Of(Xdelta), "the key lets the user set the patch aside");
-        xdelta.Format.Should().BeNull("RomSieve reads no format of its own in it");
-        xdelta.Suggestions.Should().BeEmpty();
+        var aps = result.UnappliedPatches.Single(u => u.File.DisplayName == "Game (Japan) (Hack).aps");
+        aps.Reason.Key.Should().Be("reason.patch_unsupported_format");
+        aps.Reason.Args["format"].Should().Be("APS");
+        aps.Key.Should().Be(PatchKey.Of(Aps), "the key lets the user set the patch aside");
+        aps.Format.Should().BeNull("RomSieve reads no format of its own in it");
+        aps.Suggestions.Should().BeEmpty();
 
         var ppf = result.UnappliedPatches.Single(u => u.File.ArchiveMember == "Game (USA) (Hack).ppf");
         ppf.Reason.Args["format"].Should().Be("PPF");
@@ -237,9 +238,9 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     public async Task AnUnsupportedPatchTheUserSetAside_ShouldBeIgnored_AndNotReported()
     {
         var dat = WriteJapanAndUsa();
-        _temp.WriteBytes("patches/Game (Japan) (T-En).xdelta", Xdelta);
+        _temp.WriteBytes("patches/Game (Japan) (Hack).aps", Aps);
         (await _services.PatchLinks.UpdateAsync(
-                [new(PatchKey.Of(Xdelta), PatchLink.Ignore("Game (Japan) (T-En).xdelta"))],
+                [new(PatchKey.Of(Aps), PatchLink.Ignore("Game (Japan) (Hack).aps"))],
                 (_, message) => throw new InvalidOperationException(message.Key)))
             .Should().BeTrue();
 
@@ -247,8 +248,8 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
 
         result.UnappliedPatches.Should().BeEmpty();
         var ignored = result.IgnoredPatches.Should().ContainSingle().Subject;
-        ignored.File.DisplayName.Should().Be("Game (Japan) (T-En).xdelta");
-        ignored.Key.Should().Be(PatchKey.Of(Xdelta));
+        ignored.File.DisplayName.Should().Be("Game (Japan) (Hack).aps");
+        ignored.Key.Should().Be(PatchKey.Of(Aps));
         ignored.Format.Should().BeNull();
         log.Messages.Should().Contain(m => m.Message.Key == "log.patch_ignored");
     }
@@ -260,7 +261,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
         var dat = WriteJapanAndUsa();
         _temp.WriteBytes("patches/Game Redux/patch.ips", IpsDiff(Usa, Translate(Usa)));
         _temp.WriteText("patches/Game Redux/readme.TXT", $"File/ROM CRC32: {Crc(Usa):X8}");
-        _temp.WriteBytes("patches/Game Redux/patch for the CD release.xdelta", Xdelta);
+        _temp.WriteBytes("patches/Game Redux/patch for the N64 release.aps", Aps);
 
         var (result, _) = await SimulateAsync(Config(dat));
 
@@ -274,9 +275,10 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
     [Fact]
     public async Task UnsupportedPatchesOfAPatchFolderThatIsTheSource_ShouldNeverBeSortedAsRoms()
     {
-        // Before, an xdelta of a patch folder that is the source was a file of the collection: moved into _unmatched
+        // Before, an xdelta (then a format RomSieve did not apply) of a patch folder that is the source was a file of the
+        // collection: moved into _unmatched
         var dat = WriteJapanAndUsa();
-        var xdelta = _temp.WriteBytes("src/Game (Japan) (T-En).xdelta", Xdelta);
+        var aps = _temp.WriteBytes("src/Game (Japan) (Hack).aps", Aps);
         var ppf = _temp.WriteBytes("src/hacks/Game (USA) (Hack).PPF", Ppf);
         var config = Config(dat);
         config.PatchDir = _src;
@@ -290,7 +292,7 @@ public sealed class PatchUnsupportedFormatTests : IDisposable
         var sort = await _services.Processor.ExecuteAsync(config, isDryRun: false);
 
         sort.Stats.ErrorCount.Should().Be(0);
-        File.Exists(xdelta).Should().BeTrue("a patch is never sorted as a ROM");
+        File.Exists(aps).Should().BeTrue("a patch is never sorted as a ROM");
         File.Exists(ppf).Should().BeTrue();
         Directory.EnumerateFiles(_dst, "*", SearchOption.AllDirectories)
             .Where(path => !DestinationGuard.IsGuardPath(path))

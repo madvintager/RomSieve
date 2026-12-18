@@ -1,3 +1,4 @@
+using RomSieve.Core.Services;
 using RomSieve.Core.Models;
 using static RomSieve.Core.Tests.Fixtures.PatchTestEncoder;
 
@@ -63,11 +64,15 @@ public sealed class PatchRobustnessTests
     }
 
     [Fact]
-    public async Task AnIps32RecordBeyondTheLimit_ShouldBeRefused()
+    public void AnIps32RecordAtItsFurthestOffset_ShouldStayWithinTheLimit()
     {
+        // 4 GiB: the largest result an IPS32 can reach, below the limit of the formats that announce theirs (a DVD)
         var patch = Ips([new IpsRecord(0xFFFFFFFF, Ascii("xy"))], ips32: true);
 
-        (await RefusalKeyAsync(patch)).Should().Be("patch.error_target_too_large");
+        var header = PatchRunner.Service.ReadHeader(patch);
+
+        header.RecordsEnd.Should().Be(0x1_0000_0001L);
+        header.RecordsEnd.Should().BeLessThan(PatchService.MaxTargetSize);
     }
 
     [Theory]

@@ -200,21 +200,21 @@ Il applique les patchs même quand **Appliquer les patchs** est décoché dans l
 
 | Option | Rôle |
 |---|---|
-| `--link <patch>` | Applique cet IPS à la ROM que donne `--rom`, quoi que disent son nom et son readme (voir [Choisir la ROM du patch](patches.md#choisir-la-rom-du-patch)). Un seul par commande ; refusé pour un UPS ou un BPS, qui désigne lui-même sa ROM (code 2) |
+| `--link <patch>` | Applique cet IPS ou ce xdelta à la ROM que donne `--rom`, quoi que disent son nom et son readme (voir [Choisir la ROM du patch](patches.md#choisir-la-rom-du-patch)). Un seul par commande ; refusé pour un UPS ou un BPS, qui désigne lui-même sa ROM, et pour un xdelta fait à partir d'un descripteur (code 2) |
 | `--rom <ROM>` | La ROM de `--link` : son nom, ou le CRC32 de la forme pour laquelle le patch a été fait (8 chiffres hexadécimaux). Une ROM à en-tête copieur a deux formes : son nom est refusé (code 2), avec ses deux CRC32 |
 | `--ignore <patch>` | Écarte ce patch, quel que soit son format : la prochaine simulation ne l'applique pas (voir [Ne pas appliquer un patch](patches.md#ne-pas-appliquer-un-patch)). Répétable |
 | `--auto <patch>` | Oublie votre choix pour ce patch : il s'applique de nouveau d'après ce qu'il enregistre, son nom ou son readme. Répétable ; refusé pour un patch sans choix (code 2) |
 | `--name-from-notes` | Montre le nom que prendrait chaque IPS appliqué grâce à son readme, avec le CRC32 de sa ROM (`Hack.ips` devient `Hack [47e70e08].ips`), pour d'autres outils. Un IPS rangé dans une archive n'est pas renommé. Ne se combine pas avec les choix (code 2) |
 | `-y`, `--yes` | Enregistre les choix, ou renomme les IPS de `--name-from-notes`. Sans lui, la commande montre ce qu'elle ferait, et le code de sortie est 6 |
 
-La liste donne, pour chaque patch non appliqué, sa raison et les ROMs proposées pour un IPS, chacune avec ce qui la
-propose ; pour chaque patch appliqué, sa ROM et ce qui la désigne (le patch lui-même, son nom, son readme ou votre
-choix) ; puis les patchs écartés. Une ROM proposée n'est jamais prise d'office : choisissez-la avec `--link --rom`, ou
-dans la fenêtre **Patchs** de l'interface. Un patch se désigne par son chemin dans le dossier des patchs ou par son nom,
-sans tenir compte des majuscules ; un patch inconnu, un nom que portent plusieurs patchs, un patch illisible ou nommé
-deux fois sont refusés (code 2), et rien n'est enregistré. Vos choix vont dans `patch_links.json`, à côté du fichier de
-réglages utilisé (`--config`) : aucun fichier de patch n'est modifié. Un choix impossible à enregistrer, ou un renommage
-refusé (nom déjà pris, par exemple), donne le code 4.
+La liste donne, pour chaque patch non appliqué, sa raison et les ROMs proposées pour un IPS ou un xdelta, chacune avec
+ce qui la propose ; pour chaque patch appliqué, sa ROM et ce qui la désigne (le patch lui-même, son nom, son readme ou
+votre choix) ; puis les patchs écartés. Une ROM proposée n'est jamais prise d'office : choisissez-la avec
+`--link --rom`, ou dans la fenêtre **Patchs** de l'interface. Un patch se désigne par son chemin dans le dossier des patchs ou
+par son nom, sans tenir compte des majuscules ; un patch inconnu, un nom que portent plusieurs patchs, un patch
+illisible ou nommé deux fois sont refusés (code 2), et rien n'est enregistré. Vos choix vont dans `patch_links.json`, à
+côté du fichier de réglages utilisé (`--config`) : aucun fichier de patch n'est modifié. Un choix impossible à
+enregistrer, ou un renommage refusé (nom déjà pris, par exemple), donne le code 4.
 
 ## Options de `retroachievements`
 
@@ -270,7 +270,7 @@ RetroAchievements** est coché dans les réglages ou le profil.
 | `--dat-only <nom>` | Ne trie qu'avec ce DAT du lot, désigné par le nom de son en-tête, sans tenir compte des majuscules. Répétable ; remplace les DAT décochés des réglages. Un nom absent du lot est refusé (code 2), avec les noms du lot |
 | `--dir-dat-mirror` | Place le dossier de chaque DAT du lot sous les dossiers de son chemin dans le dossier ou l'archive de DAT. Refusé (code 2) quand **Un dossier par DAT** est décoché dans les réglages, ou avec un frontend (`--frontend`, ou celui des réglages) |
 | `--chd <dossier>` | Dossier des CHD d'une collection MAME, s'ils ne sont pas dans la source |
-| `--patches <dossier>` | Dossier des [patchs](patches.md) (IPS, UPS, BPS) à appliquer aux ROMs identifiées, même quand **Appliquer les patchs** est décoché dans les réglages |
+| `--patches <dossier>` | Dossier des [patchs](patches.md) (IPS, UPS, BPS, xdelta) à appliquer aux ROMs identifiées, même quand **Appliquer les patchs** est décoché dans les réglages |
 | `--patch-only` | N'écrit que les versions patchées des jeux qui en ont : ni leur ROM d'origine, ni (avec le 1G1R) la ROM retenue pour leur jeu |
 | `--no-patches` | N'applique aucun patch, sans changer le dossier des patchs des réglages (refusé avec `--patches`, code 2) |
 | `--categories <fichier>` | Fichier de catégories des machines MAME (`catver.ini`, `catlist.ini`) |
@@ -343,7 +343,7 @@ reconnus et non reconnus, ou pourquoi rien n'a été comparé.
 |---|---|
 | 0 | Succès |
 | 1 | Erreur inattendue (un rapport d'erreur est enregistré dans `crashes/` à côté des réglages, et son chemin affiché) |
-| 2 | Arguments invalides (option inconnue, valeur invalide, options incompatibles, `--dat` répété, `--dat-only` sans lot ou d'un DAT absent, `--dir-dat-mirror` sans dossier par DAT ou avec un frontend, `--frontend` d'une valeur inconnue, format d'export non pris en charge (dont un rapport d'`audit` ni `.json` ni `.csv`), `dat --names` avec une sortie `.xml` ou `.dat`, `dat --output` sur le DAT lu, `patches --link` sans `--rom`, d'un UPS ou d'un BPS, ou d'une ROM inconnue, ambiguë ou à deux formes, `patches` d'un patch inconnu ou ambigu, `--auto` sans choix enregistré, `--name-from-notes` avec un choix, `--no-patches` avec `--patches`) |
+| 2 | Arguments invalides (option inconnue, valeur invalide, options incompatibles, `--dat` répété, `--dat-only` sans lot ou d'un DAT absent, `--dir-dat-mirror` sans dossier par DAT ou avec un frontend, `--frontend` d'une valeur inconnue, format d'export non pris en charge (dont un rapport d'`audit` ni `.json` ni `.csv`), `dat --names` avec une sortie `.xml` ou `.dat`, `dat --output` sur le DAT lu, `patches --link` sans `--rom`, d'un UPS, d'un BPS ou d'un xdelta fait à partir d'un descripteur, ou d'une ROM inconnue, ambiguë ou à deux formes, `patches` d'un patch inconnu ou ambigu, `--auto` sans choix enregistré, `--name-from-notes` avec un choix, `--no-patches` avec `--patches`) |
 | 3 | Configuration invalide (fichier de réglages ou profil absent ou illisible, source, DAT ou destination introuvable, dossier ou archive de DAT refusé, DAT illisible, dossiers qui se chevauchent, modèle qui commence par `_purged` ou `.romsieve`, dossier des versions patchées qui sortirait de la destination, `retroachievements update` sans clé ou sans système à télécharger) |
 | 4 | Terminé, mais des fichiers sont en erreur (dont un tri arrêté par une destination pleine ou un journal impossible à écrire), un export a échoué (ou `dat` n'a gardé aucun jeu), des opérations n'ont pas pu être annulées ou des éléments de la quarantaine n'ont pas pu être supprimés, `retroachievements update` a échoué (clé refusée, attente demandée, erreur du serveur ou du réseau) |
 | 5 | Interrompu (Ctrl+C) |

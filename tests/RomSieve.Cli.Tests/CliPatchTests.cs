@@ -317,7 +317,7 @@ public sealed class CliPatchTests : IDisposable
 
         result.ExitCode.Should().Be(ExitCodes.Success, result.Error);
         result.Output.Should().Contain("3 patched versions, 2 patches not applied, 0 patches set aside.");
-        result.Output.Should().Contain("Not applied, Game (Japan) (T-Fr).ips: Neither the name of the IPS patch");
+        result.Output.Should().Contain("Not applied, Game (Japan) (T-Fr).ips: The patch does not name its ROM itself");
         result.Output.Should().Contain($"ROM proposed: Game (Japan).sfc, CRC32 {Crc(Japan):X8} (The name of the patch starts with the name of this ROM)");
         result.Output.Should().Contain("A ROM proposed is never taken on its own: choose it with --link <patch> --rom <ROM> --yes");
         result.Output.Should().Contain($"Applied, {Path.Combine("hack", "Hack.ips")}: to Game (USA).sfc (thanks to readme.txt)");
@@ -331,23 +331,23 @@ public sealed class CliPatchTests : IDisposable
     [Fact]
     public async Task Patches_ShouldListAPatchOfAFormatNotSupported_WithItsReason_AndSetItAside()
     {
-        _temp.WriteBytes("patches/Game (T-En).xdelta", [0xD6, 0xC3, 0xC4, 0x00, 0x00, 1, 2, 3]);
+        _temp.WriteBytes("patches/Game (Hack).aps", [.. Ascii("APS10"), 1, 2, 3]);
         _temp.WriteBytes("patches/Game (T-Fr).ppf", [.. Ascii("PPF30"), 2, .. new byte[58]]);
 
         var result = await RunAsync("patches", "--patches", _patches);
 
         result.ExitCode.Should().Be(ExitCodes.Success, result.Error);
         result.Output.Should().Contain("2 patched versions, 3 patches not applied, 0 patches set aside.");
-        result.Output.Should().Contain("Not applied, Game (T-En).xdelta: Unsupported patch format: xdelta");
+        result.Output.Should().Contain("Not applied, Game (Hack).aps: Unsupported patch format: APS");
         result.Output.Should().Contain("Not applied, Game (T-Fr).ppf: Unsupported patch format: PPF");
         DestinationFiles().Should().BeEmpty();
 
-        var ignored = await RunAsync("patches", "--patches", _patches, "--ignore", "Game (T-En).xdelta", "--yes");
+        var ignored = await RunAsync("patches", "--patches", _patches, "--ignore", "Game (Hack).aps", "--yes");
 
         ignored.ExitCode.Should().Be(ExitCodes.Success, ignored.Error);
         var listed = await RunAsync("patches", "--patches", _patches);
         listed.Output.Should().Contain("2 patched versions, 2 patches not applied, 1 patch set aside.");
-        listed.Output.Should().Contain("Set aside, Game (T-En).xdelta");
+        listed.Output.Should().Contain("Set aside, Game (Hack).aps");
     }
 
     [Fact]
@@ -405,6 +405,41 @@ public sealed class CliPatchTests : IDisposable
     }
 
     [Fact]
+    public async Task Patches_LinkAnXdelta_ShouldSaveTheChoice_AndRunShouldApplyIt()
+    {
+        var xdelta = VcdiffTestEncoder.Encode(
+            Japan,
+            [new VcdiffTestEncoder.Window([new VcdiffTestEncoder.CopyOp(0, Japan.Length), new VcdiffTestEncoder.AddOp(Ascii("Francais"))])
+            {
+                Segment = new VcdiffTestEncoder.Segment(0, Japan.Length)
+            }]);
+        _temp.WriteBytes("patches/Game (Japan) (T-Fr).xdelta", xdelta);
+
+        var done = await RunAsync("patches", "--patches", _patches, "--link", "Game (Japan) (T-Fr).xdelta", "--rom", "Game (Japan).sfc", "--yes");
+
+        done.ExitCode.Should().Be(ExitCodes.Success, done.Error);
+        done.Output.Should().Contain("Choice for Game (Japan) (T-Fr).xdelta: applied to Game (Japan).sfc");
+        var sorted = await RunAsync("run", "--patches", _patches, "--execute");
+        sorted.ExitCode.Should().Be(ExitCodes.Success, sorted.Error);
+        File.ReadAllBytes(Path.Combine(_destination, "Game (Japan) [T-Fr].sfc")).Should().Equal([.. Japan, .. Ascii("Francais")]);
+    }
+
+    [Fact]
+    public async Task Patches_LinkAnXdeltaMadeFromADescriptor_ShouldBeRefused()
+    {
+        _temp.WriteBytes("patches/Game (T-Fr).xdelta", VcdiffTestEncoder.Encode(
+            Japan,
+            [new VcdiffTestEncoder.Window([new VcdiffTestEncoder.AddOp(Ascii("Francais"))])],
+            application: "Game (Fr).cue//Game (Japan).cue/"));
+
+        var result = await RunAsync("patches", "--patches", _patches, "--link", "Game (T-Fr).xdelta", "--rom", "Game (Japan).sfc", "--yes");
+
+        result.ExitCode.Should().Be(ExitCodes.InvalidArguments);
+        result.Error.Should().Contain("a patch made from a descriptor has none");
+        File.Exists(LinksPath).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Patches_Ignore_ShouldSetAnyPatchAside_AndAutoShouldTakeItBack()
     {
         WriteIpsWithReadme();
@@ -456,7 +491,7 @@ public sealed class CliPatchTests : IDisposable
     [Theory]
     [InlineData("--link|Game (Japan) (T-Fr).ips", "--link and --rom go together")]
     [InlineData("--rom|Game (Japan).sfc", "--link and --rom go together")]
-    [InlineData("--link|Game (USA) (Hack).ups|--rom|Game (USA).sfc", "a UPS or a BPS names its own ROM")]
+    [InlineData("--link|Game (USA) (Hack).ups|--rom|Game (USA).sfc", "a UPS or a BPS names its own")]
     [InlineData("--link|Game (Japan) (T-Fr).ips|--rom|Game (Europe).sfc", "--rom Game (Europe).sfc: no ROM identified")]
     [InlineData("--ignore|Unknown.ips", "--ignore Unknown.ips: no patch of the simulation has this name. Patches:")]
     [InlineData("--ignore|Orphan (T-En).bps|--ignore|orphan (t-en).bps", "Orphan (T-En).bps: one choice per patch.")]

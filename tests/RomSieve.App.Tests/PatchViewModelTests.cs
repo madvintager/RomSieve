@@ -364,7 +364,7 @@ public sealed class PatchViewModelTests : IDisposable
         banner.UnappliedPatchesText.Should().Be("12 patchs non appliqués");
         var lines = banner.UnappliedPatchesTooltip.Split(Environment.NewLine);
         lines.Should().HaveCount(1 + StatsBannerViewModel.MaxListedUnappliedPatches + 1);
-        lines[1].Should().StartWith("patch01.ips : Ni le nom du patch IPS ni un texte qui l'accompagne");
+        lines[1].Should().StartWith("patch01.ips : Le patch ne désigne pas lui-même sa ROM, et ni son nom ni un texte qui l'accompagne");
         lines[^1].Should().Be("… et 2 autres (voir le journal)");
         StatsBannerViewModel.IsStatusFilterKey(StatsBannerViewModel.PatchedFilterKey).Should().BeFalse();
     }

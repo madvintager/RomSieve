@@ -33,6 +33,8 @@
     <None Include="Fixtures\Mame\*.dat" CopyToOutputDirectory="PreserveNewest" />
     <!-- Extracts of the readmes of real patches read by PatchReadmeNameTests -->
     <None Include="Fixtures\Patches\*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Patches written by xdelta3 3.3.0 from synthetic files, read by XdeltaFixtureTests and XdeltaSortTests -->
+    <None Include="Fixtures\Patches\Xdelta\*.xdelta" CopyToOutputDirectory="PreserveNewest" />
     <!-- Inputs and reference TorrentZip archives of igir and RomVault, read by TorrentZipWriterTests and ZipOutputTests -->
     <None Include="Fixtures\TorrentZip\input\**;Fixtures\TorrentZip\reference\*.zip" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

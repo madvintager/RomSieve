@@ -164,6 +164,7 @@ public sealed class PatchesViewModelTests : IDisposable
         ips.AccessibleName.Should().StartWith("Game (Japan) (T-Fr).ips, Ce patch ne s'applique à aucune ROM");
         ips.SelectedOrigin!.Label.Should().Be("Game (Japan).sfc", "the first suggestion is chosen, never applied");
         ips.HasSeveralForms.Should().BeFalse();
+        ips.CanBeGivenARom.Should().BeTrue("an IPS does not designate its ROM");
         ips.CanApply.Should().BeTrue();
         ips.ApplyTooltip.Should().StartWith("Enregistre votre choix");
         ips.CanIgnore.Should().BeTrue();
@@ -180,6 +181,7 @@ public sealed class PatchesViewModelTests : IDisposable
         bps.StatusText.Should().Be("Appliqué à Game (Japan).sfc : le patch désigne lui-même sa ROM et la vérifie");
         bps.PatchedNameText.Should().Be("Version patchée : Game (Japan) [T-En].sfc");
         bps.CanChoose.Should().BeFalse("a BPS records its ROM");
+        bps.CanBeGivenARom.Should().BeFalse();
         bps.CanIgnore.Should().BeTrue("any patch can be set aside");
 
         var hack = Row(window, "Hack.ips");
@@ -195,6 +197,7 @@ public sealed class PatchesViewModelTests : IDisposable
         byName.CanApply.Should().BeFalse("its ROM is chosen");
         byName.ApplyTooltip.Should().StartWith("Le patch est déjà appliqué à cette ROM");
         byName.CanWriteName.Should().BeFalse("its name already gives its ROM");
+        byName.CanChoose.Should().BeTrue("another ROM may be chosen for an IPS applied");
 
         var setAside = Row(window, "Aside.bps");
         setAside.StateMark.Should().Be("–");
@@ -597,14 +600,14 @@ public sealed class PatchesViewModelTests : IDisposable
     public async Task APatchOfAFormatNotSupported_ShouldBeUnfixable_AndSetAsideLikeAnyOther()
     {
         WriteJapanAndUsa();
-        var patch = new byte[] { 0xD6, 0xC3, 0xC4, 0x00, 0x00, 1, 2, 3 };
-        _temp.WriteBytes("patches/Game (T-En).xdelta", patch);
+        byte[] patch = [.. "APS10"u8, 1, 2, 3];
+        _temp.WriteBytes("patches/Game (Hack).aps", patch);
         var window = await LoadAsync();
 
-        var row = Row(window, "Game (T-En).xdelta");
+        var row = Row(window, "Game (Hack).aps");
         row.State.Should().Be(PatchRowState.Unfixable);
-        row.StatusText.Should().Be("Format de patch non pris en charge : xdelta");
-        row.IsIps.Should().BeFalse();
+        row.StatusText.Should().Be("Format de patch non pris en charge : APS");
+        row.CanBeGivenARom.Should().BeFalse();
         row.CanChoose.Should().BeFalse("RomSieve cannot apply it to any ROM");
         row.ApplyTooltip.Should().Contain("format non pris en charge");
         row.Origins.Should().BeEmpty();
@@ -616,7 +619,56 @@ public sealed class PatchesViewModelTests : IDisposable
         row.State.Should().Be(PatchRowState.Ignored);
         await SimulateAsync();
         _result!.Stats.UnappliedPatches.Should().BeEmpty("a patch set aside is no longer counted");
-        _result.IgnoredPatches.Should().ContainSingle().Which.File.DisplayName.Should().Be("Game (T-En).xdelta");
+        _result.IgnoredPatches.Should().ContainSingle().Which.File.DisplayName.Should().Be("Game (Hack).aps");
+    }
+
+    [Fact]
+    public async Task AnXdelta_ShouldTakeARom_WhoseChoiceIsSaved_WithoutWritingItInItsName()
+    {
+        WriteJapanAndUsa();
+        var patch = VcdiffTestEncoder.Encode(
+            Japan,
+            [new VcdiffTestEncoder.Window([new VcdiffTestEncoder.CopyOp(0, Japan.Length), new VcdiffTestEncoder.AddOp(Ascii("Francais"))])
+            {
+                Segment = new VcdiffTestEncoder.Segment(0, Japan.Length)
+            }]);
+        var path = _temp.WriteBytes("patches/Traduction.xdelta", patch);
+        var window = await LoadAsync();
+        var row = Row(window, "Traduction.xdelta");
+        row.State.Should().Be(PatchRowState.ToMatch);
+        row.CanBeGivenARom.Should().BeTrue("an xdelta does not designate its ROM");
+        row.CanChoose.Should().BeTrue();
+        row.Origins.Select(o => o.Reason).Should().AllBe("Le patch a été fait à partir d'un fichier de cette taille");
+        window.SelectedRow = row;
+        row.SelectedOrigin = row.Origins.Single(o => o.Label == "Game (Japan).sfc");
+        await row.FormsLoading;
+
+        await window.ApplyCommand.ExecuteAsync(null);
+
+        LinkOf(patch).Should().Be(PatchLink.ToOrigin("Traduction.xdelta", Crc(Japan), "Game (Japan).sfc"));
+        row.State.Should().Be(PatchRowState.Applied);
+        row.CanWriteName.Should().BeFalse("only the name of an IPS gives its ROM to other tools");
+        File.Exists(path).Should().BeTrue();
+        await SimulateAsync();
+        PatchedVersion().Format.Should().Be(PatchFormat.Xdelta);
+        PatchedVersion().CrcSource.Should().Be(PatchCrcSource.Link);
+    }
+
+    [Fact]
+    public async Task AnXdeltaMadeFromADescriptor_ShouldBeUnfixable()
+    {
+        WriteJapanAndUsa();
+        _temp.WriteBytes("patches/Traduction.xdelta", VcdiffTestEncoder.Encode(
+            Japan,
+            [new VcdiffTestEncoder.Window([new VcdiffTestEncoder.AddOp(Ascii("Francais"))])],
+            application: "Game (Fr).cue//Game (Japan).cue/"));
+        var window = await LoadAsync();
+
+        var row = Row(window, "Traduction.xdelta");
+        row.State.Should().Be(PatchRowState.Unfixable);
+        row.StatusText.Should().Be("Le patch a été fait à partir d'un descripteur, Game (Japan).cue, et non d'une piste : aucune ROM n'est son origine");
+        row.CanBeGivenARom.Should().BeFalse();
+        row.CanIgnore.Should().BeTrue();
     }
 
     [Fact]

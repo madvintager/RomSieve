@@ -388,7 +388,7 @@ public sealed partial class MainViewModel : ViewModelBase
     /// <summary>Partial sort of the rows shown in the table (and, later, of the games chosen in it).</summary>
     public PartialSortViewModel PartialSort { get; }
 
-    /// <summary>The window of the patches of the last run: origins of the IPS without CRC32, written in their names.</summary>
+    /// <summary>The window of the patches of the last run: origins of the patches that do not designate theirs, choices.</summary>
     public PatchesViewModel Patches { get; }
     public LogViewModel Log { get; }
 
@@ -458,7 +458,10 @@ public sealed partial class MainViewModel : ViewModelBase
     /// </summary>
     public bool CanOpenSelectedPatch => Patches is not null && Patches.CanOpenFor(SelectedPreviewItem?.Item.Patch);
 
-    /// <summary>The entry of the context menu that opens the window: « Change the ROM of this patch… » for an IPS.</summary>
+    /// <summary>
+    /// The entry of the context menu that opens the window: « Change the ROM of this patch… » for a patch that does not
+    /// designate its ROM.
+    /// </summary>
     public string OpenSelectedPatchText => Patches?.OpenForLabel(SelectedPreviewItem?.Item.Patch) ?? string.Empty;
 
     /// <summary>Opens the window of the patches on the patch of the selected patched version.</summary>

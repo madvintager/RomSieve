@@ -34,13 +34,10 @@ internal static class PatchApplier
         Func<Stream, Stream> wrapTarget,
         CancellationToken cancellationToken)
     {
-        byte[] patch;
-        await using (var patchStream = wrapSource(version.File.ArchiveMember is { } member
-                         ? checksumService.OpenArchiveMember(version.File.SourcePath, member)
-                         : new FileStream(formatPath(version.File.SourcePath), FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous)))
-        {
-            patch = await patchService.ReadPatchAsync(patchStream, cancellationToken).ConfigureAwait(false);
-        }
+        // The patch is read as it is applied: an xdelta, which may weigh hundreds of megabytes, a window at a time
+        await using var patch = wrapSource(version.File.ArchiveMember is { } member
+            ? checksumService.OpenArchiveMember(version.File.SourcePath, member)
+            : new FileStream(formatPath(version.File.SourcePath), FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous));
 
         var origin = version.Origin;
         var inArchive = !string.IsNullOrEmpty(origin.ArchivePath) && !string.IsNullOrEmpty(origin.ArchiveMember);

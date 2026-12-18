@@ -202,11 +202,11 @@ public sealed partial class PatchesViewModel : ViewModelBase
     public bool CanOpenFor(PatchedVersion? version) => version is not null && !_isRunning();
 
     /// <summary>
-    /// The entry of the context menu of the table for a patched version: the ROM of an IPS may change; a UPS or a BPS
-    /// records its own, and is only shown.
+    /// The entry of the context menu of the table for a patched version: the ROM of a patch that does not designate its
+    /// own may change; a patch that does (UPS, BPS) is only shown.
     /// </summary>
     public string OpenForLabel(PatchedVersion? version) =>
-        Tr(version?.Format is PatchFormat.Ups or PatchFormat.Bps ? "panel4.ctx_show_patch" : "panel4.ctx_open_patch");
+        Tr(version is { CanBeGivenARom: false } ? "panel4.ctx_show_patch" : "panel4.ctx_open_patch");
 
     /// <summary>Opens the window on the patch of a patched version of the table, selected.</summary>
     public async Task OpenForAsync(PatchedVersion? version)
@@ -320,17 +320,18 @@ public sealed partial class PatchesViewModel : ViewModelBase
         var rows = new List<PatchRowViewModel>();
         foreach (var unapplied in stats?.UnappliedPatches ?? [])
         {
-            var isIps = unapplied.Key is not null && unapplied.Format is PatchFormat.Ips or PatchFormat.Ips32;
+            var toMatch = unapplied.Key is not null && unapplied.CanBeGivenARom;
             var row = new PatchRowViewModel(
                 this,
                 unapplied.File,
                 unapplied.Key,
                 unapplied.Format,
-                isIps ? PatchRowState.ToMatch : PatchRowState.Unfixable,
+                unapplied.CanBeGivenARom,
+                toMatch ? PatchRowState.ToMatch : PatchRowState.Unfixable,
                 LocationOf(unapplied.File),
                 LinkOf(unapplied.Key),
                 unapplied.Reason);
-            if (isIps)
+            if (toMatch)
             {
                 foreach (var group in unapplied.Suggestions.GroupBy(s => s.Origin, ReferenceEqualityComparer.Instance))
                 {
@@ -358,7 +359,8 @@ public sealed partial class PatchesViewModel : ViewModelBase
             rows.Add(row);
         }
 
-        // The patches applied: their ROM first, with its forms, so that the user may choose another one for an IPS
+        // The patches applied: their ROM first, with its forms, so that the user may choose another one for a patch that
+        // does not designate its own
         foreach (var item in items.Where(it => it.Patch is not null).DistinctBy(it => it.Patch!.File))
         {
             var version = item.Patch!;
@@ -367,6 +369,7 @@ public sealed partial class PatchesViewModel : ViewModelBase
                 version.File,
                 version.Key,
                 version.Format,
+                version.CanBeGivenARom,
                 PatchRowState.Applied,
                 LocationOf(version.File),
                 LinkOf(version.Key),
@@ -382,7 +385,7 @@ public sealed partial class PatchesViewModel : ViewModelBase
             }
 
             row.AddOrigin(version.Origin);
-            if (row.IsIps)
+            if (row.CanBeGivenARom)
             {
                 row.SelectedOrigin = row.Origins[0];
             }
@@ -397,6 +400,7 @@ public sealed partial class PatchesViewModel : ViewModelBase
                 ignored.File,
                 ignored.Key,
                 ignored.Format,
+                ignored.CanBeGivenARom,
                 PatchRowState.Ignored,
                 LocationOf(ignored.File),
                 LinkOf(ignored.Key) ?? PatchLink.Ignore(ignored.File.DisplayName)));

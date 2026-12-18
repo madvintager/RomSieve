@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Hashing;
+using System.Security.Cryptography;
 using RomSieve.Core.Models;
 
 namespace RomSieve.Core.Services;
@@ -20,8 +21,39 @@ internal static class PatchErrors
 
     public static PatchException Incomplete() => new(LocalizedMessage.Create("patch.error_incomplete"));
 
-    public static PatchException PatchTooLarge() =>
-        new(LocalizedMessage.Create("patch.error_patch_too_large", ("max", PatchService.MaxPatchSize / (1024 * 1024))));
+    public static PatchException PatchTooLarge() => PatchTooLarge(PatchService.MaxPatchSize);
+
+    /// <summary>A patch larger than <paramref name="max"/> bytes, the largest its format is read up to.</summary>
+    public static PatchException PatchTooLarge(long max) =>
+        new(LocalizedMessage.Create("patch.error_patch_too_large", ("max", max / (1024 * 1024))));
+
+    /// <summary>A patch whose structure is not that of its format (an indicator, a length that does not add up).</summary>
+    public static PatchException Malformed() => new(LocalizedMessage.Create("patch.error_malformed"));
+
+    /// <summary>An xdelta whose code table is not the default one of VCDIFF.</summary>
+    public static PatchException CodeTable() => new(LocalizedMessage.Create("patch.error_code_table"));
+
+    /// <summary>An xdelta compressed by a secondary compressor RomSieve does not read (DJW, FGK, another).</summary>
+    public static PatchException Compression(string compression) =>
+        new(LocalizedMessage.Create("patch.error_compression", ("compression", compression)));
+
+    /// <summary>A compressed section of an xdelta that cannot be decompressed to the size it announces.</summary>
+    public static PatchException CompressedSection() => new(LocalizedMessage.Create("patch.error_compressed_section"));
+
+    /// <summary>A window of an xdelta larger than <see cref="XdeltaPatch.MaxWindowSize"/>.</summary>
+    public static PatchException WindowTooLarge() =>
+        new(LocalizedMessage.Create("patch.error_window_too_large", ("max", XdeltaPatch.MaxWindowSize / (1024 * 1024))));
+
+    /// <summary>
+    /// A window of the result whose Adler-32 is not the one the xdelta records: most often, the source is not the file the
+    /// patch was made from.
+    /// </summary>
+    public static PatchException WindowChecksum(long offset, uint expected, uint actual) =>
+        new(LocalizedMessage.Create(
+            "patch.error_window_checksum",
+            ("offset", offset),
+            ("expected", FormatCrc(expected)),
+            ("actual", FormatCrc(actual))));
 
     public static PatchException TargetTooLarge(ulong size) =>
         new(LocalizedMessage.Create("patch.error_target_too_large", ("size", size), ("max", PatchService.MaxTargetSize / (1024 * 1024 * 1024))));
@@ -412,5 +444,303 @@ internal sealed class HeaderOverlayStream(Stream inner, byte[] header) : Stream
     {
         await inner.DisposeAsync().ConfigureAwait(false);
         await base.DisposeAsync().ConfigureAwait(false);
+    }
+}
+
+/// <summary>
+/// Reads a patch from a stream, from its start to its end, through a buffer: the formats read in a stream (xdelta,
+/// which may weigh hundreds of megabytes) and the first bytes of any patch, to choose how it is read. Never seeks: the
+/// stream may be the member of an archive. Reading past the end refuses the patch as truncated, and reading more than
+/// its limit as too large.
+/// </summary>
+internal sealed class PatchStreamReader(Stream stream, long maxLength)
+{
+    private const int BufferSize = 64 * 1024;
+
+    private readonly byte[] _buffer = new byte[BufferSize];
+    private int _start;
+    private int _count;
+    private long _read;
+    private bool _ended;
+
+    /// <summary>Number of bytes of the patch consumed so far.</summary>
+    public long Position => _read - (_count - _start);
+
+    /// <summary>
+    /// Copies the next bytes of the patch into <paramref name="destination"/> (at most <see cref="BufferSize"/>) without
+    /// consuming them; returns the number copied, fewer at the end of the patch.
+    /// </summary>
+    public async ValueTask<int> PeekAsync(Memory<byte> destination, CancellationToken cancellationToken)
+    {
+        var wanted = Math.Min(destination.Length, BufferSize);
+        while (_count - _start < wanted && await FillAsync(cancellationToken).ConfigureAwait(false))
+        {
+        }
+
+        var available = Math.Min(wanted, _count - _start);
+        _buffer.AsMemory(_start, available).CopyTo(destination);
+        return available;
+    }
+
+    /// <summary>The next byte of the patch, or -1 at its end.</summary>
+    public ValueTask<int> ReadByteAsync(CancellationToken cancellationToken) =>
+        _start < _count ? ValueTask.FromResult<int>(_buffer[_start++]) : FillThenReadByteAsync(cancellationToken);
+
+    private async ValueTask<int> FillThenReadByteAsync(CancellationToken cancellationToken) =>
+        await FillAsync(cancellationToken).ConfigureAwait(false) ? _buffer[_start++] : -1;
+
+    /// <summary>The next byte of the patch, which must have one.</summary>
+    public async ValueTask<byte> ReadRequiredByteAsync(CancellationToken cancellationToken)
+    {
+        var value = await ReadByteAsync(cancellationToken).ConfigureAwait(false);
+        return value >= 0 ? (byte)value : throw PatchErrors.Truncated();
+    }
+
+    /// <summary>Fills <paramref name="destination"/> with the next bytes of the patch, which must have them.</summary>
+    public async ValueTask ReadExactlyAsync(Memory<byte> destination, CancellationToken cancellationToken)
+    {
+        while (!destination.IsEmpty)
+        {
+            if (_start == _count && !await FillAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw PatchErrors.Truncated();
+            }
+
+            var n = Math.Min(destination.Length, _count - _start);
+            _buffer.AsMemory(_start, n).CopyTo(destination);
+            _start += n;
+            destination = destination[n..];
+        }
+    }
+
+    /// <summary>Passes the next <paramref name="count"/> bytes of the patch, which must have them.</summary>
+    public async ValueTask SkipAsync(long count, CancellationToken cancellationToken)
+    {
+        while (count > 0)
+        {
+            if (_start == _count && !await FillAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw PatchErrors.Truncated();
+            }
+
+            var n = (int)Math.Min(count, _count - _start);
+            _start += n;
+            count -= n;
+        }
+    }
+
+    /// <summary>What remains of the patch, refused beyond <paramref name="max"/> bytes before reading past them.</summary>
+    public async Task<byte[]> ReadToEndAsync(int max, CancellationToken cancellationToken)
+    {
+        using var memory = new MemoryStream();
+        while (_start < _count || await FillAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (memory.Length + (_count - _start) > max)
+            {
+                throw PatchErrors.PatchTooLarge(max);
+            }
+
+            memory.Write(_buffer, _start, _count - _start);
+            _start = _count;
+        }
+
+        return memory.ToArray();
+    }
+
+    /// <summary>Reads more of the stream after what the buffer still holds; <see langword="false"/> at its end.</summary>
+    private async ValueTask<bool> FillAsync(CancellationToken cancellationToken)
+    {
+        if (_ended)
+        {
+            return false;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_start > 0)
+        {
+            _buffer.AsSpan(_start, _count - _start).CopyTo(_buffer);
+            _count -= _start;
+            _start = 0;
+        }
+
+        var read = await stream.ReadAsync(_buffer.AsMemory(_count), cancellationToken).ConfigureAwait(false);
+        if (read == 0)
+        {
+            _ended = true;
+            return false;
+        }
+
+        // The size announced for an archive member may be false: the limit holds while reading
+        _read += read;
+        if (_read > maxLength)
+        {
+            throw PatchErrors.PatchTooLarge(maxLength);
+        }
+
+        _count += read;
+        return true;
+    }
+}
+
+/// <summary>
+/// A patch read through, in one pass, by whatever reads it (its header), while its key is computed
+/// (<see cref="PatchKey.OfAsync"/> gives the same) and its first bytes kept. Read only, forward only;
+/// <see cref="DrainAsync"/> reads what the reader left, so that the key covers the whole patch.
+/// </summary>
+internal sealed class KeyingStream(Stream inner, int startLength) : Stream
+{
+    private readonly IncrementalHash _sha1 = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+    private readonly byte[] _start = new byte[startLength];
+    private int _startCount;
+    private long _length;
+
+    /// <summary>The first bytes of the patch, as many as it has up to the length asked.</summary>
+    public ReadOnlySpan<byte> Start => _start.AsSpan(0, _startCount);
+
+    /// <summary>The key of the patch, once <see cref="DrainAsync"/> has read it to its end.</summary>
+    public PatchKey Key => new(Convert.ToHexStringLower(_sha1.GetCurrentHash()), _length);
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => _length;
+        set => throw new NotSupportedException();
+    }
+
+    /// <summary>Reads what remains of the patch, for its key.</summary>
+    public async Task DrainAsync(CancellationToken cancellationToken)
+    {
+        var buffer = new byte[81920];
+        while (await ReadAsync(buffer, cancellationToken).ConfigureAwait(false) > 0)
+        {
+        }
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    public override int Read(Span<byte> buffer)
+    {
+        var read = inner.Read(buffer);
+        Take(buffer[..read]);
+        return read;
+    }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        var read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        Take(buffer.Span[..read]);
+        return read;
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    private void Take(ReadOnlySpan<byte> read)
+    {
+        if (_startCount < _start.Length)
+        {
+            var taken = Math.Min(read.Length, _start.Length - _startCount);
+            read[..taken].CopyTo(_start.AsSpan(_startCount));
+            _startCount += taken;
+        }
+
+        _sha1.AppendData(read);
+        _length += read.Length;
+    }
+
+    public override void Flush()
+    {
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _sha1.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}
+
+/// <summary>
+/// Reads the source of a patch anywhere, through a cache of blocks of 1 MiB: the copies of an xdelta read its source in
+/// a segment that may span a gigabyte, mostly forward, sometimes back. Positions are relative to the start of the data
+/// the patch applies to; the caller keeps them within its length.
+/// </summary>
+internal sealed class SourceBlocks(Stream source, long offset, long length)
+{
+    private const int BlockSize = 1024 * 1024;
+    private const int BlockCount = 16;
+
+    private readonly byte[]?[] _blocks = new byte[BlockCount][];
+    private readonly long[] _indexes = [.. Enumerable.Repeat(-1L, BlockCount)];
+    private readonly int[] _lengths = new int[BlockCount];
+    private readonly long[] _used = new long[BlockCount];
+    private long _clock;
+
+    /// <summary>Copies <paramref name="count"/> bytes of the source from <paramref name="position"/>.</summary>
+    public async ValueTask CopyAsync(long position, byte[] destination, int destinationOffset, int count, CancellationToken cancellationToken)
+    {
+        while (count > 0)
+        {
+            var index = position / BlockSize;
+            var slot = Array.IndexOf(_indexes, index);
+            if (slot < 0)
+            {
+                slot = await LoadAsync(index, cancellationToken).ConfigureAwait(false);
+            }
+
+            _used[slot] = ++_clock;
+            var within = (int)(position - index * BlockSize);
+            var n = Math.Min(count, _lengths[slot] - within);
+            if (n <= 0)
+            {
+                throw PatchErrors.OutOfBounds();
+            }
+
+            Buffer.BlockCopy(_blocks[slot]!, within, destination, destinationOffset, n);
+            position += n;
+            destinationOffset += n;
+            count -= n;
+        }
+    }
+
+    /// <summary>Reads a block into the slot least recently used.</summary>
+    private async ValueTask<int> LoadAsync(long index, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var slot = 0;
+        for (var i = 1; i < BlockCount; i++)
+        {
+            if (_used[i] < _used[slot])
+            {
+                slot = i;
+            }
+        }
+
+        var start = index * BlockSize;
+        var blockLength = (int)Math.Min(BlockSize, length - start);
+        if (blockLength <= 0)
+        {
+            throw PatchErrors.OutOfBounds();
+        }
+
+        var block = _blocks[slot] ??= new byte[BlockSize];
+        source.Seek(offset + start, SeekOrigin.Begin);
+        await source.ReadExactlyAsync(block.AsMemory(0, blockLength), cancellationToken).ConfigureAwait(false);
+        _indexes[slot] = index;
+        _lengths[slot] = blockLength;
+        return slot;
     }
 }

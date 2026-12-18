@@ -14,13 +14,15 @@ namespace RomSieve.Core.Services;
 /// and before the selection of a partial sort, which it follows like any file of its game. The rules:
 /// <list type="bullet">
 /// <item>The choice of the user comes first (<see cref="PatchLink"/>, known by the content of the patch): a patch set
-/// aside gives no patched version (<see cref="Ignored"/>), and the ROM chosen for an IPS comes before its name and its
-/// readme. A UPS or a BPS keeps the ROM it records.</item>
-/// <item>The origin of a UPS or a BPS is the file of the CRC32 and the size of the source it records; that of an IPS,
-/// which records nothing, the ROM the user chose, then the file of a CRC32 its name gives (on the file name only) or, when
-/// its name gives none, the text that comes with it, its readme (<see cref="NotesOf"/>, <see cref="NoteCrcs"/>). A text
-/// that gives the CRC32 of a file with and without its copier header leaves the patch out: an IPS does not tell which
-/// form it expects.</item>
+/// aside gives no patched version (<see cref="Ignored"/>), and the ROM chosen for a patch that does not designate its
+/// own comes before its name and its readme. A patch that designates its ROM (<see cref="PatchHeader.DesignatesItsRom"/>:
+/// UPS, BPS) keeps it.</item>
+/// <item>The origin of a patch that designates its ROM is the file of the CRC32 and the size of the source it records;
+/// that of a patch that does not (IPS, IPS32), the ROM the user chose, then the file of a CRC32 its name gives (on the
+/// file name only) or, when its name gives none, the text that comes with it, its readme (<see cref="NotesOf"/>,
+/// <see cref="NoteCrcs"/>). A text that gives the CRC32 of a file with and without its copier header leaves the patch
+/// out: such a patch does not tell which form it expects. A ROM smaller than the source the patch needs
+/// (<see cref="PatchHeader.FitsSource"/>) is never its origin, nor proposed.</item>
 /// <item>Only a file identified in the DAT is an origin, whatever its status after the 1G1R (a translation often aims
 /// at the Japanese release the 1G1R leaves out); never a CHD, a MAME set or a file of a game in several files.</item>
 /// <item>The CRC32 of a file is looked for with and without its copier header: as identified first, then in its other
@@ -48,13 +50,14 @@ public sealed partial class PatchMatcher
     private readonly List<UnappliedPatch> _unapplied = [];
     private readonly List<IgnoredPatch> _ignored = [];
 
-    // The key and the format of each patch read, for the patches refused after their reading
+    // The key and the header of each patch read, for the patches refused after their reading
     private readonly Dictionary<PatchFile, PatchKey> _keys = [];
-    private readonly Dictionary<PatchFile, PatchFormat> _formats = [];
+    private readonly Dictionary<PatchFile, PatchHeader> _headers = [];
 
     /// <param name="links">
     /// The choices of the user (<see cref="IPatchLinkService"/>), read once for the run: a patch set aside gives no
-    /// patched version, and the ROM chosen for an IPS comes before its name and its readme.
+    /// patched version, and the ROM chosen for a patch that does not designate its own comes before its name and its
+    /// readme.
     /// </param>
     /// <param name="catalog">
     /// The DAT of the run (a lot, with its DATs), only to name the ROM a patch left without origin was made for, when the
@@ -93,8 +96,9 @@ public sealed partial class PatchMatcher
     private sealed record Candidate(ProcessItem Item, long Offset, long Size, uint Crc32, bool IsMultiFile, bool OldInesHeader = false);
 
     /// <summary>
-    /// A patch read, with the CRC32 its origin must have: one for a UPS or a BPS, those of its name or of its texts for an
-    /// IPS, where they come from and, for those of its texts, the text of each.
+    /// A patch read, with the CRC32 its origin must have: the one it records when it designates its ROM, otherwise those of
+    /// the choice of the user, of its name or of its texts, where they come from and, for those of its texts, the text of
+    /// each.
     /// </summary>
     private sealed record ReadPatch(
         PatchFile File,
@@ -320,18 +324,30 @@ public sealed partial class PatchMatcher
             return null;
         }
 
-        byte[] bytes;
+        // One pass: the header (an xdelta in a stream, whatever its size; any other format in memory), then the rest of
+        // the patch for its key, so that even a patch refused may be set aside
+        PatchKey key;
+        byte[] start;
+        PatchHeader? header = null;
+        PatchException? refusal = null;
         try
         {
             await using Stream stream = patch.ArchiveMember is { } member
                 ? _checksumService.OpenArchiveMember(patch.SourcePath, member)
                 : new FileStream(patch.SourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-            bytes = await _patchService.ReadPatchAsync(stream, cancellationToken).ConfigureAwait(false);
-        }
-        catch (PatchException ex)
-        {
-            Refuse(patch, LocalizedMessage.Create("reason.patch_unreadable", ("error", ex.Reason)));
-            return null;
+            await using var keyed = new KeyingStream(stream, PatchService.UnsupportedSignatureLength);
+            try
+            {
+                header = await _patchService.ReadHeaderAsync(keyed, cancellationToken).ConfigureAwait(false);
+            }
+            catch (PatchException ex)
+            {
+                refusal = ex;
+            }
+
+            await keyed.DrainAsync(cancellationToken).ConfigureAwait(false);
+            key = keyed.Key;
+            start = keyed.Start.ToArray();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -339,58 +355,57 @@ public sealed partial class PatchMatcher
             return null;
         }
 
-        var key = PatchKey.Of(bytes);
         _keys[patch] = key;
         var link = _links.GetValueOrDefault(key);
 
-        var format = _patchService.DetectFormat(patch.DisplayName, bytes.AsSpan(0, Math.Min(bytes.Length, PatchService.SignatureLength)));
+        var format = _patchService.DetectFormat(patch.DisplayName, start.AsSpan(0, Math.Min(start.Length, PatchService.SignatureLength)));
 
         // Set aside by the user: nothing more is said of it, even of a patch that cannot be applied
         if (link?.Kind == PatchLinkKind.Ignored)
         {
-            _ignored.Add(new IgnoredPatch(patch, key, format));
+            _ignored.Add(new IgnoredPatch(patch, key, format) { CanBeGivenARom = format is not null && CanBeGivenARom(header) });
             _log(LogLevel.Info, LocalizedMessage.Create("log.patch_ignored", ("name", patch.DisplayName)));
             return null;
         }
 
-        if (format is not { } detected)
+        if (format is null)
         {
             // The signature of a format RomSieve does not apply, under the extension of one it applies, is named
-            var unsupported = PatchService.UnsupportedFormatOf(
-                string.Empty,
-                bytes.AsSpan(0, Math.Min(bytes.Length, PatchService.UnsupportedSignatureLength)));
+            var unsupported = PatchService.UnsupportedFormatOf(string.Empty, start);
             Refuse(patch, unsupported is not null
                 ? LocalizedMessage.Create("reason.patch_unsupported_format", ("format", unsupported))
                 : LocalizedMessage.Create("reason.patch_unreadable", ("error", LocalizedMessage.Create("patch.error_signature"))));
             return null;
         }
 
-        PatchHeader header;
-        try
+        if (header is null)
         {
-            header = _patchService.ReadHeader(bytes);
-        }
-        catch (PatchException ex)
-        {
-            Refuse(patch, LocalizedMessage.Create("reason.patch_unreadable", ("error", ex.Reason)));
+            Refuse(patch, LocalizedMessage.Create("reason.patch_unreadable", ("error", refusal?.Reason ?? LocalizedMessage.Create("patch.error_truncated"))));
             return null;
         }
 
-        // Only a patch that can be applied says its format: a ROM may be chosen for an IPS that is readable
-        _formats[patch] = detected;
+        // Only a patch that can be applied says its format: a ROM may be chosen for one that does not designate its own
+        _headers[patch] = header;
 
-        if (header.SourceCrc32 is { } sourceCrc)
+        // Made from a descriptor (its source a .cue): the patch holds the whole image, and no ROM is its origin
+        if (IsMadeFromDescriptor(header))
         {
-            // A UPS or a BPS checks its own ROM: a ROM chosen for it is never written, but a file may say otherwise
+            Refuse(patch, LocalizedMessage.Create("reason.patch_descriptor_source", ("name", header.SourceName!)));
+            return null;
+        }
+
+        if (header.DesignatesItsRom)
+        {
+            // It checks its own ROM: a ROM chosen for it is never written, but a file may say otherwise
             if (link is not null)
             {
                 _log(LogLevel.Warn, LocalizedMessage.Create("log.patch_link_recorded", ("name", patch.DisplayName)));
             }
 
-            return new ReadPatch(patch, key, header, [sourceCrc], PatchCrcSource.Recorded);
+            return new ReadPatch(patch, key, header, [header.SourceCrc32!.Value], PatchCrcSource.Recorded);
         }
 
-        // An IPS records no checksum: the ROM the user chose, then the CRC32 its name gives
+        // A patch that does not designate its ROM: the ROM the user chose, then the CRC32 its name gives
         if (link is { OriginCrc32: { } linkedCrc })
         {
             return new ReadPatch(patch, key, header, [linkedCrc], PatchCrcSource.Link) { LinkedOriginName = link.OriginName };
@@ -454,13 +469,27 @@ public sealed partial class PatchMatcher
         Refuse(patch, LocalizedMessage.Create("reason.patch_unsupported_format", ("format", format)));
     }
 
-    private void Refuse(PatchFile patch, LocalizedMessage reason, IReadOnlyList<PatchOriginSuggestion>? suggestions = null) =>
+    /// <summary>
+    /// Whether a ROM may be chosen for a patch of this header: one that does not designate its own, unless it was made
+    /// from a descriptor.
+    /// </summary>
+    private static bool CanBeGivenARom(PatchHeader? header) => header is { DesignatesItsRom: false } && !IsMadeFromDescriptor(header);
+
+    /// <summary>Whether the file the patch was made from, as it names it, is an optical descriptor (<c>.cue</c>, <c>.gdi</c>).</summary>
+    private static bool IsMadeFromDescriptor(PatchHeader header) =>
+        header.SourceName is { } name && OpticalCompanionService.IsDescriptorFile(name);
+
+    private void Refuse(PatchFile patch, LocalizedMessage reason, IReadOnlyList<PatchOriginSuggestion>? suggestions = null)
+    {
+        var header = _headers.GetValueOrDefault(patch);
         _unapplied.Add(new UnappliedPatch(patch, reason)
         {
             Suggestions = suggestions ?? [],
             Key = _keys.TryGetValue(patch, out var key) ? key : null,
-            Format = _formats.TryGetValue(patch, out var format) ? format : null
+            Format = header?.Format,
+            CanBeGivenARom = CanBeGivenARom(header)
         });
+    }
 
     /// <summary>
     /// The CRC32 in the name of a patch that records none: 8 hexadecimal digits, after an
@@ -477,7 +506,10 @@ public sealed partial class PatchMatcher
     /// <summary>The name of a patch without its folders nor its extension.</summary>
     private static string BaseName(string patchName) => Path.GetFileNameWithoutExtension(Path.GetFileName(patchName));
 
-    /// <summary>Whether the name of a patch gives a CRC32, as an IPS is matched by (<see cref="CrcTokenRegex"/>).</summary>
+    /// <summary>
+    /// Whether the name of a patch gives a CRC32, as a patch that does not designate its ROM is matched by
+    /// (<see cref="CrcTokenRegex"/>).
+    /// </summary>
     public static bool NameGivesCrc(string patchName) => CrcTokens(BaseName(patchName)).Any();
 
     /// <summary>
@@ -579,7 +611,10 @@ public sealed partial class PatchMatcher
         return _patchesByPlace.GetValueOrDefault(place) == 1 ? notes : [];
     }
 
-    /// <summary>The texts read for each IPS whose name gives no CRC32 (<see cref="ReadNoteCrcsAsync"/>), in their order.</summary>
+    /// <summary>
+    /// The texts read for each patch that does not designate its ROM and whose name gives no CRC32
+    /// (<see cref="ReadNoteCrcsAsync"/>), in their order.
+    /// </summary>
     private readonly Dictionary<PatchFile, List<(PatchFile Note, string Text)>> _noteTexts = [];
 
     /// <summary>The CRC32 the texts of a patch give, each with the first text that gives it, in the order of the texts.</summary>
@@ -646,25 +681,66 @@ public sealed partial class PatchMatcher
     /// <summary>
     /// The CRC32 a text gives: on each line where the word <c>CRC</c> appears (case ignored), the tokens of 8 hexadecimal
     /// digits after it, as <see cref="CrcTokenRegex"/> reads them (<c>File/ROM CRC32: 65D0A825</c>,
-    /// <c>CRC32 (no header) : 0x65d0a825</c>). A date or a SHA-1 elsewhere is never taken for a CRC32. A CRC32 of no file of
+    /// <c>CRC32 (no header) : 0x65d0a825</c>); and under a line of the word that gives none and ends with a colon
+    /// (<c>CRC32 de l'ISO :</c>), the tokens of the lines that follow it, after at most <see cref="MaxBlankLinesUnderCrcHeading"/>
+    /// empty ones, up to the first line that gives none (<c>Version US : B01D3440</c>), at most
+    /// <see cref="MaxLinesUnderCrcHeading"/>. A date or a SHA-1 elsewhere is never taken for a CRC32. A CRC32 of no file of
     /// the source, like that of the patched result, is ignored when matching.
     /// </summary>
     internal static IEnumerable<uint> NoteCrcs(string text)
     {
-        foreach (var line in text.Split('\n'))
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
         {
+            var line = lines[i].TrimEnd('\r');
             var at = line.IndexOf("CRC", StringComparison.OrdinalIgnoreCase);
             if (at < 0)
             {
                 continue;
             }
 
-            foreach (var (crc, _) in CrcTokens(line[(at + 3)..]))
+            var onLine = CrcTokens(line[(at + 3)..]).Select(t => t.Crc).ToList();
+            foreach (var crc in onLine)
             {
                 yield return crc;
             }
+
+            if (onLine.Count > 0 || !line.TrimEnd().EndsWith(':'))
+            {
+                continue;
+            }
+
+            // A heading: the CRC32 are on the lines under it, one line each
+            var next = i + 1;
+            while (next < lines.Length && next - i <= MaxBlankLinesUnderCrcHeading && string.IsNullOrWhiteSpace(lines[next]))
+            {
+                next++;
+            }
+
+            var end = Math.Min(lines.Length, next + MaxLinesUnderCrcHeading);
+            for (; next < end; next++)
+            {
+                var tokens = CrcTokens(lines[next]).Select(t => t.Crc).ToList();
+                if (tokens.Count == 0)
+                {
+                    break;
+                }
+
+                foreach (var crc in tokens)
+                {
+                    yield return crc;
+                }
+            }
+
+            i = next - 1;
         }
     }
+
+    /// <summary>Empty lines allowed between a heading of CRC32 and its first line (<see cref="NoteCrcs"/>).</summary>
+    private const int MaxBlankLinesUnderCrcHeading = 2;
+
+    /// <summary>Lines read under a heading of CRC32 (<see cref="NoteCrcs"/>).</summary>
+    private const int MaxLinesUnderCrcHeading = 16;
 
     /// <summary>A file extension at the end of a word: a dot, then 2 to 4 letters or digits.</summary>
     [GeneratedRegex(@"\.[a-z0-9]{2,4}(?![a-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -800,7 +876,7 @@ public sealed partial class PatchMatcher
                 continue;
             }
 
-            var fitting = list.Where(c => patch.Header.SourceSize is not { } size || c.Size == size).ToList();
+            var fitting = list.Where(c => patch.Header.FitsSource(c.Size)).ToList();
             if (fitting.Count == 0)
             {
                 sizeMismatch = true;
@@ -817,6 +893,8 @@ public sealed partial class PatchMatcher
                 var crcs = string.Join(", ", patch.SourceCrcs.Select(FormatCrc));
                 Refuse(patch.File, sizeMismatch && patch.Header.SourceSize is { } expected
                     ? LocalizedMessage.Create("reason.patch_source_size_mismatch", ("crc", crcs), ("size", expected))
+                    : sizeMismatch && patch.Header.MinSourceSize is { } minimum
+                    ? LocalizedMessage.Create("reason.patch_source_too_small", ("crc", crcs), ("size", minimum))
                     : patch.CrcSource == PatchCrcSource.Link
                         ? LocalizedMessage.Create(
                             "reason.patch_link_origin_missing",
@@ -827,7 +905,7 @@ public sealed partial class PatchMatcher
             return (null, true);
         }
 
-        // An IPS whose name or texts give the CRC32 of two different files cannot tell which one it patches
+        // A patch whose name or texts give the CRC32 of two different files cannot tell which one it patches
         if (byCrc.Select(b => b.Best.Item).Distinct(ReferenceEqualityComparer.Instance).Count() > 1)
         {
             var crcs = string.Join(", ", byCrc.Select(b => FormatCrc(b.Crc)));
@@ -975,7 +1053,7 @@ public sealed partial class PatchMatcher
 
     /// <summary>
     /// The patches matched by the CRC32 of their texts whose other CRC32 is that of the other form of their origin (with or
-    /// without its copier header): the block of a readme often gives both, and an IPS does not tell which one it expects.
+    /// without its copier header): the block of a readme often gives both, and such a patch does not tell which one it expects.
     /// They are refused, and taken out of <paramref name="matched"/>. Only the other form of these origins is read.
     /// </summary>
     private async Task RefuseNotesOfBothFormsAsync(List<(ReadPatch Patch, Candidate Origin)> matched, CancellationToken cancellationToken)
@@ -1004,13 +1082,11 @@ public sealed partial class PatchMatcher
     /// <summary>
     /// The other form of the data of the files the patches left over may expect: the whole file of a file identified
     /// without its copier header; the data after the copier header of a file identified whole. Read only for a size one of
-    /// these patches can fit (any size for an IPS).
+    /// these patches can fit (<see cref="PatchHeader.FitsSource"/>: any size for an IPS).
     /// </summary>
     private async Task<List<Candidate>> ReadOtherFormsAsync(List<Candidate> candidates, List<ReadPatch> left, CancellationToken cancellationToken)
     {
-        var anySize = left.Any(p => p.Header.SourceSize is null);
-        var sizes = left.Select(p => p.Header.SourceSize).OfType<long>().ToHashSet();
-        bool MayFit(long size) => anySize || sizes.Contains(size);
+        bool MayFit(long size) => left.Exists(p => p.Header.FitsSource(size));
 
         var others = new List<Candidate>();
         foreach (var candidate in candidates)
@@ -1316,15 +1392,18 @@ public sealed partial class PatchMatcher
     private static bool IsGeneric(string label) => GenericLabels.Contains(label) || VersionOnlyRegex().IsMatch(label);
 
     // =========================================================================
-    // Origins proposed for an IPS without CRC32
+    // Origins proposed for a patch that does not designate its ROM
     // =========================================================================
 
     /// <summary>Most origins proposed for a patch left without one (<see cref="UnappliedPatch.Suggestions"/>).</summary>
     public const int MaxSuggestions = 5;
 
     /// <summary>
-    /// Proposes origins to each IPS left out for want of a CRC32 (<c>reason.patch_no_crc</c>), never applied. The names
-    /// compared are those <see cref="PatchedName"/> takes its label from, in the same order (<see cref="LabelSources"/>),
+    /// Proposes origins to each patch left out for want of a CRC32 (<c>reason.patch_no_crc</c>), never applied: first the
+    /// file of the name the patch records for its source (<see cref="PatchHeader.SourceName"/>), then the ROMs its readme
+    /// names, then those of its names, then the few files of about the size of its source (<see cref="SuggestFromSize"/>),
+    /// never a ROM smaller than the source it needs (<see cref="PatchHeader.FitsSource"/>).
+    /// The names compared are those <see cref="PatchedName"/> takes its label from, in the same order (<see cref="LabelSources"/>),
     /// a generic one skipped; the first that gives a file wins. A file fits when the name starts with its name, or with
     /// its title, as <see cref="Label"/> removes them (<see cref="WithoutPrefix"/>: case and underscores ignored, the end
     /// of a word required): <c>chrono_trigger_fr.ips</c> designates the files of title <c>Chrono Trigger</c>. Its whole
@@ -1342,7 +1421,7 @@ public sealed partial class PatchMatcher
             // A patch without CRC32, or whose ROM chosen by the user is missing: its names may propose another one
             var byName = key is "reason.patch_no_crc" or "reason.patch_link_origin_missing";
 
-            // An IPS whose readme gives no CRC32 of the source: the ROMs it names may be proposed
+            // A patch whose readme gives no CRC32 of the source: the ROMs it names may be proposed
             var byNotes = _noteTexts.ContainsKey(unapplied.File)
                 && key is "reason.patch_no_crc" or "reason.patch_not_in_dat_note" or "reason.patch_origin_missing_note";
             if (!byName && !byNotes)
@@ -1356,12 +1435,21 @@ public sealed partial class PatchMatcher
                 return (c, name, TitleOf(name));
             })];
 
+            // The size the patch needs leaves out the ROMs too small for it
+            var header = _headers.GetValueOrDefault(unapplied.File);
+            var fitting = header is null ? origins : origins.FindAll(o => header.FitsSource(o.Form.Size));
+
             var suggestions = new List<PatchOriginSuggestion>();
+            if (byName && header?.SourceName is { Length: > 0 } sourceName)
+            {
+                suggestions.AddRange(SuggestFromSourceName(sourceName, fitting));
+            }
+
             var reason = unapplied.Reason;
             if (byNotes)
             {
-                var (named, missing) = SuggestFromNotes(unapplied.File, origins);
-                suggestions.AddRange(named);
+                var (named, missing) = SuggestFromNotes(unapplied.File, fitting);
+                suggestions.AddRange(named.Where(s => !suggestions.Exists(n => ReferenceEquals(n.Origin, s.Origin))));
 
                 // Without CRC32 of the DAT, the ROM the readme names is the best clue left
                 if (named.Count == 0 && missing is not null && key is "reason.patch_no_crc" or "reason.patch_not_in_dat_note")
@@ -1372,13 +1460,76 @@ public sealed partial class PatchMatcher
 
             if (byName)
             {
-                suggestions.AddRange(SuggestOrigins(unapplied.File, origins)
+                suggestions.AddRange(SuggestOrigins(unapplied.File, fitting)
+                    .Where(s => !suggestions.Exists(n => ReferenceEquals(n.Origin, s.Origin))));
+            }
+
+            if (byName && header?.MinSourceSize is { } minimum)
+            {
+                suggestions.AddRange(SuggestFromSize(minimum, fitting)
                     .Where(s => !suggestions.Exists(n => ReferenceEquals(n.Origin, s.Origin))));
             }
 
             _unapplied[i] = unapplied with { Reason = reason, Suggestions = [.. suggestions.Take(MaxSuggestions)] };
         }
     }
+
+    /// <summary>
+    /// The files of the source named as the file the patch records it was made from (<see cref="PatchHeader.SourceName"/>,
+    /// case ignored), under their name in the source or the one the sort gives them: the one the sort writes, then the
+    /// first by path.
+    /// </summary>
+    private static IEnumerable<PatchOriginSuggestion> SuggestFromSourceName(
+        string sourceName,
+        List<(Candidate Form, string Name, string Title)> origins) =>
+        origins
+            .Where(o => string.Equals(Path.GetFileName(o.Form.Item.DisplayName), sourceName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(Path.GetFileName(OriginName(o.Form.Item)), sourceName, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(o => o.Form.Item, ReferenceEqualityComparer.Instance)
+            .OrderByDescending(o => SelectionFilter.IsReleaseWritten(o.Form.Item))
+            .ThenBy(o => o.Form.Item.SourcePath, StringComparer.Ordinal)
+            .ThenBy(o => o.Form.Item.ArchiveMember, StringComparer.Ordinal)
+            .Select(o => new PatchOriginSuggestion(o.Form.Item, o.Form.Crc32, o.Form.Offset)
+            {
+                Reason = LocalizedMessage.Create("patches.why_source_name")
+            });
+
+    /// <summary>
+    /// The files whose size is that of the smallest source the patch reads (<see cref="PatchHeader.MinSourceSize"/>), or
+    /// a little above (<see cref="SizeMargin"/>: the end of a disc image a patch does not read is not counted in it), the
+    /// closest first: only when they are few (<see cref="MaxSuggestions"/> at most), so that a size all the images of a
+    /// console share (GameCube) proposes none.
+    /// </summary>
+    private static IEnumerable<PatchOriginSuggestion> SuggestFromSize(
+        long minimum,
+        List<(Candidate Form, string Name, string Title)> origins)
+    {
+        var margin = SizeMargin(minimum);
+        var close = origins
+            .Where(o => o.Form.Size >= minimum && o.Form.Size - minimum <= margin)
+            .DistinctBy(o => o.Form.Item, ReferenceEqualityComparer.Instance)
+            .ToList();
+        if (close.Count is 0 or > MaxSuggestions)
+        {
+            return [];
+        }
+
+        return close
+            .OrderBy(o => o.Form.Size - minimum)
+            .ThenByDescending(o => SelectionFilter.IsReleaseWritten(o.Form.Item))
+            .ThenBy(o => o.Form.Item.SourcePath, StringComparer.Ordinal)
+            .ThenBy(o => o.Form.Item.ArchiveMember, StringComparer.Ordinal)
+            .Select(o => new PatchOriginSuggestion(o.Form.Item, o.Form.Crc32, o.Form.Offset)
+            {
+                Reason = LocalizedMessage.Create(o.Form.Size == minimum ? "patches.why_size_exact" : "patches.why_size_close")
+            });
+    }
+
+    /// <summary>
+    /// How much larger than the smallest source a patch reads a file of about its size may be: 1 %, at least 64 KiB (the
+    /// patches of disc images seen leave up to 108 KB of a track unread).
+    /// </summary>
+    internal static long SizeMargin(long minimum) => Math.Max(minimum / 100, 64 * 1024);
 
     /// <summary>
     /// A NES ROM identified without its iNES header is proposed in its whole form, header included: the patches of the NES
@@ -1423,7 +1574,7 @@ public sealed partial class PatchMatcher
     }
 
     /// <summary>
-    /// The ROMs the readme of an IPS names (<see cref="CitedNames"/>, its file name in the DAT or its game): those of the
+    /// The ROMs the readme of a patch names (<see cref="CitedNames"/>, its file name in the DAT or its game): those of the
     /// source, proposed in the order of the text with <c>patches.why_readme_names</c>; and when none is in the source, the
     /// reason that names the first one of the DAT missing from it (<c>reason.patch_named_origin_missing</c>, with its DAT
     /// in a lot). Names only: a readme can name another revision, or a ROM a translation must be applied to first.

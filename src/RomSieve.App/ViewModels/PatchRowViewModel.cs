@@ -116,7 +116,7 @@ public sealed class PatchFormOptionViewModel(PatchOriginSuggestion form, string 
 /// <summary>Where a patch stands, as far as the window knows: after the last run, then after the choices made in it.</summary>
 public enum PatchRowState
 {
-    /// <summary>Applied to no ROM, and a ROM may be chosen for it: an IPS or an IPS32.</summary>
+    /// <summary>Applied to no ROM, and a ROM may be chosen for it: a patch that does not designate its own (IPS, IPS32).</summary>
     ToMatch,
 
     /// <summary>Applied to a ROM (<see cref="PatchRowViewModel.Source"/> says what designates it).</summary>
@@ -181,6 +181,7 @@ public sealed partial class PatchRowViewModel : ObservableObject
         PatchFile patch,
         PatchKey? key,
         PatchFormat? format,
+        bool canBeGivenARom,
         PatchRowState state,
         string location,
         PatchLink? link,
@@ -196,6 +197,7 @@ public sealed partial class PatchRowViewModel : ObservableObject
         _file = patch;
         Key = key;
         Format = format;
+        _canBeGivenARom = canBeGivenARom;
         _state = state;
         Location = location;
         OriginalLink = link;
@@ -282,11 +284,19 @@ public sealed partial class PatchRowViewModel : ObservableObject
     /// <summary>Whether it lies in an archive: its ROM can be chosen, but never written in its name.</summary>
     public bool IsInArchive => File.ArchiveMember is not null;
 
-    /// <summary>Whether a ROM can be chosen for it: an IPS or an IPS32 that could be read (a UPS or a BPS checks its own).</summary>
+    private readonly bool _canBeGivenARom;
+
+    /// <summary>
+    /// Whether a ROM can be chosen for it: a patch read that does not designate its own
+    /// (<see cref="PatchHeader.DesignatesItsRom"/>; a UPS or a BPS checks its own).
+    /// </summary>
+    public bool CanBeGivenARom => Key is not null && _canBeGivenARom;
+
+    /// <summary>Whether its ROM can be written in its name: an IPS or an IPS32 that could be read.</summary>
     public bool IsIps => Key is not null && Format is PatchFormat.Ips or PatchFormat.Ips32;
 
     /// <summary>Whether a ROM can be chosen for it now.</summary>
-    public bool CanChoose => IsIps && State != PatchRowState.Unfixable;
+    public bool CanChoose => CanBeGivenARom && State != PatchRowState.Unfixable;
 
     /// <summary>Whether its choice or its name changed since the window opened.</summary>
     public bool IsModified => File != OriginalFile || !SameChoice(Link, OriginalLink);

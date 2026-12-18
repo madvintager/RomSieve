@@ -4,16 +4,17 @@ using RomSieve.Core.Models;
 namespace RomSieve.Core.Abstractions;
 
 /// <summary>
-/// Reads and applies ROM patches in the IPS, IPS32, UPS and BPS formats, without any external library. A patch is read
-/// in memory (it is small, <see cref="Services.PatchService.MaxPatchSize"/> at most); the source is read where it is
-/// and the result is written to a stream, never held whole in memory. A truncated, malformed or hostile patch is refused
-/// with a <see cref="PatchException"/>, whose reason is a structured message.
+/// Reads and applies ROM patches in the IPS, IPS32, UPS, BPS and xdelta formats. An IPS, a UPS or a BPS is read in
+/// memory (it is small, <see cref="Services.PatchService.MaxPatchSize"/> at most); an xdelta, which may weigh hundreds of
+/// megabytes, is read in a stream, a window at a time. The source is read where it is and the result is written to a
+/// stream, never held whole in memory. A truncated, malformed or hostile patch is refused with a
+/// <see cref="PatchException"/>, whose reason is a structured message.
 /// </summary>
 public interface IPatchService
 {
     /// <summary>
-    /// Format of a file whose name has the extension of a patch (<c>.ips</c>, <c>.ips32</c>, <c>.ups</c>, <c>.bps</c>),
-    /// from the signature its first bytes hold; <see langword="null"/> for any other file.
+    /// Format of a file whose name has the extension of a patch (<see cref="Services.PatchService.Extensions"/>), from the
+    /// signature its first bytes hold; <see langword="null"/> for any other file.
     /// </summary>
     PatchFormat? DetectFormat(string fileName, ReadOnlySpan<byte> start);
 
@@ -24,10 +25,17 @@ public interface IPatchService
     Task<byte[]> ReadPatchAsync(Stream stream, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Reads what a patch tells before it is applied, checking its structure (IPS) or its own CRC32 (UPS, BPS). Throws a
-    /// <see cref="PatchException"/> for a patch that cannot be applied.
+    /// Reads what a patch tells before it is applied, checking its structure (IPS, xdelta) or its own CRC32 (UPS, BPS).
+    /// Throws a <see cref="PatchException"/> for a patch that cannot be applied.
     /// </summary>
     PatchHeader ReadHeader(ReadOnlySpan<byte> patch);
+
+    /// <summary>
+    /// <see cref="ReadHeader"/> of a patch read from <paramref name="patch"/>, from its current position to its end: an
+    /// xdelta in a stream (its windows, without decoding them), any other format in memory. The stream is read forward
+    /// only, and may stop before its end when the patch is refused.
+    /// </summary>
+    Task<PatchHeader> ReadHeaderAsync(Stream patch, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Applies <paramref name="patch"/> to the <paramref name="sourceLength"/> bytes of <paramref name="source"/> that
@@ -39,6 +47,19 @@ public interface IPatchService
     /// </summary>
     Task<PatchResult> ApplyAsync(
         ReadOnlyMemory<byte> patch,
+        Stream source,
+        long sourceOffset,
+        long sourceLength,
+        Stream target,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// <see cref="ApplyAsync(ReadOnlyMemory{byte}, Stream, long, long, Stream, CancellationToken)"/> of a patch read from
+    /// <paramref name="patch"/>, forward only: an xdelta in a stream, a window at a time, any other format in memory.
+    /// An xdelta checks the Adler-32 of each window of the result when it records them.
+    /// </summary>
+    Task<PatchResult> ApplyAsync(
+        Stream patch,
         Stream source,
         long sourceOffset,
         long sourceLength,

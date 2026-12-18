@@ -1,0 +1,6 @@
+CRC32 de l'ISO :
+
+Version US : B01D3440
+Version EU : 4A17DD8A
+Version FR : 7C73292D
+Version FR (480p) : C1FE2DC9

@@ -5,23 +5,32 @@ using RomSieve.Core.Models;
 namespace RomSieve.Core.Services;
 
 /// <summary>
-/// Reads and applies IPS, IPS32, UPS and BPS patches (<see cref="IPatchService"/>). The decoders are
-/// <see cref="IpsPatch"/>, <see cref="UpsPatch"/> and <see cref="BpsPatch"/>; their rules and sources are in their
-/// comments. Stateless: one instance serves every run.
+/// Reads and applies IPS, IPS32, UPS, BPS and xdelta patches (<see cref="IPatchService"/>). The decoders are
+/// <see cref="IpsPatch"/>, <see cref="UpsPatch"/>, <see cref="BpsPatch"/> and <see cref="XdeltaPatch"/>; their rules
+/// and sources are in their comments. Stateless: one instance serves every run.
 /// </summary>
 public sealed class PatchService : IPatchService
 {
-    /// <summary>Largest patch read, in bytes: a patch only holds the differences, and is read in memory.</summary>
+    /// <summary>
+    /// Largest patch read in memory, in bytes (IPS, IPS32, UPS, BPS): a patch only holds the differences. An xdelta is
+    /// read in a stream, up to <see cref="MaxStreamedPatchSize"/>.
+    /// </summary>
     public const int MaxPatchSize = 256 * 1024 * 1024;
 
     /// <summary>
-    /// Largest source or result a patch may announce, in bytes (4 GiB): the result is written to a file, so this only
-    /// refuses a hostile size before anything is written.
+    /// Largest xdelta read, in bytes (4 GiB): it is read in a stream, a window at a time, so this only refuses a file
+    /// that cannot be a patch.
     /// </summary>
-    public const long MaxTargetSize = 4L * 1024 * 1024 * 1024;
+    public const long MaxStreamedPatchSize = 4L * 1024 * 1024 * 1024;
+
+    /// <summary>
+    /// Largest source or result a patch may announce, in bytes (16 GiB, beyond a dual-layer DVD): the result is written
+    /// to a file, so this only refuses a hostile size before anything is written.
+    /// </summary>
+    public const long MaxTargetSize = 16L * 1024 * 1024 * 1024;
 
     /// <summary>Extensions of the patch files read (<see cref="DetectFormat"/>).</summary>
-    public static IReadOnlyList<string> Extensions { get; } = [".ips", ".ips32", ".ups", ".bps"];
+    public static IReadOnlyList<string> Extensions { get; } = [".ips", ".ips32", ".ups", ".bps", ".xdelta", ".xdelta3", ".xd3", ".vcdiff", ".delta"];
 
     /// <summary>Whether <paramref name="fileName"/> has the extension of a patch, case ignored.</summary>
     public static bool HasPatchExtension(string fileName) =>
@@ -33,11 +42,6 @@ public sealed class PatchService : IPatchService
     /// </summary>
     private static readonly Dictionary<string, string> UnsupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        [".xdelta"] = "xdelta",
-        [".xdelta3"] = "xdelta",
-        [".xd3"] = "xdelta",
-        [".vcdiff"] = "xdelta",
-        [".delta"] = "xdelta",
         [".ppf"] = "PPF",
         [".aps"] = "APS",
         [".ebp"] = "EBP",
@@ -50,7 +54,8 @@ public sealed class PatchService : IPatchService
 
     /// <summary>
     /// Signatures of the formats RomSieve does not apply, with the name of their format: they name the format of a file
-    /// whatever its extension (an xdelta 1.x file has the extension of an xdelta 3 one).
+    /// whatever its extension (an xdelta 1.x file has the extension of an xdelta 3 one; a VCDIFF of another version than
+    /// that of xdelta3 has its first three bytes).
     /// </summary>
     private static readonly (byte[] Signature, string Format)[] UnsupportedSignatures =
     [
@@ -122,6 +127,7 @@ public sealed class PatchService : IPatchService
 
         return UpsPatch.IsSignature(start) ? PatchFormat.Ups
             : BpsPatch.IsSignature(start) ? PatchFormat.Bps
+            : XdeltaPatch.IsSignature(start) ? PatchFormat.Xdelta
             : null;
     }
 
@@ -171,16 +177,59 @@ public sealed class PatchService : IPatchService
             return BpsPatch.ReadHeader(patch);
         }
 
+        if (XdeltaPatch.IsSignature(patch))
+        {
+            // Read in memory, it is read as a stream all the same: the reading completes without waiting
+            using var memory = new MemoryStream(patch.ToArray(), writable: false);
+            return XdeltaPatch.ReadHeaderAsync(new PatchStreamReader(memory, MaxStreamedPatchSize), CancellationToken.None)
+                .GetAwaiter()
+                .GetResult();
+        }
+
         throw patch.Length < 4 ? PatchErrors.Truncated() : PatchErrors.UnknownSignature();
     }
 
-    public Task<PatchResult> ApplyAsync(
-        ReadOnlyMemory<byte> patch,
+    public async Task<PatchHeader> ReadHeaderAsync(Stream patch, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        var reader = new PatchStreamReader(patch, MaxStreamedPatchSize);
+        if (await IsStreamedAsync(reader, cancellationToken).ConfigureAwait(false))
+        {
+            return await XdeltaPatch.ReadHeaderAsync(reader, cancellationToken).ConfigureAwait(false);
+        }
+
+        return ReadHeader(await reader.ReadToEndAsync(MaxPatchSize, cancellationToken).ConfigureAwait(false));
+    }
+
+    public async Task<PatchResult> ApplyAsync(
+        Stream patch,
         Stream source,
         long sourceOffset,
         long sourceLength,
         Stream target,
         CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        CheckApplyArguments(source, sourceOffset, sourceLength, target);
+        var reader = new PatchStreamReader(patch, MaxStreamedPatchSize);
+        if (await IsStreamedAsync(reader, cancellationToken).ConfigureAwait(false))
+        {
+            return await XdeltaPatch.ApplyAsync(reader, source, sourceOffset, sourceLength, target, cancellationToken).ConfigureAwait(false);
+        }
+
+        var bytes = await reader.ReadToEndAsync(MaxPatchSize, cancellationToken).ConfigureAwait(false);
+        return await ApplyAsync(bytes, source, sourceOffset, sourceLength, target, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether the patch <paramref name="reader"/> starts is read in a stream (xdelta), from its signature.</summary>
+    private static async ValueTask<bool> IsStreamedAsync(PatchStreamReader reader, CancellationToken cancellationToken)
+    {
+        var start = new byte[SignatureLength];
+        var read = await reader.PeekAsync(start, cancellationToken).ConfigureAwait(false);
+        return XdeltaPatch.IsSignature(start.AsSpan(0, read));
+    }
+
+    private static void CheckApplyArguments(Stream source, long sourceOffset, long sourceLength, Stream target)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
@@ -195,6 +244,23 @@ public sealed class PatchService : IPatchService
         {
             throw new ArgumentException("The target of a patch must allow reading, writing and seeking.", nameof(target));
         }
+    }
+
+    public Task<PatchResult> ApplyAsync(
+        ReadOnlyMemory<byte> patch,
+        Stream source,
+        long sourceOffset,
+        long sourceLength,
+        Stream target,
+        CancellationToken cancellationToken = default)
+    {
+        CheckApplyArguments(source, sourceOffset, sourceLength, target);
+        var span = patch.Span;
+        if (XdeltaPatch.IsSignature(span))
+        {
+            // Held in memory, it is read as a stream all the same
+            return ApplyInMemoryAsync(patch, source, sourceOffset, sourceLength, target, cancellationToken);
+        }
 
         if (patch.Length > MaxPatchSize)
         {
@@ -202,7 +268,6 @@ public sealed class PatchService : IPatchService
         }
 
         // The decoder is chosen by the signature; it reads and checks the header itself
-        var span = patch.Span;
         if (IpsPatch.TryGetFormat(span, out _))
         {
             return IpsPatch.ApplyAsync(patch, source, sourceOffset, sourceLength, target, cancellationToken);
@@ -216,5 +281,18 @@ public sealed class PatchService : IPatchService
         return BpsPatch.IsSignature(span)
             ? BpsPatch.ApplyAsync(patch, source, sourceOffset, sourceLength, target, cancellationToken)
             : throw (patch.Length < 4 ? PatchErrors.Truncated() : PatchErrors.UnknownSignature());
+    }
+
+    private static async Task<PatchResult> ApplyInMemoryAsync(
+        ReadOnlyMemory<byte> patch,
+        Stream source,
+        long sourceOffset,
+        long sourceLength,
+        Stream target,
+        CancellationToken cancellationToken)
+    {
+        await using var memory = new MemoryStream(patch.ToArray(), writable: false);
+        var reader = new PatchStreamReader(memory, MaxStreamedPatchSize);
+        return await XdeltaPatch.ApplyAsync(reader, source, sourceOffset, sourceLength, target, cancellationToken).ConfigureAwait(false);
     }
 }

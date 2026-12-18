@@ -1,0 +1,7 @@
+You must apply this patch to a clean, unmodified single-track .bin dump
+of the USA PlayStation 1 release:
+
+  File Name: Mega Man X4 (USA).bin
+  File Size: 592,213,776 bytes (564.78 MB)
+  CRC32:     84774766
+  SHA-1:     26ffe24a79384b24af7571674251ee575e889b38

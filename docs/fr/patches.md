@@ -19,15 +19,24 @@ la trouve pour vous par sa somme de contrôle (CRC32), ce qui demande un [fichie
 | **IPS32** | `.ips` ou `.ips32` | votre choix, sinon le CRC32 écrit dans le nom du patch, ou dans son readme | aucun |
 | **UPS** | `.ups` | le CRC32 et la taille qu'il enregistre | CRC32 du patch, de la ROM d'origine et du résultat |
 | **BPS** | `.bps` | le CRC32 et la taille qu'il enregistre | CRC32 du patch, de la ROM d'origine et du résultat |
+| **xdelta** | `.xdelta`, `.xdelta3`, `.xd3`, `.vcdiff`, `.delta` | votre choix, sinon le CRC32 écrit dans le nom du patch, ou dans son readme | Adler-32 de chaque partie du résultat, quand le patch l'enregistre (xdelta3 le fait par défaut) |
 
 Le format est lu dans le contenu du fichier, pas seulement dans son extension. UPS et BPS sont les plus sûrs : ils ne
 s'appliquent qu'à la bonne ROM et vérifient leur résultat. Un patch abîmé ou tronqué est refusé avant d'être appliqué.
 
-Les formats xdelta (`.xdelta`, `.xdelta3`, `.xd3`, `.vcdiff`, `.delta`), PPF (`.ppf`), APS (`.aps`), EBP (`.ebp`),
-RUP (`.rup`), BSDiff (`.bdf`, `.bsdiff`), PMSR (`.pmsr`) et DPS (`.dps`) ne sont pas pris en charge : leurs fichiers ne
-sont jamais appliqués, mais chacun est signalé parmi les patchs non appliqués, avec son format, et peut être écarté.
-Le format est reconnu à la signature du fichier quand il en a une, sinon à son extension : un PPF nommé `.ips` est
-signalé comme un PPF. Les sets d'arcade MAME et les logiciels des listes MAME ne sont jamais patchés.
+Un patch **xdelta** (le format VCDIFF qu'écrit xdelta3) sert souvent aux images disques des consoles à CD, et peut être
+gros : RomSieve le lit au fil de son application, sans le charger en mémoire, jusqu'à 4 Go pour le patch et 16 Go pour
+le résultat. Comme un IPS, il n'enregistre pas le CRC32 de sa ROM d'origine, mais il vérifie chaque partie de son
+résultat, ce qui refuse une mauvaise ROM. Un xdelta compressé en LZMA (`xdelta3 -S lzma`) est lu ; un xdelta compressé
+en DJW ou en FGK (`-S djw`, `-S fgk`) est refusé, avec le nom de sa compression. Un xdelta fait à partir d'un
+descripteur (`.cue`, `.gdi`) contient toute l'image du disque, et non l'une de ses pistes : aucune ROM n'est son
+origine, et il est refusé.
+
+Les formats PPF (`.ppf`), APS (`.aps`), EBP (`.ebp`), RUP (`.rup`), BSDiff (`.bdf`, `.bsdiff`), PMSR (`.pmsr`) et DPS
+(`.dps`) ne sont pas pris en charge : leurs fichiers ne sont jamais appliqués, mais chacun est signalé parmi les patchs
+non appliqués, avec son format, et peut être écarté. Le format est reconnu à la signature du fichier quand il en a une,
+sinon à son extension : un PPF nommé `.ips` est signalé comme un PPF. Les sets d'arcade MAME et les logiciels des listes
+MAME ne sont jamais patchés.
 
 ## Dossier des patchs
 
@@ -36,10 +45,10 @@ est toujours affiché, quelle que soit la convention. À côté de son titre, **
 **Patchs** sur la dernière simulation (voir [La liste des patchs](#la-liste-des-patchs)) ; il est grisé tant qu'aucune
 simulation n'a trouvé de patch.
 
-* Le dossier est lu avec ses **sous-dossiers**. Seuls les fichiers `.ips`, `.ips32`, `.ups` et `.bps` sont appliqués ;
-  ceux des formats non pris en charge (voir [Formats pris en charge](#formats-pris-en-charge)) sont lus pour être
-  signalés. Sont lus aussi les textes `.txt` et `.nfo` qui peuvent donner la ROM d'origine d'un IPS (voir
-  [Rapprochement](#rapprochement)).
+* Le dossier est lu avec ses **sous-dossiers**. Seuls les fichiers `.ips`, `.ips32`, `.ups`, `.bps` et xdelta sont
+  appliqués ; ceux des formats non pris en charge (voir [Formats pris en charge](#formats-pris-en-charge)) sont lus pour
+  être signalés. Sont lus aussi les textes `.txt` et `.nfo` qui peuvent donner la ROM d'origine d'un IPS ou d'un xdelta
+  (voir [Rapprochement](#rapprochement)).
 * Les patchs rangés dans des **archives** ZIP, 7z ou RAR du dossier sont lus aussi.
 * Le dossier peut se trouver dans la source : ses fichiers ne sont pas triés comme des fichiers de la collection. S'il
   est la source elle-même, seuls les patchs sont mis de côté, y compris ceux d'un format non pris en charge, et vos
@@ -63,9 +72,9 @@ Seule une ROM **identifiée dans le DAT** peut recevoir un patch, quel que soit 
 1G1R reçoit son patch comme une autre. C'est souvent le cas d'une traduction, faite pour la version japonaise d'un jeu
 que le 1G1R écarte au profit de la version américaine.
 
-* **Votre choix** passe avant tout : un IPS que vous avez appliqué à une ROM dans la fenêtre **Patchs** s'applique à
-  cette ROM, quoi que disent son nom et son readme, et un patch que vous avez écarté n'est jamais appliqué (voir
-  [Vos choix](#vos-choix)).
+* **Votre choix** passe avant tout : un IPS ou un xdelta que vous avez appliqué à une ROM dans la fenêtre **Patchs**
+  s'applique à cette ROM, quoi que disent son nom et son readme, et un patch que vous avez écarté n'est jamais appliqué
+  (voir [Vos choix](#vos-choix)).
 * Un **UPS** ou un **BPS** désigne sa ROM d'origine par le CRC32 et la taille qu'il enregistre.
 * Un **IPS** n'enregistre rien : sans votre choix, son nom doit donner le CRC32 de la ROM d'origine, en 8 chiffres
   hexadécimaux, entre crochets, entre parenthèses ou séparé du reste du nom (`Jeu (Japan) (T-En) [47E70E08].ips`,
@@ -75,6 +84,10 @@ que le 1G1R écarte au profit de la version américaine.
   [Readme des IPS](#readme-des-ips).
 * Un IPS sans CRC32, ni dans son nom ni dans son readme, n'est pas appliqué : choisissez sa ROM dans la fenêtre
   **Patchs** (voir [Choisir la ROM du patch](#choisir-la-rom-du-patch)).
+* Un **xdelta** n'enregistre pas de CRC32 non plus : sa ROM se trouve de la même façon, par votre choix, par le CRC32 de
+  son nom ou par celui de son readme. Il donne en revanche la taille du fichier à partir duquel il a été fait, au moins,
+  et souvent son nom : une ROM plus petite que ce fichier n'est jamais son origine, et la fenêtre **Patchs** propose la
+  ROM de ce nom, puis les ROMs d'environ cette taille (voir [Choisir la ROM du patch](#choisir-la-rom-du-patch)).
 * Une ROM avec un **en-tête copieur** (iNES pour la NES, en-tête de 512 octets pour la Super Nintendo, en-tête Lynx)
   est cherchée sous ses deux formes, avec et sans en-tête : un patch fait pour l'une ou pour l'autre trouve sa ROM. Le
   patch s'applique à la forme qu'il attend ; l'en-tête du résultat est décrit dans
@@ -95,10 +108,12 @@ une archive, ni l'inverse.
 * Dans un dossier de plusieurs patchs, un readme qui ne porte le nom d'aucun n'en accompagne aucun : il ne dit pas de
   quel patch il parle.
 
-Pour le CRC32, RomSieve ne lit que les lignes où figure le mot **CRC**, et sur elles les CRC32 qui le suivent. Un readme
+Pour le CRC32, RomSieve ne lit que les lignes où figure le mot **CRC**, et sur elles les CRC32 qui le suivent. Une
+ligne du mot qui n'en donne aucun et finit par deux-points (`CRC32 de l'ISO :`) annonce une liste : les CRC32 des lignes
+qui la suivent sont lus aussi (`Version US : B01D3440`), jusqu'à la première ligne qui n'en donne pas. Un readme
 donne souvent aussi le CRC32 du résultat patché : il ne désigne aucune ROM de la source, et il est ignoré. Votre choix,
 puis le nom du patch, l'emportent toujours sur son readme, et un UPS ou un BPS, qui enregistre lui-même sa ROM
-d'origine, ne lit jamais le sien.
+d'origine, ne lit jamais le sien. Le readme d'un xdelta se lit de la même façon.
 
 Un readme donne parfois le CRC32 d'une ROM **avec et sans son en-tête copieur**, sur deux lignes (par exemple
 `File CRC32` et `ROM CRC32`). Un IPS ne dit pas laquelle des deux formes il attend : RomSieve ne l'applique pas. Le
@@ -266,9 +281,12 @@ L'archive n'est jamais modifiée.
 L'écriture suit les mêmes règles de sûreté que toute autre (voir [Sécurité, purge et annulation](safety-and-undo.md)) :
 le fichier n'apparaît sous son nom qu'une fois complet, et un tri arrêté ou en échec ne laisse aucun fichier tronqué. Le
 CRC32 de la ROM d'origine est vérifié pendant l'application : une ROM modifiée depuis son identification est refusée,
-même pour un IPS. Pour un UPS ou un BPS, le CRC32 du résultat l'est aussi : un résultat faux passe la version patchée
-en **Erreur**, sans rien laisser dans la destination. Avec **Vérifier les fichiers copiés**, la version patchée est
-relue après son écriture.
+même pour un IPS. Pour un UPS ou un BPS, le CRC32 du résultat l'est aussi : un résultat faux passe la version patchée en
+**Erreur**, sans rien laisser dans la destination. Pour un xdelta, l'Adler-32 de chaque partie du résultat est vérifié
+au fil de l'écriture : un xdelta appliqué à une autre ROM que la sienne passe la version patchée en **Erreur** (*Le
+résultat ne correspond pas au patch à partir de l'octet … : la ROM d'origine n'est sans doute pas celle du patch*), sans
+rien laisser dans la destination. Avec **Vérifier les fichiers copiés**, la version patchée est relue après son
+écriture.
 
 ## Patchs non appliqués
 
@@ -278,17 +296,19 @@ Un patch qui ne donne aucune version patchée a sa ligne dans le journal, avec s
 |---|---|
 | La ROM d'origine, *nom*, manque dans la source (ou : un readme désigne la ROM d'origine, *nom*, …) | Le DAT connaît cette ROM, mais la source ne l'a pas : ajoutez-la à la source. Dans un lot, le DAT de la ROM suit son nom |
 | Un readme cite la ROM d'origine, *nom*, qui manque dans la source | Le readme ne donne aucun CRC32 connu, mais nomme une ROM du DAT : ajoutez-la à la source, ou vérifiez dans le readme la révision attendue |
-| Aucune ROM du DAT n'a ce CRC32 : le patch a été fait pour un autre dump ou pour un hack | Cherchez la ROM que demande le readme du patch ; pour un IPS, choisissez-lui une ROM dans la fenêtre **Patchs** |
-| Aucune ROM du DAT n'a ce CRC32 : … ou pour une autre forme de la ROM que celle que décrit le DAT (avec un autre en-tête copieur, ou sans) | Pour la NES, la Lynx ou la Super Nintendo, le patch a pu être fait pour la ROM avec un en-tête (ou un autre en-tête) quand le DAT la décrit sans, ou l'inverse : un DAT de l'autre forme la nommera. Pour un IPS, choisissez sa ROM et sa **Forme** dans la fenêtre **Patchs** |
-| Ni le nom du patch IPS ni un texte qui l'accompagne ne donnent le CRC32 de la ROM d'origine | Choisissez sa ROM dans la fenêtre **Patchs** (voir [Choisir la ROM du patch](#choisir-la-rom-du-patch)) |
+| Aucune ROM du DAT n'a ce CRC32 : le patch a été fait pour un autre dump ou pour un hack | Cherchez la ROM que demande le readme du patch ; pour un IPS ou un xdelta, choisissez-lui une ROM dans la fenêtre **Patchs** |
+| Aucune ROM du DAT n'a ce CRC32 : … ou pour une autre forme de la ROM que celle que décrit le DAT (avec un autre en-tête copieur, ou sans) | Pour la NES, la Lynx ou la Super Nintendo, le patch a pu être fait pour la ROM avec un en-tête (ou un autre en-tête) quand le DAT la décrit sans, ou l'inverse : un DAT de l'autre forme la nommera. Pour un IPS ou un xdelta, choisissez sa ROM et sa **Forme** dans la fenêtre **Patchs** |
+| Le patch ne désigne pas lui-même sa ROM, et ni son nom ni un texte qui l'accompagne ne donnent le CRC32 de la ROM d'origine | Un IPS ou un xdelta : choisissez sa ROM dans la fenêtre **Patchs** (voir [Choisir la ROM du patch](#choisir-la-rom-du-patch)) |
 | Patch illisible | Le fichier est tronqué, abîmé, ou n'est pas un patch |
-| Format de patch non pris en charge : *format* | RomSieve ne sait pas appliquer ce format (xdelta, PPF…) : appliquez le patch avec un autre outil, ou écartez-le pour ne plus le voir |
+| Format de patch non pris en charge : *format* | RomSieve ne sait pas appliquer ce format (PPF, APS…) : appliquez le patch avec un autre outil, ou écartez-le pour ne plus le voir |
 | Le nom du patch donne les CRC32 de plusieurs ROMs de la source | Choisissez la bonne ROM dans la fenêtre **Patchs** |
 | Un readme donne les CRC32 de plusieurs ROMs de la source | Choisissez la bonne ROM dans la fenêtre **Patchs** |
 | Un readme donne le CRC32 d'une ROM avec et sans son en-tête copieur | Choisissez dans la fenêtre **Patchs** la forme pour laquelle il a été fait |
 | La ROM que vous avez choisie pour ce patch n'est pas identifiée dans la source | Elle a quitté la source, ou le DAT ne l'identifie plus : choisissez-en une autre, ou revenez au choix automatique |
 | La ROM d'origine fait partie d'un jeu en plusieurs fichiers | Un `.cue` et ses pistes, ou un jeu en plusieurs disques : ces jeux ne sont pas patchés |
 | La ROM n'a pas la taille que le patch attend | Ce n'est pas la ROM pour laquelle le patch a été fait |
+| La ROM de CRC32 *crc* est plus petite que le fichier pour lequel le patch a été fait | Un xdelta lit son fichier d'origine jusqu'à une certaine taille : cette ROM n'est pas son origine |
+| Le patch a été fait à partir d'un descripteur, *nom*, et non d'une piste : aucune ROM n'est son origine | Un xdelta fait à partir du `.cue` d'une image disque : appliquez-le avec un autre outil, à l'image entière, ou écartez-le |
 
 Un patch que vous avez écarté n'y figure pas : le journal le dit à part (*Patch écarté à votre demande*). Pour faire
 taire un patch que rien ne répare, écartez-le (voir [Ne pas appliquer un patch](#ne-pas-appliquer-un-patch)).
@@ -309,16 +329,17 @@ doit en faire. Elle s'ouvre après une simulation :
 
 À gauche, les patchs sont groupés par état :
 
-* **ROM proposée** (●) : les IPS qui ne s'appliquent à aucune ROM, mais pour lesquels la simulation propose une ROM ;
-  chacun la nomme sous son nom (« → *ROM* (proposée) ») ;
-* **Sans ROM proposée** (●) : les autres IPS qui ne s'appliquent à aucune ROM, et auxquels vous pouvez en choisir une ;
+* **ROM proposée** (●) : les IPS et les xdelta qui ne s'appliquent à aucune ROM, mais pour lesquels la simulation
+  propose une ROM ; chacun la nomme sous son nom (« → *ROM* (proposée) ») ;
+* **Sans ROM proposée** (●) : les autres IPS et xdelta qui ne s'appliquent à aucune ROM, et auxquels vous pouvez en
+  choisir une ;
 * **Appliqués** (✓) : chacun suivi de sa ROM (« → *ROM* »), avec « (readme) » ou « (votre choix) » quand c'est son
   readme ou vous qui la désignez ;
 * **Choix automatique** (↺) : les patchs dont vous venez d'oublier le choix ; la prochaine simulation dira ce qu'ils
   font ;
 * **Écartés** (–) : les patchs que vous avez écartés ;
-* **Non réparables** (✗) : un UPS ou un BPS dont la ROM manque, un patch illisible ou d'un format non pris en charge…
-  Le détail en donne la raison.
+* **Non réparables** (✗) : un UPS ou un BPS dont la ROM manque, un patch illisible, d'un format non pris en charge ou
+  fait à partir d'un descripteur… Le détail en donne la raison.
 
 La **recherche** au-dessus de la liste garde les patchs dont le nom ou le dossier contient tous les mots, dans n'importe
 quel ordre (`-mot` écarte) : `FF3 extra` ne montre que les patchs du dossier `Extra & Visual Patches` de FF3. Les
@@ -336,8 +357,8 @@ pas encore vus, elle est relancée : le tableau montre toujours ce que donnent v
 
 ## Choisir la ROM du patch
 
-Un UPS ou un BPS désigne lui-même sa ROM et la vérifie : on ne lui en choisit pas d'autre. Pour un IPS, le détail
-demande **Pour quelle ROM est ce patch ?** :
+Un UPS ou un BPS désigne lui-même sa ROM et la vérifie : on ne lui en choisit pas d'autre. Pour un IPS ou un xdelta,
+le détail demande **Pour quelle ROM est ce patch ?** :
 
 * **ROMs proposées** : les ROMs identifiées dont le nom ou le titre commence le nom du patch, ou celui de son archive,
   ou celui de son dossier quand ce dossier ne contient que lui (`Traduction CT/patch.ips`). Les noms génériques
@@ -353,6 +374,12 @@ demande **Pour quelle ROM est ce patch ?** :
   traduction (`[tr fr]` chez TOSEC, `(T-En)`, `[T+Eng]`), les ROMs déjà dans cette langue (d'après leurs langues, sinon
   leur pays) passent après les autres, et le disent. Un patch `Jeu (T-En).ips` propose ainsi `Jeu (Japan)` avant
   `Jeu (USA)`.
+* Pour un **xdelta**, la ROM qui porte le nom du fichier à partir duquel il a été fait vient en premier (« Le patch a
+  été fait à partir d'un fichier de ce nom »). Viennent ensuite les ROMs de la taille de ce fichier, ou d'un peu plus
+  (jusqu'à 1 %, 64 Ko au moins : la fin d'une image disque que le patch ne lit pas), la plus proche en premier (« Le
+  patch a été fait à partir d'un fichier de cette taille », « … d'une taille proche »), seulement quand elles sont 5 au
+  plus : une taille que tant de ROMs partagent n'en désigne aucune. Une ROM plus petite que ce fichier n'est jamais
+  proposée, ni appliquée.
 * La **recherche**, au-dessus, cherche par nom ou par CRC32 (au moins 6 chiffres hexadécimaux, avec ou sans `0x`) parmi
   toutes les ROMs identifiées par la simulation, quand aucune ROM proposée n'est la bonne : un titre traduit
   (`Super Mario Frères.ips` pour `Super Mario Bros.`) ou abrégé n'en propose aucune. Tous les mots, dans n'importe quel
@@ -361,11 +388,11 @@ demande **Pour quelle ROM est ce patch ?** :
   recherche.
 * **Forme** n'apparaît que pour une ROM à en-tête copieur (NES, Super Nintendo, Lynx) : le CRC32 avec ou sans l'en-tête,
   et pour une ROM NES à en-tête NES 2.0, le CRC32 sous un ancien en-tête iNES 1.0
-  (voir [NES, Lynx et Super Nintendo](#nes-lynx-et-super-nintendo)). Le fichier entier vient en premier. Un IPS ne dit
-  pas pour laquelle il a été fait : son readme le dit en général. Les patchs NES sont presque toujours faits pour le
-  fichier entier, en-tête compris : une ROM NES identifiée sans son en-tête est proposée sous sa forme entière. Une ROM
-  d'un set sans en-tête n'a qu'une forme : un IPS fait pour le fichier entier s'y appliquerait décalé de 16 octets, sans
-  que rien ne le signale. Gardez pour ces patchs une ROM avec son en-tête.
+  (voir [NES, Lynx et Super Nintendo](#nes-lynx-et-super-nintendo)). Le fichier entier vient en premier. Un IPS ou un
+  xdelta ne dit pas pour laquelle il a été fait : son readme le dit en général. Les patchs NES sont presque toujours
+  faits pour le fichier entier, en-tête compris : une ROM NES identifiée sans son en-tête est proposée sous sa forme
+  entière. Une ROM d'un set sans en-tête n'a qu'une forme : un IPS fait pour le fichier entier s'y appliquerait décalé
+  de 16 octets, sans que rien ne le signale. Gardez pour ces patchs une ROM avec son en-tête.
 
 **Appliquer à cette ROM** enregistre votre choix : la prochaine simulation applique le patch à cette ROM, quoi que
 disent son nom et son readme. Le fichier du patch n'est pas modifié, et un patch rangé dans une archive se choisit
@@ -437,9 +464,9 @@ si ce tri est le dernier.
   appliqués dans « *n* patchs non appliqués », dont l'infobulle donne la liste avec leurs raisons et qu'un clic ouvre
   dans la fenêtre **Patchs** (voir [La liste des patchs](#la-liste-des-patchs)). Sans patch non appliqué, **Voir les
   patchs** ouvre la fenêtre.
-* Le menu contextuel d'une version patchée ouvre la fenêtre sur son patch (**Changer la ROM de ce patch…** pour un IPS,
-  **Voir ce patch…** pour un UPS ou un BPS), et propose **Ne pas appliquer ce patch**, qui écarte le patch et relance
-  la simulation (voir [Ne pas appliquer un patch](#ne-pas-appliquer-un-patch)).
+* Le menu contextuel d'une version patchée ouvre la fenêtre sur son patch (**Changer la ROM de ce patch…** pour un IPS
+  ou un xdelta, **Voir ce patch…** pour un UPS ou un BPS), et propose **Ne pas appliquer ce patch**, qui écarte le patch
+  et relance la simulation (voir [Ne pas appliquer un patch](#ne-pas-appliquer-un-patch)).
 * Dans un [tri partiel](simulation-table.md#trier-une-partie-de-la-simulation), une version patchée suit la case de son
   jeu.
 * Les [exports](exports.md) la décrivent : le rapport nomme son patch, et le DAT de votre collection l'écrit avec ses
@@ -459,9 +486,9 @@ versions patchées (voir [Ligne de commande](command-line.md)). Le dossier des v
 réglages ou du profil ; un dossier refusé arrête `run` comme `patches`, en code 3. Le bilan compte les versions
 patchées et les patchs non appliqués.
 
-`romsieve-cli patches` simule le tri et liste tous ses patchs : ceux qu'il n'applique pas, avec les ROMs proposées,
-ceux qu'il applique et ce qui désigne leur ROM, et ceux que vous avez écartés. Les choix de la fenêtre s'y font aussi,
-enregistrés avec `--yes` : `--link <patch> --rom <ROM>` applique un IPS à une ROM (son nom, ou le CRC32 de la forme
-pour laquelle le patch a été fait, obligatoire pour une ROM à en-tête copieur), `--ignore <patch>` écarte un patch,
-`--auto <patch>` oublie votre choix. `--name-from-notes --yes` écrit le CRC32 dans le nom des IPS appliqués grâce à leur
-readme, pour d'autres outils.
+`romsieve-cli patches` simule le tri et liste tous ses patchs : ceux qu'il n'applique pas, avec les ROMs proposées, ceux
+qu'il applique et ce qui désigne leur ROM, et ceux que vous avez écartés. Les choix de la fenêtre s'y font aussi,
+enregistrés avec `--yes` : `--link <patch> --rom <ROM>` applique un IPS ou un xdelta à une ROM (son nom, ou le CRC32 de
+la forme pour laquelle le patch a été fait, obligatoire pour une ROM à en-tête copieur), `--ignore <patch>` écarte un
+patch, `--auto <patch>` oublie votre choix. `--name-from-notes --yes` écrit le CRC32 dans le nom des IPS appliqués grâce
+à leur readme, pour d'autres outils.
