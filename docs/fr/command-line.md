@@ -270,7 +270,7 @@ RetroAchievements** est coché dans les réglages ou le profil.
 | `--dat-only <nom>` | Ne trie qu'avec ce DAT du lot, désigné par le nom de son en-tête, sans tenir compte des majuscules. Répétable ; remplace les DAT décochés des réglages. Un nom absent du lot est refusé (code 2), avec les noms du lot |
 | `--dir-dat-mirror` | Place le dossier de chaque DAT du lot sous les dossiers de son chemin dans le dossier ou l'archive de DAT. Refusé (code 2) quand **Un dossier par DAT** est décoché dans les réglages, ou avec un frontend (`--frontend`, ou celui des réglages) |
 | `--chd <dossier>` | Dossier des CHD d'une collection MAME, s'ils ne sont pas dans la source |
-| `--patches <dossier>` | Dossier des [patchs](patches.md) (IPS, UPS, BPS, xdelta) à appliquer aux ROMs identifiées, même quand **Appliquer les patchs** est décoché dans les réglages |
+| `--patches <dossier>` | Dossier des [patchs](patches.md) (IPS, UPS, BPS, xdelta, PPF) à appliquer aux ROMs identifiées, même quand **Appliquer les patchs** est décoché dans les réglages |
 | `--patch-only` | N'écrit que les versions patchées des jeux qui en ont : ni leur ROM d'origine, ni (avec le 1G1R) la ROM retenue pour leur jeu |
 | `--no-patches` | N'applique aucun patch, sans changer le dossier des patchs des réglages (refusé avec `--patches`, code 2) |
 | `--categories <fichier>` | Fichier de catégories des machines MAME (`catver.ini`, `catlist.ini`) |

@@ -63,14 +63,16 @@ folder it reads as it is: each DAT goes into the folder the frontend gives its p
 multi-disk games get the playlists and folders it expects, and RomSieve warns about the archives it would not read.
 A whole pack of DATs sorted in one pass gives the `roms/` folder directly.
 
-**Patches.** Give RomSieve a folder of IPS, UPS or BPS patches (translations, fixes, hacks): each patch whose original
-ROM is identified in your collection gives a patched version, written next to the original, or in a folder of its
-own, while the original is never modified.
-UPS and BPS patches are matched by the checksum they record, IPS patches by the CRC32 in their name or in their readme,
-with or without a copier header. The Patches window shows every patch: choose the ROM of an IPS that gives none (from
-the ROMs its name proposes, or a search), or set aside a patch you do not want. RomSieve remembers your choices, and
-your patch files are only renamed if you ask for it. A translation of a Japanese release is applied even when 1G1R
-keeps another release, and you can write the patched versions only.
+**Patches.** Give RomSieve a folder of IPS, UPS, BPS, xdelta or PPF patches (translations, fixes, hacks): each patch
+whose original ROM is identified in your collection gives a patched version, written next to the original, or in a
+folder of its own, while the original is never modified. A game on disc (`.cue` or `.gdi` and its tracks) is patched as
+a whole, ready to start: its patched tracks, a copy of the others, and a descriptor that names them.
+UPS and BPS patches are matched by the checksum they record, a PPF by the extract of its ROM when it holds one, the
+others by the CRC32 in their name or in their readme, with or without a copier header. The Patches window shows every
+patch: choose the ROM of a patch that does not designate its own (from the ROMs RomSieve proposes, or a search), or set
+aside a patch you do not want. RomSieve remembers your choices, and your patch files are only renamed if you ask for it.
+A translation of a Japanese release is applied even when 1G1R keeps another release, and you can write the patched
+versions only.
 
 **RetroAchievements.** With the key of your [RetroAchievements](https://retroachievements.org) account, RomSieve
 downloads, on request only, the hashes of the dumps that trigger achievements, then compares the files of your No-Intro

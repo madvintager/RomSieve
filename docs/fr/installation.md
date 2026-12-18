@@ -96,7 +96,7 @@ sudo pacman -S libx11 libice libsm fontconfig icu openssl
 * Les **journaux des exécutions** gardent toutes les lignes du journal de chaque simulation, tri ou annulation lancé
   depuis l'interface, dont le panneau ne montre que les dernières ; la fin de l'exécution donne le chemin de son
   fichier. RomSieve garde les 20 derniers.
-* Vos **choix pour les patchs** (la ROM d'un IPS, un patch écarté) sont faits dans la fenêtre
+* Vos **choix pour les patchs** (la ROM d'un patch, un patch écarté) sont faits dans la fenêtre
   [Patchs](patches.md#vos-choix) ou par `romsieve-cli patches`, et valent pour tous les profils.
 * Les **rapports d'erreur** ne sont écrits qu'après une erreur inattendue (voir [Dépannage](troubleshooting.md)).
   Vous pouvez les supprimer à tout moment.

@@ -268,7 +268,7 @@ checked in the settings or the profile.
 | `--dat-only <name>` | Only sorts with this DAT of the lot, named by the name of its header, case ignored. Repeatable; replaces the DATs unchecked in the settings. A name the lot does not have is refused (code 2), with the names of the lot |
 | `--dir-dat-mirror` | Places the folder of each DAT of the lot under the folders of its path in the folder or the archive of DATs. Refused (code 2) when **A folder per DAT** is unchecked in the settings, or with a frontend (`--frontend`, or that of the settings) |
 | `--chd <folder>` | Folder of the CHDs of a MAME collection, when they are not in the source |
-| `--patches <folder>` | Folder of the [patches](patches.md) (IPS, UPS, BPS, xdelta) to apply to the identified ROMs, even when **Apply the patches** is unchecked in the settings |
+| `--patches <folder>` | Folder of the [patches](patches.md) (IPS, UPS, BPS, xdelta, PPF) to apply to the identified ROMs, even when **Apply the patches** is unchecked in the settings |
 | `--patch-only` | Only writes the patched versions of the games that have one: neither their original ROM, nor (with 1G1R) the ROM kept for their game |
 | `--no-patches` | Applies no patch, without changing the folder of the patches of the settings (refused with `--patches`, code 2) |
 | `--categories <file>` | Category file of the MAME machines (`catver.ini`, `catlist.ini`) |
