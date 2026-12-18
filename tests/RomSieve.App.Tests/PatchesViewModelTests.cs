@@ -594,6 +594,32 @@ public sealed class PatchesViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task APatchOfAFormatNotSupported_ShouldBeUnfixable_AndSetAsideLikeAnyOther()
+    {
+        WriteJapanAndUsa();
+        var patch = new byte[] { 0xD6, 0xC3, 0xC4, 0x00, 0x00, 1, 2, 3 };
+        _temp.WriteBytes("patches/Game (T-En).xdelta", patch);
+        var window = await LoadAsync();
+
+        var row = Row(window, "Game (T-En).xdelta");
+        row.State.Should().Be(PatchRowState.Unfixable);
+        row.StatusText.Should().Be("Format de patch non pris en charge : xdelta");
+        row.IsIps.Should().BeFalse();
+        row.CanChoose.Should().BeFalse("RomSieve cannot apply it to any ROM");
+        row.ApplyTooltip.Should().Contain("format non pris en charge");
+        row.Origins.Should().BeEmpty();
+        row.CanIgnore.Should().BeTrue("setting it aside silences it");
+
+        await window.IgnoreCommand.ExecuteAsync(null);
+
+        LinkOf(patch)!.Kind.Should().Be(PatchLinkKind.Ignored);
+        row.State.Should().Be(PatchRowState.Ignored);
+        await SimulateAsync();
+        _result!.Stats.UnappliedPatches.Should().BeEmpty("a patch set aside is no longer counted");
+        _result.IgnoredPatches.Should().ContainSingle().Which.File.DisplayName.Should().Be("Game (T-En).xdelta");
+    }
+
+    [Fact]
     public async Task APatchSetAside_ShouldStayOutOfTheNextSimulation_AndComeBackWhenItsChoiceIsForgotten()
     {
         WriteJapanAndUsa();

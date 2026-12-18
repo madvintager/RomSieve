@@ -270,9 +270,37 @@ public sealed record PatchUndoResult(PatchRenameResult Renaming, LocalizedMessag
 /// <param name="Size">Size of the patch.</param>
 public readonly record struct PatchKey(string Sha1, long Size)
 {
-    /// <summary>The key of a patch read whole in memory: the only way it is computed.</summary>
+    /// <summary>The key of a patch read whole in memory: with <see cref="OfAsync"/>, the only ways it is computed.</summary>
     public static PatchKey Of(ReadOnlySpan<byte> patch) =>
         new(Convert.ToHexStringLower(SHA1.HashData(patch)), patch.Length);
+
+    /// <summary>
+    /// The key of a patch read in a stream to its end, the same as <see cref="Of"/> gives for its bytes, whatever its size;
+    /// its first bytes are copied into <paramref name="start"/>, as many as it holds and the patch has.
+    /// </summary>
+    /// <returns>The key, and the number of bytes copied into <paramref name="start"/>.</returns>
+    public static async Task<(PatchKey Key, int StartLength)> OfAsync(Stream patch, Memory<byte> start, CancellationToken cancellationToken = default)
+    {
+        using var sha1 = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        var buffer = new byte[81920];
+        long length = 0;
+        var startLength = 0;
+        int read;
+        while ((read = await patch.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (startLength < start.Length)
+            {
+                var taken = Math.Min(read, start.Length - startLength);
+                buffer.AsMemory(0, taken).CopyTo(start[startLength..]);
+                startLength += taken;
+            }
+
+            sha1.AppendData(buffer, 0, read);
+            length += read;
+        }
+
+        return (new PatchKey(Convert.ToHexStringLower(sha1.GetHashAndReset()), length), startLength);
+    }
 
     /// <summary>Whether <paramref name="sha1"/> is written the way <see cref="Of"/> writes it.</summary>
     public static bool IsValidSha1(string? sha1) =>

@@ -91,8 +91,9 @@ public sealed class SourceScanner
 
     /// <summary>
     /// Patches of the patch folder (<see cref="SortConfig.PatchDir"/>), read recursively: the files with the extension
-    /// of a patch (<see cref="PatchService.Extensions"/>), and the members with such an extension of its ZIP, 7z and
-    /// RAR archives. Their signature is read later, with the rest of the patch (<see cref="PatchMatcher"/>). The texts that
+    /// of a patch (<see cref="PatchService.IsPatchFileName"/>, of a format RomSieve applies or only reports), and the
+    /// members with such an extension of its ZIP, 7z and RAR archives. Their signature is read later, with the rest of the
+    /// patch (<see cref="PatchMatcher"/>). The texts that
     /// may come with them (<see cref="PatchService.NoteExtensions"/>, at most <see cref="PatchService.MaxNoteSize"/>
     /// bytes), on the disk and in the same archives, are listed too: they are only read for a patch that gives no CRC32.
     /// In the order of their paths, then of their members.
@@ -128,7 +129,7 @@ public sealed class SourceScanner
                 lastReportMs = sw.ElapsedMilliseconds;
             }
 
-            if (PatchService.HasPatchExtension(path))
+            if (PatchService.IsPatchFileName(path))
             {
                 patches.Add(new PatchFile(path));
             }
@@ -145,7 +146,7 @@ public sealed class SourceScanner
                 {
                     var members = _headerCache?.GetArchiveMembers(path, _checksumService) ?? _checksumService.GetArchiveMembers(path);
                     patches.AddRange(members
-                        .Where(m => PatchService.HasPatchExtension(m.MemberName))
+                        .Where(m => PatchService.IsPatchFileName(m.MemberName))
                         .Select(m => new PatchFile(path, m.MemberName)));
                     notes.AddRange(members
                         .Where(m => PatchService.HasNoteExtension(m.MemberName) && m.Size <= PatchService.MaxNoteSize)
@@ -218,7 +219,7 @@ public sealed class SourceScanner
         (overlap == PathOverlap.Identical
             ? PathOrganizerService.IsInsideDirectory(path, source)
             : PathOrganizerService.IsInsideDirectory(path, patchDir))
-        && (overlap == PathOverlap.DestinationInsideSource || PatchService.HasPatchExtension(path));
+        && (overlap == PathOverlap.DestinationInsideSource || PatchService.IsPatchFileName(path));
 
     /// <summary>Warns about what a listing skipped: the folders it could not read, the links to a folder it did not follow.</summary>
     private void ReportSkips(FileTreeSkips skips)

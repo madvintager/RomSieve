@@ -28,6 +28,71 @@ public sealed class PatchService : IPatchService
         Extensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Extensions of the patch files of a format RomSieve does not apply, with the name of their format, never
+    /// translated: they are read only to be reported (<see cref="UnsupportedFormatOf"/>).
+    /// </summary>
+    private static readonly Dictionary<string, string> UnsupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".xdelta"] = "xdelta",
+        [".xdelta3"] = "xdelta",
+        [".xd3"] = "xdelta",
+        [".vcdiff"] = "xdelta",
+        [".delta"] = "xdelta",
+        [".ppf"] = "PPF",
+        [".aps"] = "APS",
+        [".ebp"] = "EBP",
+        [".rup"] = "RUP",
+        [".bdf"] = "BSDiff",
+        [".bsdiff"] = "BSDiff",
+        [".pmsr"] = "PMSR",
+        [".dps"] = "DPS"
+    };
+
+    /// <summary>
+    /// Signatures of the formats RomSieve does not apply, with the name of their format: they name the format of a file
+    /// whatever its extension (an xdelta 1.x file has the extension of an xdelta 3 one).
+    /// </summary>
+    private static readonly (byte[] Signature, string Format)[] UnsupportedSignatures =
+    [
+        ([0xD6, 0xC3, 0xC4], "xdelta"),
+        ("%XDZ"u8.ToArray(), "xdelta 1"),
+        ("PPF"u8.ToArray(), "PPF"),
+        ("APS1"u8.ToArray(), "APS"),
+        ("NINJA2"u8.ToArray(), "RUP"),
+        ("BSDIFF40"u8.ToArray(), "BSDiff"),
+        ("PMSR"u8.ToArray(), "PMSR")
+    ];
+
+    /// <summary>Number of bytes <see cref="UnsupportedFormatOf"/> needs to recognize a signature.</summary>
+    public const int UnsupportedSignatureLength = 8;
+
+    /// <summary>
+    /// Whether <paramref name="fileName"/> is a patch file, of a format RomSieve applies or not, case ignored: the files
+    /// the patch folder lists (<see cref="Pipeline.SourceScanner.ScanPatchFolder"/>), and those a scan of a source that
+    /// is the patch folder leaves out.
+    /// </summary>
+    public static bool IsPatchFileName(string fileName) =>
+        HasPatchExtension(fileName) || UnsupportedExtensions.ContainsKey(Path.GetExtension(fileName));
+
+    /// <summary>
+    /// Name of the format of a patch RomSieve does not apply (<c>xdelta</c>, <c>PPF</c>…), from the first bytes of the file
+    /// (<see cref="UnsupportedSignatureLength"/>), then from its extension; <see langword="null"/> for a file of neither,
+    /// such as an IPS whose signature is damaged.
+    /// </summary>
+    public static string? UnsupportedFormatOf(string fileName, ReadOnlySpan<byte> start)
+    {
+        foreach (var (signature, format) in UnsupportedSignatures)
+        {
+            if (start.StartsWith(signature))
+            {
+                return format;
+            }
+        }
+
+        return UnsupportedExtensions.GetValueOrDefault(Path.GetExtension(fileName));
+    }
+
+    /// <summary>
     /// Extensions of the texts that may come with a patch and give the CRC32 of its origin, a readme
     /// (<see cref="Pipeline.PatchMatcher"/>).
     /// </summary>

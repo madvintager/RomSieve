@@ -24,8 +24,11 @@ by its checksum (CRC32), which needs a [DAT file](naming-conventions-and-dats.md
 The format is read from the content of the file, not only from its extension. UPS and BPS are the safest: they only
 apply to the right ROM and check their result. A damaged or truncated patch is refused before it is applied.
 
-The other formats (xdelta, PPF, APS, BSDiff…) are not supported: their files are ignored. MAME arcade sets and the
-software of MAME software lists are never patched.
+The xdelta (`.xdelta`, `.xdelta3`, `.xd3`, `.vcdiff`, `.delta`), PPF (`.ppf`), APS (`.aps`), EBP (`.ebp`), RUP
+(`.rup`), BSDiff (`.bdf`, `.bsdiff`), PMSR (`.pmsr`) and DPS (`.dps`) formats are not supported: their files are never
+applied, but each one is reported among the patches not applied, with its format, and can be set aside. The format is
+recognized from the signature of the file when it has one, otherwise from its extension: a PPF named `.ips` is reported
+as a PPF. MAME arcade sets and the software of MAME software lists are never patched.
 
 ## Folder of the patches
 
@@ -33,11 +36,13 @@ In the **Collection** step, the **Patches** card has the **Folder of the patches
 It is always shown, whatever the convention. Next to its title, **Manage patches…** opens the **Patches** window on the
 last simulation (see [The Patches window](#the-patches-window)); it is greyed out until a simulation found patches.
 
-* The folder is read with its **subfolders**. Only the `.ips`, `.ips32`, `.ups` and `.bps` files are read, and the
-  `.txt` and `.nfo` texts that may give the original ROM of an IPS (see [Matching](#matching)).
+* The folder is read with its **subfolders**. Only the `.ips`, `.ips32`, `.ups` and `.bps` files are applied; those of
+  the formats not supported (see [Supported formats](#supported-formats)) are read to be reported. The `.txt` and `.nfo`
+  texts that may give the original ROM of an IPS are read too (see [Matching](#matching)).
 * The patches stored in ZIP, 7z or RAR **archives** of the folder are read too.
 * The folder may be inside the source: its files are not sorted as files of the collection. If it is the source
-  itself, only the patches are set aside, and your ROMs are sorted as usual.
+  itself, only the patches are set aside, those of a format not supported included, and your ROMs are sorted as
+  usual.
 * The destination must not overlap the folder of the patches, either way: under the **Output** step, a line says so
   (*Overlaps the patches*), and both the simulation and the sort are refused. A purge never touches the folder of the
   patches.
@@ -267,7 +272,8 @@ A patch that gives no patched version has its line in the log, with its reason:
 | No ROM of the DAT has this CRC32: the patch was made for another dump or for a hack | Look for the ROM the readme of the patch asks for; for an IPS, choose a ROM for it in the **Patches** window |
 | No ROM of the DAT has this CRC32: … or for another form of the ROM than the one the DAT describes (with another copier header, or without) | For the NES, the Lynx or the Super Nintendo, the patch may have been made for the ROM with a header (or another header) when the DAT describes it without, or the reverse: a DAT of the other form will name it. For an IPS, choose its ROM and its **Form** in the **Patches** window |
 | Neither the name of the IPS patch nor a text that comes with it gives the CRC32 of the original ROM | Choose its ROM in the **Patches** window (see [Choosing the ROM of a patch](#choosing-the-rom-of-a-patch)) |
-| Unreadable patch | The file is truncated, damaged, or of another format |
+| Unreadable patch | The file is truncated, damaged, or is not a patch |
+| Unsupported patch format: *format* | RomSieve cannot apply this format (xdelta, PPF…): apply the patch with another tool, or set it aside to stop seeing it |
 | The name of the patch gives the CRC32 of several ROMs of the source | Choose the right ROM in the **Patches** window |
 | A readme gives the CRC32 of several ROMs of the source | Choose the right ROM in the **Patches** window |
 | A readme gives the CRC32 of a ROM with and without its copier header | Choose in the **Patches** window the form it was made for |
@@ -300,8 +306,8 @@ On the left, the patches are grouped by state:
   designate it;
 * **Automatic choice** (↺): the patches whose choice you just forgot; the next simulation will tell what they do;
 * **Set aside** (–): the patches you set aside;
-* **Cannot be fixed** (✗): a UPS or a BPS whose ROM is missing, a patch that cannot be read… The detail gives the
-  reason.
+* **Cannot be fixed** (✗): a UPS or a BPS whose ROM is missing, a patch that cannot be read or whose format is not
+  supported… The detail gives the reason.
 
 The **search** above the list keeps the patches whose name or folder holds every word, in any order (`-word` leaves
 out): `FF3 extra` only shows the patches of the `Extra & Visual Patches` folder of FF3. The groups, their counts and

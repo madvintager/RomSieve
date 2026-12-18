@@ -329,6 +329,28 @@ public sealed class CliPatchTests : IDisposable
     }
 
     [Fact]
+    public async Task Patches_ShouldListAPatchOfAFormatNotSupported_WithItsReason_AndSetItAside()
+    {
+        _temp.WriteBytes("patches/Game (T-En).xdelta", [0xD6, 0xC3, 0xC4, 0x00, 0x00, 1, 2, 3]);
+        _temp.WriteBytes("patches/Game (T-Fr).ppf", [.. Ascii("PPF30"), 2, .. new byte[58]]);
+
+        var result = await RunAsync("patches", "--patches", _patches);
+
+        result.ExitCode.Should().Be(ExitCodes.Success, result.Error);
+        result.Output.Should().Contain("2 patched versions, 3 patches not applied, 0 patches set aside.");
+        result.Output.Should().Contain("Not applied, Game (T-En).xdelta: Unsupported patch format: xdelta");
+        result.Output.Should().Contain("Not applied, Game (T-Fr).ppf: Unsupported patch format: PPF");
+        DestinationFiles().Should().BeEmpty();
+
+        var ignored = await RunAsync("patches", "--patches", _patches, "--ignore", "Game (T-En).xdelta", "--yes");
+
+        ignored.ExitCode.Should().Be(ExitCodes.Success, ignored.Error);
+        var listed = await RunAsync("patches", "--patches", _patches);
+        listed.Output.Should().Contain("2 patched versions, 2 patches not applied, 1 patch set aside.");
+        listed.Output.Should().Contain("Set aside, Game (T-En).xdelta");
+    }
+
+    [Fact]
     public async Task Patches_NameFromNotes_ShouldShowTheNewNames_AndRenameOnlyWithYes()
     {
         var ips = WriteIpsWithReadme();

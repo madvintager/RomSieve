@@ -30,6 +30,8 @@ namespace RomSieve.Core.Services;
 /// <item>The patched version is named after its origin, with a label of its patch in brackets
 /// (<see cref="PatchedName"/>). It goes into the folder of the origin, just before it in the list (a move leaves the
 /// source after the patched version is written).</item>
+/// <item>A patch of a format RomSieve does not apply (xdelta, PPF…, <see cref="PatchService.UnsupportedFormatOf"/>) is
+/// only reported, or set aside by the user: it is read for its key alone, in a stream.</item>
 /// </list>
 /// A patch that gives no patched version is reported (<see cref="Unapplied"/>, a line of the log each).
 /// </summary>
@@ -122,8 +124,11 @@ public sealed partial class PatchMatcher
     {
         progress?.Report(new SortProgress(0, 0, 0, 0, 0.0, LocalizedMessage.Create("progress.reading_patches")));
         var patches = folder.Patches;
-        CountPatchesByFolder(patches);
-        IndexNotes(folder);
+
+        // A patch of a format RomSieve does not apply gives no version: the labels and the readmes of the others ignore it
+        var applicable = patches.Where(p => PatchService.HasPatchExtension(p.DisplayName)).ToList();
+        CountPatchesByFolder(applicable);
+        IndexNotes(folder with { Patches = applicable });
         var read = new List<ReadPatch>();
         foreach (var patch in patches)
         {
@@ -309,6 +314,12 @@ public sealed partial class PatchMatcher
 
     private async Task<ReadPatch?> ReadAsync(PatchFile patch, CancellationToken cancellationToken)
     {
+        if (!PatchService.HasPatchExtension(patch.DisplayName))
+        {
+            await ReadUnsupportedAsync(patch, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+
         byte[] bytes;
         try
         {
@@ -344,7 +355,13 @@ public sealed partial class PatchMatcher
 
         if (format is not { } detected)
         {
-            Refuse(patch, LocalizedMessage.Create("reason.patch_unreadable", ("error", LocalizedMessage.Create("patch.error_signature"))));
+            // The signature of a format RomSieve does not apply, under the extension of one it applies, is named
+            var unsupported = PatchService.UnsupportedFormatOf(
+                string.Empty,
+                bytes.AsSpan(0, Math.Min(bytes.Length, PatchService.UnsupportedSignatureLength)));
+            Refuse(patch, unsupported is not null
+                ? LocalizedMessage.Create("reason.patch_unsupported_format", ("format", unsupported))
+                : LocalizedMessage.Create("reason.patch_unreadable", ("error", LocalizedMessage.Create("patch.error_signature"))));
             return null;
         }
 
@@ -400,6 +417,41 @@ public sealed partial class PatchMatcher
 
         Refuse(patch, LocalizedMessage.Create("reason.patch_no_crc"));
         return null;
+    }
+
+    /// <summary>
+    /// A patch of a format RomSieve does not apply (<see cref="PatchService.UnsupportedFormatOf"/>): read in a stream for
+    /// its key alone, whatever its size (an xdelta of a disc may weigh hundreds of megabytes), so that the user may set it
+    /// aside; otherwise reported with its format.
+    /// </summary>
+    private async Task ReadUnsupportedAsync(PatchFile patch, CancellationToken cancellationToken)
+    {
+        PatchKey key;
+        var start = new byte[PatchService.UnsupportedSignatureLength];
+        int startLength;
+        try
+        {
+            await using Stream stream = patch.ArchiveMember is { } member
+                ? _checksumService.OpenArchiveMember(patch.SourcePath, member)
+                : new FileStream(patch.SourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+            (key, startLength) = await PatchKey.OfAsync(stream, start, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Refuse(patch, LocalizedMessage.Create("reason.patch_unreadable", ("error", LocalizedMessage.Verbatim(ex.Message))));
+            return;
+        }
+
+        _keys[patch] = key;
+        if (_links.GetValueOrDefault(key)?.Kind == PatchLinkKind.Ignored)
+        {
+            _ignored.Add(new IgnoredPatch(patch, key, null));
+            _log(LogLevel.Info, LocalizedMessage.Create("log.patch_ignored", ("name", patch.DisplayName)));
+            return;
+        }
+
+        var format = PatchService.UnsupportedFormatOf(patch.DisplayName, start.AsSpan(0, startLength)) ?? Path.GetExtension(patch.DisplayName);
+        Refuse(patch, LocalizedMessage.Create("reason.patch_unsupported_format", ("format", format)));
     }
 
     private void Refuse(PatchFile patch, LocalizedMessage reason, IReadOnlyList<PatchOriginSuggestion>? suggestions = null) =>
