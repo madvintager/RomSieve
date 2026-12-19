@@ -228,6 +228,23 @@ public interface ISortProcessorService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Says which files of a torrent to download, on the DAT of <paramref name="config"/> alone: each file is matched by
+    /// its name with a game of the DAT, then the releases the torrent holds are selected as a sort of the whole torrent
+    /// would select them (filters, 1G1R, complete sets). The content of no file is read, nothing is downloaded, and
+    /// nothing is written at a path of the torrent. With <paramref name="output"/>, the list of the files chosen and the
+    /// report are written, whole or not at all; nothing is written when no file is chosen. MAME sets and software lists
+    /// are refused by a <see cref="TorrentCatalogException"/>, an output that would replace the torrent, the DAT or the
+    /// other output by an <see cref="InvalidOperationException"/>.
+    /// </summary>
+    Task<TorrentSelectionResult> SelectTorrentFilesAsync(
+        SortConfig config,
+        TorrentFileList torrent,
+        TorrentSelectionOutput? output = null,
+        IProgress<SortProgress>? progress = null,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Selects again the releases of one game (<paramref name="gameItems"/>), after a manual 1G1R choice.
     /// <paramref name="allItems"/>, every item of the run, lets the MAME sets the game needs (BIOS, devices) be kept.
     /// </summary>

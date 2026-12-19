@@ -53,6 +53,10 @@ convention, filters, 1G1R and folder in the destination. Only the DATs the sourc
 ROM, RomSieve can audit a DAT or a whole pack, in a window or from the command line: what your settings keep of each
 game and why, and which games several DATs of the pack share.
 
+**Choose before you download.** Give RomSieve a `.torrent` file and its DAT: from the names alone, it applies your filters
+and 1G1R to the releases the torrent holds, and writes the list of the files to download, for aria2 or as plain paths,
+with their size out of the whole torrent. It downloads nothing itself, and a sort leaves out the files still being downloaded.
+
 **Several sources in one sort.** A collection spread over several disks, a NAS and a folder of recent downloads is
 sorted in one pass: add each folder as a source, and 1G1R, multi-disk sets, MAME sets and the exports cover them all, as
 if they were one folder. A file found in two sources is written once, and a sort never starts while one of its sources
@@ -102,6 +106,7 @@ romsieve-cli run --source /roms/incoming --source /mnt/nas/roms --execute
 romsieve-cli run --patches /roms/patches --patch-only --execute
 romsieve-cli patches --patches /roms/patches --link "Game (T-Fr).ips" --rom "Game (Japan).sfc" --yes
 romsieve-cli audit --dat /dats/TOSEC --dat-recursive --output audit.csv
+romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --output list.txt
 romsieve-cli retroachievements update --dat "Nintendo - Game Boy.dat"
 romsieve-cli undo --yes
 ```

@@ -12,7 +12,8 @@ namespace RomSieve.Cli;
 /// <summary>
 /// Command line of RomSieve: <c>run</c> (simulation by default, real sort with <c>--execute</c>), <c>undo</c>
 /// (undo of the last real sort), <c>dat</c> (filtered DAT of the catalog alone, without source), <c>audit</c> (report of
-/// what the options keep of each game of the catalog alone, and of the ROMs several DATs share), <c>quarantine</c> (size of the quarantine of the purges of a destination, emptied
+/// what the options keep of each game of the catalog alone, and of the ROMs several DATs share), <c>torrent</c> (files of a
+/// torrent to download, chosen on the catalog alone), <c>quarantine</c> (size of the quarantine of the purges of a destination, emptied
 /// with <c>--empty --yes</c>), <c>profiles</c> (list of the configuration profiles) and <c>patches</c> (the patches of a
 /// simulation, the choices of the user recorded with <c>--link --rom</c>, <c>--ignore</c> and <c>--auto</c> plus
 /// <c>--yes</c>, and the CRC32 of their readme written in the name of the IPS with <c>--name-from-notes --yes</c>). The
@@ -20,7 +21,7 @@ namespace RomSieve.Cli;
 /// <c>config.json</c> or from a profile saved by the interface, read by <see cref="SortSettingsSerializer"/> as
 /// the interface reads them; the messages are translated (<c>--lang</c>).
 /// </summary>
-public sealed class CliApplication
+public sealed partial class CliApplication
 {
     private static readonly string[] TransferModeNames = ["copy", "move", "hardlink", "symlink", "zip"];
 
@@ -277,7 +278,7 @@ public sealed class CliApplication
 
         var root = new RootCommand(Tr("cli.description"))
         {
-            _configOption, _langOption, _quietOption, run, undo, dat, audit, quarantine, profiles, patches, retroAchievements
+            _configOption, _langOption, _quietOption, run, undo, dat, audit, BuildTorrentCommand(), quarantine, profiles, patches, retroAchievements
         };
 
         // System.CommandLine does not translate the description of its help option in every language
@@ -613,7 +614,7 @@ public sealed class CliApplication
         return ExitCodes.Success;
     }
 
-    /// <summary>The catalog of a command that reads the DAT alone (<c>dat</c>, <c>audit</c>), and the DATs of its lot.</summary>
+    /// <summary>The catalog of a command that reads the DAT alone (<c>dat</c>, <c>audit</c>, <c>torrent</c>), and the DATs of its lot.</summary>
     private sealed record PreparedCatalog(SortConfig Config, ServiceProvider Services, IReadOnlyList<DatFolderEntry>? Lot);
 
     /// <summary>

@@ -1046,6 +1046,11 @@
                           ToolTip.Tip="{Binding I18n[panel4.tooltip_catalog_audit]}"
                           ToolTip.ShowOnDisabled="True"
                           Command="{Binding Export.OpenCatalogAuditCommand}" />
+                <MenuItem x:Name="MenuExportTorrent"
+                          Header="{Binding I18n[panel4.btn_export_torrent]}"
+                          ToolTip.Tip="{Binding I18n[panel4.tooltip_export_torrent]}"
+                          ToolTip.ShowOnDisabled="True"
+                          Command="{Binding Export.SelectTorrentFilesCommand}" />
               </MenuFlyout>
             </DropDownButton.Flyout>
           </DropDownButton>

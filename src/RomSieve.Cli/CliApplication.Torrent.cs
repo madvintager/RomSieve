@@ -1,0 +1,142 @@
+using System.CommandLine;
+using Microsoft.Extensions.DependencyInjection;
+using RomSieve.Core.Abstractions;
+using RomSieve.Core.Models;
+using RomSieve.Core.Services;
+
+namespace RomSieve.Cli;
+
+// The torrent command: the files of a torrent to download, chosen on the DAT alone
+public sealed partial class CliApplication
+{
+    private const string Aria2FormatName = "aria2";
+    private const string PathsFormatName = "paths";
+
+    private readonly Option<string> _torrentOption = new("--torrent", "-t") { Required = true };
+    private readonly Option<string?> _torrentOutputOption = new("--output", "-o");
+    private readonly Option<string?> _torrentFormatOption = new("--format");
+    private readonly Option<string?> _torrentReportOption = new("--report");
+
+    private Command BuildTorrentCommand()
+    {
+        _torrentOption.Description = Tr("cli.option_torrent");
+        _torrentOption.HelpName = Tr("cli.help_file");
+        _torrentOutputOption.Description = Tr("cli.option_output_torrent");
+        _torrentOutputOption.HelpName = Tr("cli.help_file");
+        _torrentFormatOption.Description = Tr("cli.option_torrent_format");
+        _torrentFormatOption.AcceptOnlyFromAmong(Aria2FormatName, PathsFormatName);
+        _torrentReportOption.Description = Tr("cli.option_torrent_report");
+        _torrentReportOption.HelpName = Tr("cli.help_file");
+
+        var torrent = new Command("torrent", Tr("cli.command_torrent"))
+        {
+            _profileOption, _datOption, _datRecursiveOption, _datOnlyOption, _torrentOption, _torrentOutputOption, _torrentFormatOption,
+            _torrentReportOption
+        };
+        torrent.SetAction((parseResult, cancellationToken) => SelectTorrentFilesAsync(parseResult, cancellationToken));
+        return torrent;
+    }
+
+    /// <summary>
+    /// Says which files of a torrent to download: those of the releases the configuration (or a profile) keeps, chosen on
+    /// the DAT alone. With <c>--output</c>, writes their list for aria2 or their paths, and a CSV report with
+    /// <c>--report</c>; without it, only the summary, which is written even with <c>--quiet</c>. Nothing is downloaded.
+    /// </summary>
+    private async Task<int> SelectTorrentFilesAsync(ParseResult parseResult, CancellationToken cancellationToken)
+    {
+        var quiet = parseResult.GetValue(_quietOption);
+        var torrentPath = parseResult.GetValue(_torrentOption)!;
+        var outputPath = parseResult.GetValue(_torrentOutputOption);
+        var format = parseResult.GetValue(_torrentFormatOption);
+        var reportPath = parseResult.GetValue(_torrentReportOption);
+        if (outputPath is null && (format is not null || reportPath is not null))
+        {
+            return Fail(ExitCodes.InvalidArguments, Tr("cli.torrent_needs_output"));
+        }
+
+        if (outputPath is not null && !HasExtension(outputPath, ".txt"))
+        {
+            return Fail(ExitCodes.InvalidArguments, Tr("cli.torrent_output_extension", ("path", outputPath)));
+        }
+
+        if (reportPath is not null && !HasExtension(reportPath, ".csv"))
+        {
+            return Fail(ExitCodes.InvalidArguments, Tr("cli.torrent_report_extension", ("path", reportPath)));
+        }
+
+        var (prepared, prepareError) = await PrepareCatalogAsync(parseResult, quiet);
+        if (prepared is null)
+        {
+            return prepareError;
+        }
+
+        using var services = prepared.Services;
+        var log = new SynchronousProgress<LogMessage>(message =>
+        {
+            // The summary says the numbers and the files written
+            if (message.Level is LogLevel.Warn or LogLevel.Error || (!quiet && !message.Message.Key.StartsWith("log.torrent_", StringComparison.Ordinal)))
+            {
+                WriteLine($"[{message.Level.ToTag()}] {_localization.Format(message.Message)}");
+            }
+        });
+
+        TorrentSelectionResult result;
+        var output = outputPath is null
+            ? null
+            : new TorrentSelectionOutput(torrentPath, outputPath, format == PathsFormatName ? TorrentListFormat.Paths : TorrentListFormat.Aria2, reportPath);
+        try
+        {
+            var torrent = services.GetRequiredService<ITorrentReader>().Read(torrentPath, cancellationToken);
+            result = await services.GetRequiredService<ISortProcessorService>().SelectTorrentFilesAsync(
+                prepared.Config, torrent, output, logProgress: log, cancellationToken: cancellationToken);
+        }
+        catch (TorrentReadException ex)
+        {
+            return Fail(ExitCodes.InvalidConfiguration, Tr("cli.torrent_unreadable", ("path", torrentPath), ("error", _localization.Format(ex.Reason))));
+        }
+        catch (Exception ex) when (outputPath is not null && ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return Fail(ExitCodes.CompletedWithErrors, Tr("cli.torrent_write_failed", ("error", ex.Message)));
+        }
+        catch (Exception ex) when (ex is TorrentCatalogException or DatLoadException)
+        {
+            return Fail(ExitCodes.InvalidConfiguration, ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // An output that would replace the torrent, the DAT or the other output
+            return Fail(ExitCodes.InvalidArguments, ex.Message);
+        }
+
+        WriteTorrentSummary(result, prepared.Config);
+        if (result.ChosenCount == 0)
+        {
+            return Fail(ExitCodes.CompletedWithErrors, Tr("cli.torrent_nothing_chosen"));
+        }
+
+        if (output is not null)
+        {
+            WriteLine(Tr("cli.torrent_written", ("path", output.ListPath)));
+            if (reportPath is not null)
+            {
+                WriteLine(Tr("cli.torrent_report_written", ("path", reportPath)));
+            }
+
+            if (output.Format == TorrentListFormat.Aria2)
+            {
+                WriteLine(Tr("torrent.aria2_hint", ("path", output.ListPath)));
+            }
+        }
+
+        return ExitCodes.Success;
+    }
+
+    private void WriteTorrentSummary(TorrentSelectionResult result, SortConfig config)
+    {
+        var lines = result.DescribeSummary(ReleaseSelector.Is1G1RActive(config.Filters));
+        for (var index = 0; index < lines.Count; index++)
+        {
+            WriteLine((index == 0 ? string.Empty : "  ") + _localization.Format(lines[index]));
+        }
+    }
+}

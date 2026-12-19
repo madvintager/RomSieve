@@ -114,6 +114,16 @@ dossiers ne sont pas triés. Donnez-vous le droit de lire le dossier, ou choisis
 mène le lien. Les dossiers et fichiers du système (corbeilles, `System Volume Information`, `lost+found`, `Thumbs.db`,
 `.DS_Store`...) sont ignorés sans un mot : ils n'appartiennent jamais à une collection.
 
+### « Fichiers en cours de téléchargement, non triés »
+
+Un autre logiciel écrit encore des fichiers de la source : un fichier `<nom>.aria2` les accompagne, ou leur nom se
+termine par `.!qB`, `.part` ou `.crdownload`. RomSieve les laisse à leur place, avec les autres fichiers de leur jeu sur
+disque, plutôt que de prendre des fichiers tronqués pour de mauvais dumps. Relancez la simulation une fois le
+téléchargement fini. S'il a été abandonné, supprimez le fichier et son fichier `.aria2`.
+
+« Téléchargement peut-être inachevé » n'est qu'une information sur un dossier accompagné d'un fichier `.aria2` : RomSieve
+l'a lu. Voir [Trier les fichiers reçus](exports.md#trier-les-fichiers-recus).
+
 ### « Le DAT … est illisible »
 
 Un DAT est abîmé : souvent un fichier tronqué par un téléchargement, à qui manque sa dernière ligne (`</datafile>`). Le

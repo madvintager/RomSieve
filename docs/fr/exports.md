@@ -1,10 +1,13 @@
 # Exports
 
 Le menu **Exporter**, à droite de la barre d'actions, est disponible après une simulation ou un tri, et dès qu'un
-fichier DAT est choisi pour le DAT filtré du catalogue et l'audit du catalogue. Ses premières entrées exportent les
-résultats de la dernière exécution ; les deux dernières, sous un trait, n'ont besoin que du DAT. Chacune n'est active que si son export est possible, et
+fichier DAT est choisi pour le DAT filtré du catalogue, l'audit du catalogue et le choix des fichiers d'un torrent. Ses
+premières entrées exportent les résultats de la dernière exécution ; les trois dernières, sous un trait, n'ont besoin que
+du DAT. Chacune n'est active que si son export est possible, et
 le menu lui-même dès que l'une d'elles l'est. Aucun export n'est jamais écrit sur le DAT lu : choisir son fichier
 comme cible est refusé, pour que le DAT reste entier.
+
+![Le menu Exporter, avant toute simulation](../images/fr/export_menu.png)
 
 ## Rapport (JSON, CSV)...
 
@@ -162,6 +165,83 @@ L'audit ne vérifie ni l'identification des fichiers ni les transferts : pour eu
 collection. Il garde tous les jeux en mémoire : un pack TOSEC complet (plus de 4 000 DAT, un million de jeux) demande
 environ une minute et 1 Go ; décochez des DAT dans **Choisir les DAT…** pour un audit plus léger.
 
+## Choix dans un torrent (sans source)
+
+L'entrée **Fichiers à télécharger d'un torrent (sans source)...** choisit, parmi les fichiers d'un torrent, ceux que vos
+réglages gardent, **avant de les télécharger** : un torrent qui contient un set entier donne la liste des fichiers utiles, une
+seule version par jeu par exemple. Le choix se fait d'après les noms que donne le fichier `.torrent` et d'après le DAT ;
+RomSieve ne télécharge rien, n'accède pas au réseau et ne pilote aucun autre logiciel. L'entrée est disponible dès qu'un DAT est
+choisi à l'étape Collection, sans simulation.
+
+1. Choisissez le DAT du set à l'étape **Collection**, et vos filtres, vos langues et vos pays comme pour un tri.
+2. **Exporter** → **Fichiers à télécharger d'un torrent (sans source)...**, puis choisissez le fichier `.torrent`. Un
+   lien magnet ne contient pas la liste des fichiers : il faut le fichier lui-même. Un torrent qui
+   n'existe qu'en version 2 du format est refusé.
+3. Choisissez la forme de la liste, un fichier `.txt` dans les deux cas :
+   * **Pour aria2** : une liste à donner à [aria2](https://aria2.github.io/), qui ne télécharge alors que les fichiers
+     choisis : `aria2c --input-file="liste.txt"`. Elle désigne le fichier `.torrent` par son chemin : laissez-le à sa
+     place.
+   * **Chemins** : le chemin de chaque fichier dans le torrent, un par ligne, pour les cocher vous-même dans un autre
+     logiciel.
+4. Choisissez où l'écrire, puis s'il faut écrire un **rapport** à côté (même nom, en `.csv`).
+
+Le message de fin donne le nombre de fichiers à télécharger et leur taille, sur ceux du torrent, puis ce qui mérite un
+coup d'œil : fichiers écartés, fichiers que le DAT ne connaît pas, jeux que le torrent n'a pas. Son texte peut être
+sélectionné, pour copier la commande d'aria2. **Arrêter l'export**, dans le pied de fenêtre, interrompt le choix sans
+rien écrire ; quand aucun fichier n'est choisi, rien n'est écrit non plus, et le message dit pourquoi.
+
+### Comment les fichiers sont choisis
+
+* Un fichier est celui d'un jeu quand il porte le nom d'une de ses ROMs, quand l'archive ou l'image de disque (`.zip`,
+  `.7z`, `.rar`, `.chd`, `.rvz`) porte le nom du jeu, ou quand il est dans un dossier qui porte ce nom. Les majuscules ne
+  comptent pas, mais le nom doit être le même : prenez un DAT d'une date proche de celle du torrent, surtout quand
+  beaucoup de fichiers sont inconnus.
+* Un fichier non compressé doit aussi avoir la taille que donne le DAT, à un en-tête copieur près : une autre taille
+  signale une autre version. La taille d'une archive, d'un CHD ou d'un RVZ n'apprend rien : seul son nom compte.
+* Le 1G1R choisit **parmi les versions que contient le torrent**, comme le ferait un tri du torrent entier. Quand le DAT
+  en a une meilleure, le fichier est choisi quand même, et le rapport nomme cette version.
+* Un fichier d'accompagnement qui porte le nom d'un jeu (un `.sbi`, par exemple) suit son jeu.
+* Un fichier que le DAT ne connaît pas n'est jamais choisi : le rapport les liste tous.
+* Avec un [lot de DAT](naming-conventions-and-dats.md#plusieurs-dat), un nom que plusieurs DAT connaissent revient à
+  celui dont son dossier ou le torrent porte le nom, sinon à celui qui connaît le plus de fichiers de son dossier. Si rien ne
+  les départage, le fichier est choisi dès que l'un de ces DAT garde son jeu.
+
+### Ce que ce choix ne fait pas
+
+* **Une archive qui contient un set entier** n'est qu'un seul fichier du torrent : rien ne peut y être choisi. Quand aucun
+  fichier ne porte le nom d'un jeu, le message le dit.
+* **Les DAT MAME et les listes de logiciels** ne sont pas pris en charge, et grisent l'entrée : un set peut contenir les
+  jeux d'autres sets, ce qu'un torrent ne dit pas.
+* Les choix 1G1R faits à la main dans la table et le 1G1R entre les DAT d'une plateforme ne comptent pas, comme pour le
+  DAT filtré du catalogue.
+* Le contenu n'est pas vérifié : c'est le tri qui le fait, sur les fichiers reçus. Le message compte les fichiers choisis
+  qu'il n'identifiera pas : un RVZ, que RomSieve ne lit pas, un CHD quand **Identifier les CHD par leur nom** (*Options
+  avancées*) est décoché, et un fichier d'accompagnement, absent du DAT.
+
+### Trier les fichiers recus
+
+Une fois les fichiers téléchargés, ajoutez leur dossier comme source et triez comme d'habitude. En mode **Hard link**,
+la collection triée ne prend pas de place en plus et le torrent peut continuer d'être partagé, à condition que les deux dossiers soient
+sur le même disque ; cochez **Compléter une destination non vide** pour compléter une collection déjà triée. Pour un
+torrent d'archives, cochez aussi **Conserver les archives contenant un seul jeu** : sans cette option, leur contenu est
+extrait, ce qui prend la place d'une seconde copie.
+
+* **Un téléchargement en cours** est laissé hors de l'analyse : un fichier accompagné d'un fichier `<nom>.aria2`, ou qui
+  a l'extension `.!qB`, `.part` ou `.crdownload`. Il n'est ni trié, ni isolé dans `_unmatched/`, et le journal le nomme.
+  Un jeu sur disque dont une piste est encore en cours attend tout entier.
+* **aria2 ne tient qu'un seul fichier `.aria2` pour le dossier d'un torrent** : il ne dit pas quels fichiers sont
+  complets, et reste là après le téléchargement d'une partie des fichiers. RomSieve lit donc ce dossier, et dit seulement
+  que son téléchargement n'est peut-être pas fini : attendez la fin avant de trier. L'extension que certains logiciels
+  donnent aux fichiers incomplets évite ce doute.
+* **Un fichier que vous n'avez pas choisi peut rester là, incomplet**, à côté des autres, parfois avec sa taille normale :
+  un torrent est découpé en morceaux qui chevauchent deux fichiers. Il est non conforme. L'option
+  `--bt-remove-unselected-file=true` d'aria2 supprime ces fichiers à la fin ; sinon, décochez **Isoler les fichiers non
+  conformes dans _unmatched** pour ne pas les copier.
+* **Pour télécharger plus tard d'autres fichiers du même torrent** dans le même dossier, avec une liste plus longue,
+  ajoutez `--check-integrity=true` à la commande d'aria2. Sans elle, après `--bt-remove-unselected-file=true`, aria2
+  croit avoir déjà les morceaux supprimés et annonce complets des fichiers qui ne le sont pas. La même option répare ces
+  fichiers.
+
 ## Listes de logiciels MAME
 
 Avec des [listes de logiciels MAME](naming-conventions-and-dats.md#listes-de-logiciels-mame), une liste ou un dossier
@@ -210,4 +290,6 @@ Logiqx XML.
 `romsieve-cli run` produit les mêmes exports avec `--report`, `--miss-list` et `--fixdat`, et
 `romsieve-cli dat --output <fichier>` le DAT filtré du catalogue (un dossier pour un lot ou des listes de logiciels
 MAME), ou la liste des noms de ses jeux avec un fichier `.txt` (`--names` pour un dossier), et
-`romsieve-cli audit --output <fichier>` le rapport d'audit du catalogue : voir [Ligne de commande](command-line.md).
+`romsieve-cli audit --output <fichier>` le rapport d'audit du catalogue.
+`romsieve-cli torrent --torrent <fichier>` choisit les fichiers d'un torrent à télécharger : voir
+[Ligne de commande](command-line.md).

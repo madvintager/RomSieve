@@ -273,7 +273,8 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
             Spacing = 14,
             Children =
             {
-                new TextBlock
+                // Selectable: a path or a command of the message can be copied
+                new SelectableTextBlock
                 {
                     Text = cleanText,
                     TextWrapping = TextWrapping.Wrap

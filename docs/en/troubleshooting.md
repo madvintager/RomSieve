@@ -105,6 +105,16 @@ Give yourself the right to read the folder, or choose the folder a link leads to
 the system (recycle bins, `System Volume Information`, `lost+found`, `Thumbs.db`, `.DS_Store`...) are skipped without a
 word: they never belong to a collection.
 
+### "Files still being downloaded, not sorted"
+
+Another program still writes some files of the source: a file named `<name>.aria2` comes with them, or their name ends
+with `.!qB`, `.part` or `.crdownload`. RomSieve leaves them where they are, with the other files of their game on disc,
+rather than take truncated files for bad dumps. Run the simulation again once the download is over. If it was given up,
+delete the file and its `.aria2` file.
+
+"Download perhaps not over" is only an information about a folder that has an `.aria2` file next to it: RomSieve read
+it. See [Sorting what was downloaded](exports.md#sorting-what-was-downloaded).
+
 ### "The DAT … cannot be read"
 
 A DAT is damaged: often a file cut short by a download, which lacks its last line (`</datafile>`). The message names it,

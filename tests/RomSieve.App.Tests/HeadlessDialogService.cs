@@ -20,6 +20,12 @@ public sealed class HeadlessDialogService : IDialogService
     /// <summary>Answer of the next choices: the index of the choice, or null for Cancel (the first choice by default).</summary>
     public int? NextChoiceResult { get; set; } = 0;
 
+    /// <summary>Answers of the next choices, in order; once empty, <see cref="NextChoiceResult"/> answers.</summary>
+    public Queue<int?> NextChoiceResults { get; } = new();
+
+    /// <summary>Called when a message (information, warning, error) is shown.</summary>
+    public Action? OnMessageShown { get; set; }
+
     public List<(string Level, string Title, string Message)> ShownMessages { get; } = [];
 
     public List<string> OpenedUrls { get; } = [];
@@ -85,18 +91,21 @@ public sealed class HeadlessDialogService : IDialogService
     public Task ShowInfoAsync(string title, string message)
     {
         ShownMessages.Add(("INFO", title, message));
+        OnMessageShown?.Invoke();
         return Task.CompletedTask;
     }
 
     public Task ShowWarningAsync(string title, string message)
     {
         ShownMessages.Add(("WARN", title, message));
+        OnMessageShown?.Invoke();
         return Task.CompletedTask;
     }
 
     public Task ShowErrorAsync(string title, string message)
     {
         ShownMessages.Add(("ERROR", title, message));
+        OnMessageShown?.Invoke();
         return Task.CompletedTask;
     }
 
@@ -109,7 +118,7 @@ public sealed class HeadlessDialogService : IDialogService
     public Task<int?> ShowChoiceAsync(string title, string message, IReadOnlyList<string> choices)
     {
         ShownMessages.Add(("CHOICE", title, message));
-        return Task.FromResult(NextChoiceResult);
+        return Task.FromResult(NextChoiceResults.TryDequeue(out var answer) ? answer : NextChoiceResult);
     }
 
     public Task OpenUrlAsync(string url)

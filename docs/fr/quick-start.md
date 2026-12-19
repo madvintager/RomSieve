@@ -12,7 +12,8 @@ restent accessibles depuis chacune.
 * Dans l'étape **Collection**, cadre **Source** : le dossier qui contient vos fichiers non triés (ROMs, images disques,
   archives ZIP / 7z / RAR...). Laissez *Scanner récursivement les sous-dossiers* coché pour inclure ses sous-dossiers.
   Les dossiers et fichiers du système (corbeilles, `System Volume Information`, `Thumbs.db`...) sont ignorés, comme les
-  dossiers illisibles et les liens vers un dossier, que le journal signale. Pour trier plusieurs dossiers ensemble, voir
+  dossiers illisibles et les liens vers un dossier, que le journal signale, et les
+  [fichiers en cours de téléchargement](exports.md#trier-les-fichiers-recus). Pour trier plusieurs dossiers ensemble, voir
   [Plusieurs sources](#plusieurs-sources).
 * Dans l'étape **Sortie**, cadre **Destination** : le dossier où l'arborescence triée sera construite. Préférez un dossier
   **vide** pour un premier essai.

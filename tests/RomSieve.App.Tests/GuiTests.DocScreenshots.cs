@@ -251,6 +251,42 @@ public sealed partial class GuiTests
             }
         });
 
+        // The Export menu with a DAT and before any simulation: the exports of the catalog alone are possible
+        await RunOnUiThreadAsync(() =>
+        {
+            var menuViewModel = CreateViewModel();
+            menuViewModel.Directories.DatFilePath = dat;
+            var menuWindow = new MainWindow(menuViewModel) { Width = 1280, Height = 960 };
+            menuWindow.Show();
+            try
+            {
+                foreach (var (locale, folder) in new[] { ("en", outputDir), ("fr", Path.Combine(outputDir, "fr")) })
+                {
+                    menuViewModel.UiLocale = locale;
+                    foreach (var theme in new[] { UiTheme.Light, UiTheme.Dark })
+                    {
+                        menuViewModel.UiTheme = theme;
+                        var suffix = theme == UiTheme.Dark ? "_dark" : string.Empty;
+                        var button = menuWindow.FindControl<DropDownButton>("BtnExportMenu")!;
+                        Settle(menuWindow);
+                        button.Flyout!.ShowAt(button);
+                        Settle(menuWindow);
+                        var menu = menuWindow.FindControl<MenuItem>("MenuExportTorrent")!.FindAncestorOfType<MenuFlyoutPresenter>()!;
+
+                        // With the button that opens it, just above or below
+                        var region = BoundsIn(menuWindow, menu).Union(BoundsIn(menuWindow, button)).Inflate(8);
+                        Save(RenderWindow(menuWindow), region, Path.Combine(folder, $"export_menu{suffix}.png"));
+                        button.Flyout.Hide();
+                    }
+                }
+            }
+            finally
+            {
+                MainWindow.ApplyTheme(UiTheme.Light);
+                menuWindow.Close();
+            }
+        });
+
         // The window of the audit of the catalog: the same DAT and options, audited without the source, a game left out
         // by 1G1R selected
         await RunOnUiThreadAsync(async () =>

@@ -12,7 +12,7 @@ namespace RomSieve.Core.Services;
 /// Main orchestrator of the sorting, simulation, in-memory 1G1R recalculation, and report export pipeline
 /// asynchronously using <c>async Task</c>, <see cref="IProgress{T}"/>, and <see cref="CancellationToken"/>.
 /// </summary>
-public sealed class SortProcessorService : ISortProcessorService
+public sealed partial class SortProcessorService : ISortProcessorService
 {
     private readonly IChecksumService _checksumService;
     private readonly ICrcCacheService _crcCache;
@@ -1167,11 +1167,7 @@ public sealed class SortProcessorService : ISortProcessorService
             var wasLoaded = dat.IsLoaded;
             try
             {
-                var matched = new Dictionary<string, IReadOnlyDictionary<string, HashSet<string>>>(StringComparer.OrdinalIgnoreCase);
-                var items = ClassifyLotCatalog(config, [dat], matched, cancellationToken, tagsDats: dats.Count >= 2);
-                retroAchievements?.MatchCatalog(items, dat.Name);
-                SelectReleases(config, items, lot, new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase), null, log, matched.GetValueOrDefault);
-                yield return (dat, index, items);
+                yield return (dat, index, SelectLotDat(config, lot, dat, null, retroAchievements, log, cancellationToken));
             }
             finally
             {
@@ -1183,6 +1179,31 @@ public sealed class SortProcessorService : ISortProcessorService
         }
 
         retroAchievements?.LogDataDate();
+    }
+
+    /// <summary>
+    /// The games of one DAT of a lot, chosen on the catalog alone: all of them, or only those of
+    /// <paramref name="present"/> (the files of a torrent, <see cref="KeepPresentGames"/>).
+    /// </summary>
+    private List<ProcessItem> SelectLotDat(
+        SortConfig config,
+        DatCatalog lot,
+        DatLotMember dat,
+        IReadOnlyDictionary<string, HashSet<string>?>? present,
+        RetroAchievementsMatcher? retroAchievements,
+        Action<LogLevel, LocalizedMessage> log,
+        CancellationToken cancellationToken)
+    {
+        var matched = new Dictionary<string, IReadOnlyDictionary<string, HashSet<string>>>(StringComparer.OrdinalIgnoreCase);
+        var items = ClassifyLotCatalog(config, [dat], matched, cancellationToken, tagsDats: lot.Dats!.Count >= 2);
+        if (present is not null)
+        {
+            matched[dat.Name] = KeepPresentGames(items, matched[dat.Name], present);
+        }
+
+        retroAchievements?.MatchCatalog(items, dat.Name);
+        SelectReleases(config, items, lot, new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase), null, log, matched.GetValueOrDefault);
+        return items;
     }
 
     /// <summary>

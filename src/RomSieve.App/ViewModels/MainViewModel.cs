@@ -65,6 +65,7 @@ public sealed partial class MainViewModel : ViewModelBase
         IPatchLinkService patchLinks,
         IFrontendPlatformService frontends,
         IRetroAchievementsService retroAchievements,
+        ITorrentReader torrentReader,
         string? configFilePath = null)
     {
         _processorService = processorService ?? throw new ArgumentNullException(nameof(processorService));
@@ -231,7 +232,9 @@ public sealed partial class MainViewModel : ViewModelBase
             // MAME software lists and a lot of DATs export a folder of DATs; a folder (or an archive) of DATs that are not
             // software lists is a lot
             () => Directories.EffectiveConvention == NamingConvention.MameSoftwareList || Directories.HoldsSeveralDats,
-            () => Directories.EffectiveConvention != NamingConvention.MameSoftwareList && Directories.HoldsSeveralDats);
+            () => Directories.EffectiveConvention != NamingConvention.MameSoftwareList && Directories.HoldsSeveralDats,
+            torrentReader ?? throw new ArgumentNullException(nameof(torrentReader)),
+            () => Directories.EffectiveConvention.IsMameSets());
 
         Profiles = new ProfilesViewModel(
             _configService,
@@ -1063,6 +1066,9 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         Filters.ShowConvention(effectiveConvention);
         Priorities.ShowConvention(effectiveConvention, Directories.DatCloneRelations, Directories.DatNameTraits);
+
+        // The files of a torrent are not chosen with a MAME DAT or software lists (null while the ViewModels are built)
+        Export?.NotifyCommandsCanExecuteChanged();
     }
 
     /// <summary>Shows the results, on the preview table (0) or on the operations log (1).</summary>

@@ -1,10 +1,12 @@
 # Exports
 
 The **Export** menu, at the right of the action bar, is available after a simulation or a sort, and as soon as a DAT
-file is chosen for the filtered DAT and the audit of the catalog. Its first entries export the results of the last run;
-the last two, under a line, only need the DAT. Each is enabled only when its export is possible, and the menu itself when at least
+file is chosen for the filtered DAT and the audit of the catalog, and for the choice of the files of a torrent. Its first
+entries export the results of the last run; the last three, under a line, only need the DAT. Each is enabled only when its export is possible, and the menu itself when at least
 one of them is. No export is ever written over the DAT read: choosing its file as the target is refused, so that the
 DAT stays whole.
+
+![The Export menu, before any simulation](../images/export_menu.png)
 
 ## Report (JSON, CSV)...
 
@@ -158,6 +160,78 @@ The audit checks neither the identification of the files nor the transfers: for 
 collection. It keeps every game in memory: a complete TOSEC pack (more than 4,000 DATs, a million games) takes about a
 minute and 1 GB; uncheck DATs in **Choose DATs…** for a lighter audit.
 
+## Files to download from a torrent (no source)...
+
+Chooses, among the files of a torrent, those your settings keep, **before downloading them**: a torrent that holds a
+whole set gives the list of the files worth downloading, one release per game for instance. The choice is made on the
+names in the `.torrent` file and on the DAT; RomSieve downloads nothing, reaches no network and controls no other
+program. The entry is available as soon as a DAT is chosen at the Collection step, without a simulation.
+
+1. Choose the DAT of the set at the **Collection** step, and your filters, languages and countries as for a sort.
+2. **Export** → **Files to download from a torrent (no source)...**, then choose the `.torrent` file. A magnet link does
+   not hold the list of the files: the file itself is needed. A torrent that only exists in version 2 of the format is
+   refused.
+3. Choose the form of the list, a `.txt` file in both cases:
+   * **For aria2**: a list to give to [aria2](https://aria2.github.io/), which then only downloads the files chosen:
+     `aria2c --input-file="list.txt"`. It names the `.torrent` file by its path: leave that file in its place.
+   * **Paths**: the path of each file in the torrent, one per line, for you to tick them in another program.
+4. Choose where to write it, then whether to write a **report** next to it (same name, `.csv`).
+
+The message at the end gives the number of files to download and their size, out of those of the torrent, then what is
+worth a look: files left out, files the DAT does not know, games the torrent lacks. Its text can be selected, to copy
+the aria2 command. **Stop export**, in the footer, stops the choice without writing anything; when no file is chosen,
+nothing is written either, and the message says why.
+
+### How the files are chosen
+
+* A file is the one of a game when it has the name of one of its ROMs, when the archive or the disc image (`.zip`, `.7z`,
+  `.rar`, `.chd`, `.rvz`) has the name of the game, or when it is in a folder that has this name. Case does not
+  count, but the name must be the same: use a DAT of about the same date as the torrent, above all when many files are
+  unknown.
+* An uncompressed file must also have the size the DAT gives, give or take the copier header: another size tells another
+  version. The size of an archive, a CHD or an RVZ says nothing, so only its name counts.
+* 1G1R chooses **among the releases the torrent holds**, as a sort of the whole torrent would. When the DAT has a better
+  one, the file is still chosen, and the report names the better release.
+* A companion file named after a game (an `.sbi`, for instance) follows its game.
+* A file the DAT does not know is never chosen: the report lists them all.
+* With a [lot of DATs](naming-conventions-and-dats.md#several-dats), a name that several DATs know goes to the one its
+  folder or the torrent is named after, otherwise to the one that knows the most files of its folder. When nothing settles it, the file is
+  chosen if one of these DATs keeps its game.
+
+### What it does not do
+
+* **An archive that holds a whole set** is a single file of the torrent: nothing can be chosen inside it. When no file
+  has the name of a game, the message says so.
+* **MAME DATs and software lists** are not covered, and grey the entry out: a set may hold the games of other sets, which
+  a torrent does not say.
+* The 1G1R choices made by hand in the table, and 1G1R between the DATs of a platform, do not count, as for the filtered
+  DAT of the catalog.
+* The content is not checked: the sort does it, on the files received. The message counts the files chosen that it will
+  not identify: an RVZ, which RomSieve does not read, a CHD when **Identify CHDs by their name** (*Advanced options*) is
+  unchecked, and a companion file, absent from the DAT.
+
+### Sorting what was downloaded
+
+Once the files are downloaded, add their folder as a source and sort as usual. In **Hard link** mode, the sorted
+collection takes no more space and the torrent can still be shared, provided both folders are on the same disk; check **Add to a
+non-empty destination** to complete a collection already sorted. For a torrent of archives, also check **Preserve
+single-game archives**: without it, their content is extracted, which takes the space of a second copy.
+
+* **A download still under way** is left out of the analysis: a file with a `<name>.aria2` file next to it, or with the
+  extension `.!qB`, `.part` or `.crdownload`. It is neither sorted nor isolated in `_unmatched/`, and the log names it. A
+  game on disc one of whose tracks is still downloading waits as a whole.
+* **aria2 keeps a single `.aria2` file for the folder of a torrent**, which does not tell the files that are complete,
+  and leaves it there after a download of some files only. RomSieve therefore reads this folder, and only says that its
+  download may not be over: wait for the end before sorting. The extension some clients give the incomplete
+  files avoids the doubt.
+* **A file you did not choose may stay there, incomplete**, next to the others, sometimes with its normal size: a torrent
+  is cut into pieces that overlap two files. It is non-conforming. The aria2 option `--bt-remove-unselected-file=true`
+  removes these files at the end; otherwise, uncheck **Isolate non-conforming files in _unmatched** so that they are not
+  copied.
+* **To download more files of the same torrent later** into the same folder, with a longer list, add
+  `--check-integrity=true` to the aria2 command. Without it, after `--bt-remove-unselected-file=true`, aria2 takes the
+  removed pieces for received and announces as complete files that are not. The same option repairs these files.
+
 ## MAME software lists
 
 With [MAME software lists](naming-conventions-and-dats.md#mame-software-lists), one list or a folder of lists, the DAT
@@ -202,4 +276,5 @@ Logiqx XML.
 `romsieve-cli run` writes the same exports with `--report`, `--miss-list` and `--fixdat`, and
 `romsieve-cli dat --output <file>` the filtered DAT of the catalog (a folder for a lot or MAME software lists), or the
 list of the names of its games with a `.txt` file (`--names` for a folder), and `romsieve-cli audit --output <file>` the
-audit report of the catalog: see [Command line](command-line.md).
+audit report of the catalog. `romsieve-cli torrent --torrent <file>` chooses the files of a torrent to download: see
+[Command line](command-line.md).

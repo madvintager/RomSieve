@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPathOrganizerService, PathOrganizerService>();
         services.AddSingleton<IFrontendPlatformService, FrontendPlatformService>();
         services.AddSingleton<IOpticalCompanionService, OpticalCompanionService>();
+        services.AddSingleton<ITorrentReader, TorrentReader>();
         services.AddSingleton<IPatchService, PatchService>();
         services.AddSingleton<IPatchNamingService, PatchNamingService>();
         services.AddSingleton<IPatchLinkService>(sp => new PatchLinkService(

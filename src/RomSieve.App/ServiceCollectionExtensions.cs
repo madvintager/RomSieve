@@ -95,6 +95,7 @@ public static class AppServiceCollectionExtensions
             provider.GetRequiredService<IPatchLinkService>(),
             provider.GetRequiredService<IFrontendPlatformService>(),
             provider.GetRequiredService<IRetroAchievementsService>(),
+            provider.GetRequiredService<ITorrentReader>(),
             configFilePath);
     }
 }

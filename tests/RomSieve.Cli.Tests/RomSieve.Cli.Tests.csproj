@@ -30,6 +30,7 @@
     <Compile Include="..\RomSieve.Core.Tests\Fixtures\PatchTestEncoder.cs" Link="Fixtures\PatchTestEncoder.cs" />
     <Compile Include="..\RomSieve.Core.Tests\Fixtures\VcdiffTestEncoder.cs" Link="Fixtures\VcdiffTestEncoder.cs" />
     <!-- Packages that the executables embed, checked against the third-party notices -->
+    <Compile Include="..\RomSieve.Core.Tests\Fixtures\TorrentTestEncoder.cs" Link="Fixtures\TorrentTestEncoder.cs" />
     <Compile Include="..\RomSieve.Core.Tests\Fixtures\ShippedPackages.cs" Link="Fixtures\ShippedPackages.cs" />
   </ItemGroup>
 

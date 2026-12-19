@@ -57,8 +57,12 @@ public sealed partial class ExportViewModel : ViewModelBase
         Func<bool>? canExportCatalogDat = null,
         Func<IReadOnlyCollection<ProcessItem>?>? getCheckedItems = null,
         Func<bool>? isFolderDat = null,
-        Func<bool>? isDatLot = null)
+        Func<bool>? isDatLot = null,
+        ITorrentReader? torrentReader = null,
+        Func<bool>? isMameCatalog = null)
     {
+        _torrentReader = torrentReader;
+        _isMameCatalog = isMameCatalog ?? (() => false);
         _isFolderDat = isFolderDat ?? (() => false);
         _isDatLot = isDatLot ?? (() => false);
         _buildConfig = buildConfig;
@@ -131,7 +135,9 @@ public sealed partial class ExportViewModel : ViewModelBase
         ExportProgressText = !IsExporting
             ? string.Empty
             : _exportStep is { } step
-                ? _localization.Tr("panel4.export_catalog_dat_progress", ("step", _localization.Format(step)))
+                ? _localization.Tr(
+                    _isSelectingTorrentFiles ? "panel4.export_torrent_progress" : "panel4.export_catalog_dat_progress",
+                    ("step", _localization.Format(step)))
                 : _localization.Tr("panel4.export_dat_progress", ("current", _exportCurrent), ("total", _exportTotal));
 
     // A step of the selection on the catalog, named, without count
@@ -155,6 +161,7 @@ public sealed partial class ExportViewModel : ViewModelBase
     {
         _exportCancellation = null;
         _exportStep = null;
+        _isSelectingTorrentFiles = false;
         IsExporting = false;
         IsExportProgressIndeterminate = false;
         ExportCurrentFile = string.Empty;
@@ -170,12 +177,14 @@ public sealed partial class ExportViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanExportDat));
         OnPropertyChanged(nameof(CanExportMissList));
         OnPropertyChanged(nameof(CanExportCatalogDat));
+        OnPropertyChanged(nameof(CanSelectTorrentFiles));
         OnPropertyChanged(nameof(CanExportAny));
         ExportReportCommand.NotifyCanExecuteChanged();
         ExportDatCommand.NotifyCanExecuteChanged();
         ExportMissListCommand.NotifyCanExecuteChanged();
         ExportCatalogDatCommand.NotifyCanExecuteChanged();
         OpenCatalogAuditCommand.NotifyCanExecuteChanged();
+        SelectTorrentFilesCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>

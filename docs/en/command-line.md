@@ -12,6 +12,7 @@ and only **simulates** unless you add `--execute`.
 | `romsieve-cli undo` | Shows the last real sort; undoes it with `--yes` |
 | `romsieve-cli dat` | Writes the filtered DAT of the catalog (`--output`), or the list of the names of its games (`.txt`), without reading the source |
 | `romsieve-cli audit` | Writes the [audit of the catalog](#options-of-audit) (`--output`): what your settings do with each game of each DAT, and why, without reading the source |
+| `romsieve-cli torrent` | Chooses the [files of a torrent to download](#options-of-torrent) (`--torrent`) with your settings, and writes their list (`--output`), without downloading anything |
 | `romsieve-cli quarantine` | Shows the quarantine of the purges of the destination; empties it with `--empty --yes` |
 | `romsieve-cli profiles` | Lists the saved profiles |
 | `romsieve-cli patches` | Simulates the sort and lists its [patches](patches.md): not applied, with the ROMs proposed, applied, with their ROM, and set aside; saves your choices (`--link --rom`, `--ignore`, `--auto`, with `--yes`); with `--name-from-notes --yes`, writes the CRC32 in the name of the IPS applied thanks to their readme |
@@ -89,6 +90,11 @@ romsieve-cli retroachievements update --all-systems --quiet
 # Audit of the catalog: what the settings do with each game, and the ROMs the DATs of a lot share
 romsieve-cli audit --dat /dats/TOSEC --dat-recursive -o audit-tosec.csv --quiet
 romsieve-cli audit --profile "Amiga 1G1R" --dat /dats/TOSEC --dat-recursive --dat-only "Commodore Amiga - Games - [ADF]" -o amiga.json
+
+# Files of a torrent to download: one release per game, chosen from the DAT before the download
+romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat"                      # shows the summary
+romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" -o list.txt --report report.csv
+aria2c --input-file=list.txt   # aria2 only downloads the files chosen
 ```
 
 `quarantine` reads the destination of the settings or of the profile (`--profile`), or that of `--destination`.
@@ -188,6 +194,41 @@ country, 1G1R does not act, and the summary says so.
 The summary, written even with `--quiet`, gives the numbers of DATs and of games kept and left out, the five most
 frequent reasons (by their key), for a lot the shared ROMs and the games a sort would put in another DAT, the 1G1R
 line, then the path of the report.
+
+## Options of `torrent`
+
+`torrent` chooses the files of a torrent to download: those of the releases your settings keep among the ones it holds,
+from their names and the DAT alone. Nothing is downloaded. The rules are those of the interface (see
+[Exports](exports.md#files-to-download-from-a-torrent-no-source)).
+
+| Option | Role |
+|---|---|
+| `-t`, `--torrent <file>` | The `.torrent` file to read (required), not a magnet link |
+| `-o`, `--output <file>` | List of the files chosen to write (`.txt`, another extension is refused, code 2). Without it, only the summary is shown |
+| `--format <format>` | Form of the list: `aria2` (by default), to give to `aria2c --input-file`, or `paths`, a path of the torrent per line. Needs `--output` |
+| `--report <file>` | Report to write besides the list (`.csv`): what is decided of each file of the torrent. Needs `--output` |
+| `-p`, `--profile <name>` | Uses a saved profile instead of the settings of the interface |
+| `--dat <file>` | DAT file of the torrent, or folder or archive (ZIP, 7z, RAR) of DATs: a lot of No-Intro, Redump or TOSEC DATs. A MAME DAT and software lists are refused (code 3) |
+| `--dat-recursive` | Also reads the DATs of the subfolders of the folder of DATs; an archive is always read whole |
+| `--dat-only <name>` | Only uses this DAT of the lot (see `run`). Repeatable |
+
+The summary, written even with `--quiet`, gives the number of files to download and their size, then, when there are
+some, the files left out, unknown to the DAT or of another size, and the games the torrent lacks. When no file is
+chosen, nothing is written and the exit code is 4.
+
+### Content of the report of a torrent
+
+A line per file of the torrent, in its order, then a line per game your settings would keep and that the torrent lacks:
+
+| Field | Content |
+|---|---|
+| `number`, `path`, `size_bytes` | The number of the file in the torrent, from 1, its path and its size; for a missing game, the size of its ROMs alone |
+| `status` | `chosen`, `excluded` (left out by a filter or by 1G1R), `size_differs` (of another size than the DAT's), `unknown` (no game of this name in the DAT) or `missing` (a game the torrent lacks) |
+| `match` | What tells the game of the file: `rom_name`, `game_name` (the archive or the disc image), `folder` or `companion` (a file named after the game that the DAT does not list) |
+| `game`, `dat`, `other_dats` | The game and its DAT; the other DATs of the lot that know this name, when nothing settles it |
+| `reason`, `reason_key` | Why the release is kept or left out, in the language of `--lang`, and the key of this reason, the same in every language |
+| `better_version` | For a file chosen, the better release of the DAT that the torrent lacks |
+| `sort_issue` | Why the sort will not identify the file once received: `chd_by_name_off` (CHD, with **Identify CHDs by their name** unchecked), `rvz_not_read` or `companion` |
 
 ## Options of `patches`
 
@@ -330,7 +371,7 @@ and not recognized, or why nothing was compared.
   of the folder of the patches.
 * `quarantine --empty` requires `--yes`, and only touches the quarantine of a destination marked by RomSieve: the
   deleted content can no longer be put back by undoing the sorts that purged it.
-* `dat` and `audit` read neither the source nor the destination.
+* `dat`, `audit` and `torrent` read neither the source nor the destination.
 * Only `retroachievements update` reaches the network; no command shows or writes the API key.
 * **Ctrl+C** stops the run cleanly: the file being written is removed.
 
@@ -340,9 +381,9 @@ and not recognized, or why nothing was compared.
 |---|---|
 | 0 | Success |
 | 1 | Unexpected error (a crash report is saved in `crashes/` next to the settings, and its path printed) |
-| 2 | Invalid arguments (unknown option, invalid value, incompatible options, `--dat` repeated, `--dat-only` without a lot or of a DAT not in it, `--dir-dat-mirror` without a folder per DAT or with a frontend, `--frontend` of an unknown value, unsupported export format (including an `audit` report neither `.json` nor `.csv`), `dat --names` with an output `.xml` or `.dat`, `dat --output` over the DAT read, `patches --link` without `--rom`, of a patch that designates its own ROM or was made from a descriptor, or of an unknown, ambiguous or two-form ROM, `patches` of an unknown or ambiguous patch, `--auto` without a saved choice, `--name-from-notes` with a choice, `--no-patches` with `--patches`) |
-| 3 | Invalid configuration (settings file or profile missing or unreadable, source, DAT or destination not found, folder or archive of DATs refused, DAT that cannot be read, overlapping folders, pattern that starts with `_purged` or `.romsieve`, folder of the patched versions that would leave the destination, `retroachievements update` without a key or without a system to download) |
-| 4 | Finished, but some files are in error (including a sort stopped by a full destination or a journal that cannot be written), an export failed (or `dat` kept no game), some operations could not be undone or some items of the quarantine could not be deleted, `retroachievements update` failed (key refused, wait asked, server or network error) |
+| 2 | Invalid arguments (unknown option, invalid value, incompatible options, `--dat` repeated, `--dat-only` without a lot or of a DAT not in it, `--dir-dat-mirror` without a folder per DAT or with a frontend, `--frontend` of an unknown value, unsupported export format (including an `audit` report neither `.json` nor `.csv`), `dat --names` with an output `.xml` or `.dat`, `dat --output` over the DAT read, `torrent --output` that is not a `.txt` or would replace the torrent or the DAT, `torrent --report` that is not a `.csv`, `torrent --format` or `--report` without `--output`, `patches --link` without `--rom`, of a patch that designates its own ROM or was made from a descriptor, or of an unknown, ambiguous or two-form ROM, `patches` of an unknown or ambiguous patch, `--auto` without a saved choice, `--name-from-notes` with a choice, `--no-patches` with `--patches`) |
+| 3 | Invalid configuration (settings file or profile missing or unreadable, source, DAT or destination not found, folder or archive of DATs refused, DAT or `.torrent` that cannot be read, MAME DAT with `torrent`, overlapping folders, pattern that starts with `_purged` or `.romsieve`, folder of the patched versions that would leave the destination, `retroachievements update` without a key or without a system to download) |
+| 4 | Finished, but some files are in error (including a sort stopped by a full destination or a journal that cannot be written), an export failed (or `dat` kept no game, or `torrent` chose no file), some operations could not be undone or some items of the quarantine could not be deleted, `retroachievements update` failed (key refused, wait asked, server or network error) |
 | 5 | Cancelled (Ctrl+C) |
 | 6 | Confirmation required (`--yes`, `--append` / `--purge --yes`, `--force-foreign-purge`, `quarantine --empty`, `patches --link`, `--ignore`, `--auto` or `--name-from-notes` without `--yes`) |
 | 7 | Nothing to undo |

@@ -49,7 +49,7 @@ the results stay available from the **Results** step.
 5. [Filters](filters.md): dumps, modifications, demos, re-releases, RetroAchievements (TOSEC, No-Intro and Redump settings).
 6. [Languages, regions and 1G1R](languages-regions-1g1r.md): keep one release per game, in your languages.
 7. [The simulation table](simulation-table.md): statuses, search, manual 1G1R choices, successive simulations.
-8. [Exports](exports.md): reports, DAT of your collection, missing ROMs and fixdat, filtered DAT of the catalog.
+8. [Exports](exports.md): reports, DAT of your collection, missing ROMs and fixdat, filtered DAT of the catalog, files of a torrent to download.
 9. [Patches](patches.md): translations, fixes and hacks applied to your ROMs, without ever modifying them.
 10. [Safety, purge and undo](safety-and-undo.md): what RomSieve never does, and how to go back.
 11. [Command line](command-line.md): `romsieve-cli` for scripts, NAS and scheduled tasks.

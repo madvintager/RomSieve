@@ -241,12 +241,35 @@ public sealed class SourceScanner
         }
     }
 
+    /// <summary>
+    /// Tells the files left out because a download still writes them, and the folders whose download may not be over
+    /// (only an information: the control file of aria2 stays after a torrent downloaded in part).
+    /// </summary>
+    private void ReportDownloads(DownloadsInProgress downloads)
+    {
+        if (downloads.Waiting.Count > 0)
+        {
+            _log(LogLevel.Warn, LocalizedMessage.Create(
+                "log.downloads_in_progress",
+                ("count", downloads.Waiting.Count),
+                ("names", MameSetDependencies.FormatNames(downloads.Waiting.Select(f => Path.GetFileName(f)).ToList()))));
+        }
+
+        if (downloads.Folders.Count > 0)
+        {
+            _log(LogLevel.Info, LocalizedMessage.Create(
+                "log.download_folders_unfinished",
+                ("count", downloads.Folders.Count),
+                ("names", MameSetDependencies.FormatNames(downloads.Folders))));
+        }
+    }
+
     /// <summary>Minimum time between two progress reports of a loop, in milliseconds.</summary>
     private const int ProgressIntervalMs = 40;
 
     /// <summary>
-    /// Files of the sources, without the guard files of an earlier destination nor the files of the system
-    /// (<see cref="FileTree"/>), in one walk that starts from all the sources in their order: the files a single source
+    /// Files of the sources, without the guard files of an earlier destination, the files of the system
+    /// (<see cref="FileTree"/>) nor those still being downloaded (<see cref="DownloadsInProgress"/>), in one walk that starts from all the sources in their order: the files a single source
     /// holding them as subfolders would give, in the same order. Listing a large collection on a network share takes
     /// minutes: the number of files found so far is reported, and the listing can be cancelled.
     /// </summary>
@@ -281,7 +304,9 @@ public sealed class SourceScanner
         }
 
         ReportSkips(skips);
-        return filePaths;
+        var downloads = DownloadsInProgress.Find(existing, _config.Recursive, filePaths, _opticalService);
+        ReportDownloads(downloads);
+        return downloads.Files;
     }
 
     /// <summary>Reports a step whose length is not known in advance: no count, no remaining time.</summary>
