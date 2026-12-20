@@ -75,7 +75,7 @@ public sealed partial class GuiTests
                 await CheckAsync("form", () => dialogs.ShowChoiceAsync(
                     Tr("dialog.torrent_list_title"),
                     Tr("dialog.torrent_list_choice"),
-                    [Tr("dialog.torrent_choice_aria2"), Tr("dialog.torrent_choice_paths")]));
+                    [Tr("dialog.torrent_choice_aria2"), Tr("dialog.torrent_choice_paths"), Tr("dialog.torrent_choice_qbittorrent")]));
                 await CheckAsync("report", () => dialogs.ShowChoiceAsync(
                     Tr("dialog.torrent_list_title"),
                     Tr("dialog.torrent_report_choice_replace", ("path", list)),

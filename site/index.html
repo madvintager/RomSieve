@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RomSieve: sort your ROM collections</title>
-  <meta name="description" content="Sort ROMs against their DAT (TOSEC, No-Intro, Redump, MAME), keep the best release of each game, apply your patches and fill your frontend. Free, for Windows and Linux.">
+  <meta name="description" content="Sort ROMs against their DAT (TOSEC, No-Intro, Redump, MAME), keep the best release of each game, and download from a torrent only what you keep. Free, Windows and Linux.">
   <link rel="canonical" href="https://madvintager.github.io/RomSieve/">
   <link rel="alternate" hreflang="en" href="https://madvintager.github.io/RomSieve/">
   <link rel="alternate" hreflang="fr" href="https://madvintager.github.io/RomSieve/fr/">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="RomSieve">
   <meta property="og:title" content="RomSieve: sort your ROM collections">
-  <meta property="og:description" content="Sort ROMs against their DAT (TOSEC, No-Intro, Redump, MAME), keep the best release of each game, apply your patches and fill your frontend. Free, for Windows and Linux.">
+  <meta property="og:description" content="Sort ROMs against their DAT (TOSEC, No-Intro, Redump, MAME), keep the best release of each game, and download from a torrent only what you keep. Free, Windows and Linux.">
   <meta property="og:url" content="https://madvintager.github.io/RomSieve/">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="fr_FR">
@@ -27,7 +27,7 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "RomSieve",
-    "description": "Sort ROMs against their DAT (TOSEC, No-Intro, Redump, MAME), keep the best release of each game, apply your patches and fill your frontend. Free, for Windows and Linux.",
+    "description": "Sort ROMs against their DAT (TOSEC, No-Intro, Redump, MAME), keep the best release of each game, and download from a torrent only what you keep. Free, Windows and Linux.",
     "url": "https://madvintager.github.io/RomSieve/",
     "inLanguage": "en",
     "applicationCategory": "UtilitiesApplication",
@@ -43,6 +43,14 @@
     },
     "image": "https://madvintager.github.io/RomSieve/social.jpg",
     "screenshot": "https://madvintager.github.io/RomSieve/images/window.webp",
+    "featureList": [
+      "ROMs sorted against TOSEC, No-Intro, Redump and MAME DATs",
+      "One release per game (1G1R), in your languages",
+      "The files of a torrent chosen before the download, and checked in qBittorrent",
+      "IPS, UPS, BPS, xdelta and PPF patches applied",
+      "ROM folders for Batocera, RetroPie, ES-DE, Recalbox and MiSTer",
+      "The releases RetroAchievements recognizes"
+    ],
     "sameAs": [
       "https://github.com/madvintager/RomSieve"
     ]
@@ -64,10 +72,11 @@
       </div>
 
       <div class="hero-text">
-        <a class="new-badge" href="#new"><span class="pill">New in 1.7</span>Patches for disc games →</a>
+        <a class="new-badge" href="#new"><span class="pill">New in 1.8</span>Torrents: download only what you keep →</a>
         <h1>Your ROM collection, sorted.</h1>
         <p class="lead">RomSieve checks your games against their DAT, keeps the best release of each one in your
-          languages, and rebuilds a clean folder tree. You see every move before a single file is touched.</p>
+          languages, and rebuilds a clean folder tree. You see every move before a single file is touched. Even before
+          you download a set, it picks in the torrent the files you will keep.</p>
         <div class="downloads" id="download">
           <a class="button" href="https://github.com/madvintager/RomSieve/releases/download/v@VERSION@/RomSieve-@VERSION@-win-x64.zip">
             Download for Windows<small>Windows 10 and 11, x64 · .zip</small></a>
@@ -89,68 +98,126 @@
   <main>
     <section class="new" id="new">
       <div class="wrap">
-        <span class="kicker">New in version 1.7</span>
-        <h2>Patch your disc games</h2>
-        <p class="section-lead">RomSieve now applies xdelta and PPF patches, widely used for the translations and hacks of
-          disc games, and writes the whole patched game next to the original.</p>
+        <span class="kicker">New in version 1.8</span>
+        <h2>Download only what you will keep</h2>
+        <p class="section-lead">A torrent often holds a whole set: every release of every game, gigabytes a sort would
+          leave out anyway. Give RomSieve the <code>.torrent</code> file and its DAT: it picks the files worth
+          downloading, checks them in qBittorrent for you, and sorts them once they are there.</p>
+
+        <ol class="steps">
+          <li><strong>A torrent and its DAT</strong>The <code>.torrent</code> file of a set, with its No-Intro, Redump
+            or TOSEC DAT, or a whole pack of DATs.</li>
+          <li><strong>Your choice, before the download</strong>Your filters, languages and 1G1R applied to the names of
+            its files.</li>
+          <li><strong>Checked in qBittorrent</strong>Only these files, the torrent left stopped for you to start. Or a
+            list for aria2.</li>
+          <li><strong>Sorted once complete</strong>Files still downloading wait; the others are identified by their
+            content.</li>
+        </ol>
 
         <div class="feature">
           <div class="feature-text">
-            <h3>The whole game, ready to start</h3>
-            <p>A patch only changes one track of a disc. RomSieve writes the patched track, a copy of the others, and a
-              <code>.cue</code>, <code>.gdi</code> or <code>.ccd</code> that names the new files. The original game is
-              never modified.</p>
+            <h3>Only the releases you will keep</h3>
+            <p>RomSieve applies your filters, languages, countries and 1G1R to the releases the torrent holds, from their
+              names alone, before a single byte is downloaded.</p>
             <ul>
-              <li>The patches of one folder or archive, for different tracks of a game, make a single patched
-                version.</li>
-              <li>In ZIP mode, the patched game is one archive.</li>
-              <li>If one file cannot be written, the whole patched game is reported in error.</li>
+              <li>The number of files to download and their size, out of those of the torrent.</li>
+              <li>Names changed by a newer DAT recognized: <code>(v1.1)</code> now <code>(Rev 1)</code>,
+                <code>(Europe)</code> now <code>(Europe, Australia)</code>, another punctuation of the title.</li>
+              <li>A report that says why each file is chosen or left out, the better release the torrent lacks, and
+                the games it does not have.</li>
+              <li>A pack of DATs too, for a torrent that covers several platforms.</li>
             </ul>
-            <p class="more"><a href="guide/en/patches.html#games-in-several-files">Games in several files in the guide</a></p>
+            <p class="more"><a href="guide/en/exports.html#files-to-download-from-a-torrent-no-source">Files to download from a torrent in the guide</a></p>
           </div>
-          <pre class="tree" aria-label="A PPF patch gives a whole patched game next to the original one"><span class="folder">Patches/</span>
-└── Game (Japan) (T-En).ppf
-<span class="dat">        ↓  one sort</span>
-<span class="folder">Sony - PlayStation/</span>
-├── Game (Japan).cue
-├── Game (Japan) (Track 1).bin
-├── Game (Japan) (Track 2).bin
-├── <span class="added">Game (Japan) [T-En].cue</span>            <span class="dat">← names the new files</span>
-├── <span class="added">Game (Japan) [T-En] (Track 1).bin</span>  <span class="dat">← patched</span>
-└── <span class="added">Game (Japan) [T-En] (Track 2).bin</span>  <span class="dat">← copied</span></pre>
+          <pre class="tree" aria-label="The files RomSieve chooses in a torrent"><span class="folder">Set.torrent</span>                   <span class="dat">your choice: English first</span>
+├── <span class="added">Game A (Europe).zip</span>       <span class="added">✓</span>
+├── Game A (Japan).zip        <span class="dat">← another release</span>
+├── Game B (USA).zip          <span class="dat">← an earlier revision</span>
+├── <span class="added">Game B (USA) (Rev 1).zip</span>  <span class="added">✓</span>
+├── Game C (USA) (Demo).zip   <span class="dat">← a demo</span>
+└── <span class="added">Game C (World).zip</span>        <span class="added">✓</span></pre>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-text">
+            <h3>Checked in qBittorrent for you</h3>
+            <p>One click gives the choice to qBittorrent 5.0 or later, through its web interface: on this computer, on a
+              NAS or in Docker. You see what will change there before anything does.</p>
+            <ul>
+              <li>The torrent is added if needed, with only these files checked, and left stopped: you start it.</li>
+              <li>Files you had already checked: keep them, or uncheck them.</li>
+              <li>More games later? Make the choice again: only what is missing is checked.</li>
+              <li>The folder the files wait in until the download is complete, and a warning when qBittorrent does not
+                see the folder of the torrent, as a NAS folder its Docker container does not share.</li>
+              <li>No password: on the same computer, qBittorrent lets RomSieve in without one; elsewhere, an API key
+                (qBittorrent 5.2 or later).</li>
+              <li>No torrent started or removed, no file deleted, and no connection unless you ask for it.</li>
+            </ul>
+            <p class="more"><a href="guide/en/exports.html#with-qbittorrent">RomSieve with qBittorrent</a></p>
+          </div>
+          <picture class="screenshot">
+            <source type="image/webp" srcset="images/qbittorrent_window_dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/qbittorrent_window.webp" width="1200" height="1129" loading="lazy"
+              alt="The Send to qBittorrent window: the files chosen, the connection, and what will change in qBittorrent">
+          </picture>
         </div>
 
         <div class="feature">
           <div class="feature-text">
-            <h3>xdelta and PPF, on the right ROM</h3>
-            <p>Many PPF patches hold an extract of the ROM they were made for: RomSieve finds the ROM that has it. The
-              others, and every xdelta, are matched by the CRC32 in their name or their readme, or by your choice.</p>
+            <h3>Games renamed since the torrent</h3>
+            <p>A DAT moves on after a torrent is made, and a game whose title has changed is unknown to it. RomSieve
+              still suggests the files your settings would keep from their name, in the Files unknown to the DAT
+              window: you check them one by one.</p>
             <ul>
-              <li>The Patches window proposes ROMs from the name and the size an xdelta records, and says why. None is
-                applied without your choice.</li>
-              <li>When the patch allows it, the result is checked: a patch applied to the wrong ROM leaves nothing in
-                the destination.</li>
-              <li>Large xdelta patches are read as they are applied, LZMA compression included.</li>
+              <li>The files already chosen with the same title, so that you do not download a game twice.</li>
+              <li>Another version of a game already chosen, as <code>(v1.1)</code> next to <code>(v1.0)</code>, is not
+                suggested.</li>
+              <li>The total to download follows your boxes.</li>
+              <li>Once downloaded, the sort identifies them by their content and gives them their name of today.</li>
             </ul>
-            <p class="more"><a href="guide/en/patches.html#matching">How a patch finds its ROM</a></p>
+            <p class="more"><a href="guide/en/exports.html#files-unknown-to-the-dat">Files unknown to the DAT in the guide</a></p>
           </div>
-          <pre class="tree" aria-label="How each patch of a folder finds its ROM"><span class="folder">Patches/</span>
-├── Game A (T-En).ppf             <span class="dat">← the extract it holds</span>
-├── Game B (T-Fr) [47E70E08].ppf  <span class="dat">← the CRC32 in its name</span>
-├── <span class="folder">Game C/</span>
-│   ├── patch.xdelta              <span class="dat">← the CRC32 in its readme</span>
-│   └── readme.txt
-└── Game D.xdelta                 <span class="added">← a ROM proposed, you choose</span></pre>
+          <pre class="tree" aria-label="The files of a torrent the DAT does not know, suggested or not"><span class="folder">Files unknown to the DAT</span>
+├── <span class="added">[x] Coupe du Monde FIFA 2002 (France).zip</span>  <span class="added">← suggested</span>
+├── [ ] Game D (Europe) (v1.1).zip             <span class="dat">← Game D (v1.0) chosen</span>
+└── [ ] Game E (Japan).zip                     <span class="dat">← another release preferred</span>
+<span class="dat">        ↓  downloaded, then sorted</span>
+<span class="added">2002 FIFA World Cup (France).zip</span>               <span class="dat">← its name of today</span></pre>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-text">
+            <h3>From the download to the collection</h3>
+            <p>Once the files are there, add their folder as a source and sort as usual, while the download goes on.</p>
+            <ul>
+              <li>A file still being downloaded is left out of the sort, neither sorted nor isolated: a file ending with
+                <code>.!qB</code>, <code>.part</code> or <code>.crdownload</code>, or with its <code>.aria2</code> file.
+                A game on disc waits for all its tracks.</li>
+              <li>With hard links, the sorted collection takes no extra space and the torrent can still be shared.</li>
+              <li>All of it from the command line too, for a script or a server.</li>
+            </ul>
+            <p class="more"><a href="guide/en/exports.html#sorting-what-was-downloaded">Sorting what was downloaded</a></p>
+          </div>
+          <div class="terminal" aria-label="Choosing the files of a torrent from the command line, then sorting them">
+            <div class="comment"># Only the releases you keep, checked in qBittorrent</div>
+            <div><span class="prompt">$ </span>romsieve-cli torrent -t set.torrent --dat gb.dat --qbittorrent --yes</div>
+            <div class="comment"># Or a list for aria2</div>
+            <div><span class="prompt">$ </span>romsieve-cli torrent -t set.torrent --dat gb.dat -o list.txt</div>
+            <div><span class="prompt">$ </span>aria2c --input-file=list.txt</div>
+            <div class="comment"># Once downloaded, sorted</div>
+            <div><span class="prompt">$ </span>romsieve-cli run -s ~/Downloads/set --execute</div>
+          </div>
         </div>
 
         <div class="also">
-          <h3>Also in 1.7</h3>
+          <h3>Also in 1.8</h3>
           <ul class="checklist">
-            <li>The <a href="guide/en/settings-and-profiles.html#release-notes">release notes</a> of a new version, and
-              of every version you skipped, shown in RomSieve.</li>
-            <li>Patches in formats RomSieve cannot apply (APS, RUP, BSDiff…) listed with their format.</li>
-            <li>Readmes read more closely, with one CRC32 for each version of the game.</li>
-            <li>The <code>--link</code> option of <code>romsieve-cli patches</code> also takes an xdelta or a PPF.</li>
+            <li>The ROM of a <a href="guide/en/patches.html#a-ppf-without-extract">PPF patch that does not name it</a>
+              found by a trial on your discs, and proposed to you.</li>
+            <li>Discs whose files were renamed identified again, with their <code>.cue</code> or <code>.gdi</code>
+              corrected.</li>
+            <li>The text of the messages can be selected, to copy a path or a command.</li>
           </ul>
         </div>
       </div>
@@ -378,6 +445,7 @@
           <div><span class="prompt">$ </span>romsieve-cli run -s ~/roms/incoming -s /mnt/nas/roms --execute</div>
           <div><span class="prompt">$ </span>romsieve-cli run --dat ~/dats/No-Intro --frontend batocera --execute</div>
           <div><span class="prompt">$ </span>romsieve-cli audit --dat ~/dats/TOSEC --output audit.csv</div>
+          <div><span class="prompt">$ </span>romsieve-cli torrent -t set.torrent --dat gb.dat --qbittorrent --yes</div>
           <div><span class="prompt">$ </span>romsieve-cli run --patches ~/patches --patch-only --execute</div>
           <div><span class="prompt">$ </span>romsieve-cli retroachievements update</div>
           <div><span class="prompt">$ </span>romsieve-cli undo --yes</div>

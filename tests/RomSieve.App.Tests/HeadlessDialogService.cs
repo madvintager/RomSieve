@@ -57,6 +57,15 @@ public sealed class HeadlessDialogService : IDialogService
     /// <summary>What the user does in the next windows of the patches, before closing them.</summary>
     public Func<PatchesViewModel, Task>? OnShowPatches { get; set; }
 
+    /// <summary>Windows that send a choice to qBittorrent shown, in order.</summary>
+    public List<QbittorrentViewModel> ShownQbittorrents { get; } = [];
+
+    /// <summary>What the user does in the next windows that send a choice to qBittorrent, before closing them.</summary>
+    public Func<QbittorrentViewModel, Task>? OnShowQbittorrent { get; set; }
+
+    /// <summary>Acts in the window of the folders qBittorrent sees, then chooses one or none; none without it.</summary>
+    public Func<QbittorrentFoldersViewModel, Task<bool>>? OnShowQbittorrentFolders { get; set; }
+
     /// <summary>Windows of the audit of the catalog shown, in order.</summary>
     public List<CatalogAuditViewModel> ShownCatalogAudits { get; } = [];
 
@@ -184,6 +193,18 @@ public sealed class HeadlessDialogService : IDialogService
         ShownTorrentUnknowns.Add(unknown);
         return OnShowTorrentUnknown is null || await OnShowTorrentUnknown(unknown);
     }
+
+    public async Task ShowQbittorrentAsync(QbittorrentViewModel qbittorrent)
+    {
+        ShownQbittorrents.Add(qbittorrent);
+        if (OnShowQbittorrent is not null)
+        {
+            await OnShowQbittorrent(qbittorrent);
+        }
+    }
+
+    public async Task<bool> ShowQbittorrentFoldersAsync(QbittorrentFoldersViewModel folders) =>
+        OnShowQbittorrentFolders is not null && await OnShowQbittorrentFolders(folders);
 
     public async Task ShowUpdateAsync(UpdateWindowViewModel update)
     {

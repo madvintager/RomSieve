@@ -8,8 +8,8 @@ using RomSieve.App.ViewModels;
 namespace RomSieve.App.Views;
 
 /// <summary>
-/// The files of a torrent unknown to the DAT (<see cref="TorrentUnknownViewModel"/>), to check before the list is written.
-/// Its result is true for « Write the list »; Cancel, Escape and the close button stop the whole choice.
+/// The files of a torrent unknown to the DAT (<see cref="TorrentUnknownViewModel"/>), to check before the list is written or
+/// the choice is sent to qBittorrent. Its result is true for « Write the list » or « Continue »; Cancel, Escape and the close button stop the whole choice.
 /// </summary>
 public partial class TorrentUnknownWindow : Window
 {

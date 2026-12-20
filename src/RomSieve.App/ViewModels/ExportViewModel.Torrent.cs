@@ -19,9 +19,20 @@ public sealed partial class ExportViewModel
 {
     // Null: the files of a torrent are never offered to choose
     private readonly ITorrentReader? _torrentReader;
+
+    // Null: the files chosen can only be written into a list
+    private readonly IQbittorrentService? _qbittorrent;
     private readonly Func<bool> _isMameCatalog;
 
     private bool _isSelectingTorrentFiles;
+
+    /// <summary>What becomes of the files chosen, in the order of the buttons of the question.</summary>
+    private enum TorrentUse
+    {
+        Aria2List,
+        PathsList,
+        Qbittorrent
+    }
 
     /// <summary>
     /// The files of a torrent are chosen with a DAT, as the filtered DAT of the catalog, but not with a MAME DAT or
@@ -31,8 +42,9 @@ public sealed partial class ExportViewModel
 
     /// <summary>
     /// Chooses the files of a torrent to download, those of the versions the current options keep among the ones it holds
-    /// (<see cref="ISortProcessorService.SelectTorrentFilesAsync"/>), and writes their list, with a report when asked.
-    /// Nothing is downloaded, and neither the source nor the last run is read.
+    /// (<see cref="ISortProcessorService.SelectTorrentFilesAsync"/>), and writes their list, with a report when asked, or
+    /// shows the window that gives them to qBittorrent. Nothing is downloaded, and neither the source nor the last run is
+    /// read.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanSelectTorrentFiles))]
     public async Task SelectTorrentFilesAsync()
@@ -66,7 +78,14 @@ public sealed partial class ExportViewModel
             return;
         }
 
-        if (await PickTorrentOutputAsync(torrentPath) is not { } output)
+        if (await AskTorrentUseAsync() is not { } use)
+        {
+            return;
+        }
+
+        // Null for qBittorrent: nothing is written
+        var output = use == TorrentUse.Qbittorrent ? null : await PickTorrentOutputAsync(torrentPath, use);
+        if (output is null && use != TorrentUse.Qbittorrent)
         {
             return;
         }
@@ -82,9 +101,16 @@ public sealed partial class ExportViewModel
 
         // Without an Avalonia application (ViewModel tests), the UI dispatcher is not read at all
         var useUiDispatcher = Application.Current is not null && Dispatcher.UIThread.CheckAccess();
-        Task<IReadOnlyList<TorrentUnknownRelease>> ChooseUnknownAsync(TorrentSelectionResult found) => useUiDispatcher
-            ? Dispatcher.UIThread.InvokeAsync(() => ShowUnknownFilesAsync(found, cancellation))
-            : ShowUnknownFilesAsync(found, cancellation);
+        var changedBoxes = 0;
+        async Task<IReadOnlyList<TorrentUnknownRelease>> ChooseUnknownAsync(TorrentSelectionResult found)
+        {
+            var unknown = await (useUiDispatcher
+                ? Dispatcher.UIThread.InvokeAsync(() => ShowUnknownFilesAsync(found, output is not null, cancellation))
+                : ShowUnknownFilesAsync(found, output is not null, cancellation));
+            changedBoxes = unknown.ChangedCount;
+            return unknown.CheckedReleases;
+        }
+
         try
         {
             // Created on the UI thread, the progress and the logs are reported there; the selection runs aside
@@ -100,18 +126,31 @@ public sealed partial class ExportViewModel
                 cancellation.Token));
 
             EndExport();
-            await TellTorrentSelectionAsync(result, output, ReleaseSelector.Is1G1RActive(config.Filters));
+            var oneGameOneRom = ReleaseSelector.Get1G1RState(config.Filters);
+            if (output is null && result.ChosenCount > 0)
+            {
+                await _dialogService.ShowQbittorrentAsync(new QbittorrentViewModel(
+                    _qbittorrent!, // offered only with it
+                    _dialogService,
+                    _localization,
+                    new QbittorrentSendRequest(torrentPath, result, oneGameOneRom, config.DestinationDir, changedBoxes),
+                    _log));
+            }
+            else
+            {
+                await TellTorrentSelectionAsync(result, output, oneGameOneRom);
+            }
         }
         catch (OperationCanceledException)
         {
-            _log(LogLevel.Warn, LocalizedMessage.Create("log.torrent_cancelled"));
+            _log(LogLevel.Warn, LocalizedMessage.Create(output is null ? "log.torrent_cancelled_send" : "log.torrent_cancelled"));
         }
         catch (Exception ex)
         {
             EndExport();
             await _dialogService.ShowErrorAsync(
                 _localization.Tr("dialog.export_error_title"),
-                _localization.Tr("dialog.export_error_msg", ("path", output.ListPath), ("error", ex.Message)));
+                _localization.Tr("dialog.export_error_msg", ("path", output?.ListPath ?? torrentPath), ("error", ex.Message)));
         }
         finally
         {
@@ -119,21 +158,24 @@ public sealed partial class ExportViewModel
         }
     }
 
-    /// <summary>
-    /// The list to write, in the form chosen (both are <c>.txt</c> files, so the name does not tell it), and the report
-    /// next to it when asked; null when cancelled.
-    /// </summary>
-    private async Task<TorrentSelectionOutput?> PickTorrentOutputAsync(string torrentPath)
+    // Both lists are .txt files: the picker of their file would not tell one from the other. Null when cancelled
+    private async Task<TorrentUse?> AskTorrentUseAsync()
     {
-        var form = await _dialogService.ShowChoiceAsync(
-            _localization.Tr("dialog.torrent_list_title"),
-            _localization.Tr("dialog.torrent_list_choice"),
-            [_localization.Tr("dialog.torrent_choice_aria2"), _localization.Tr("dialog.torrent_choice_paths")]);
-        if (form is null)
+        List<string> choices = [_localization.Tr("dialog.torrent_choice_aria2"), _localization.Tr("dialog.torrent_choice_paths")];
+        if (_qbittorrent is not null)
         {
-            return null;
+            choices.Add(_localization.Tr("dialog.torrent_choice_qbittorrent"));
         }
 
+        return (TorrentUse?)await _dialogService.ShowChoiceAsync(
+            _localization.Tr("dialog.torrent_list_title"),
+            _localization.Tr("dialog.torrent_list_choice"),
+            choices);
+    }
+
+    /// <summary>The list to write, and the report next to it when asked; null when cancelled.</summary>
+    private async Task<TorrentSelectionOutput?> PickTorrentOutputAsync(string torrentPath, TorrentUse use)
+    {
         var listPath = await _dialogService.PickSaveFileAsync(
             _localization.Tr("dialog.torrent_save_title"),
             Path.GetFileNameWithoutExtension(torrentPath) + DatCatalog.FilteredDatSuffix + ".txt",
@@ -159,7 +201,7 @@ public sealed partial class ExportViewModel
             : new TorrentSelectionOutput(
                 torrentPath,
                 listPath,
-                form == 1 ? TorrentListFormat.Paths : TorrentListFormat.Aria2,
+                use == TorrentUse.PathsList ? TorrentListFormat.Paths : TorrentListFormat.Aria2,
                 report == 0 ? reportPath : null);
     }
 
@@ -167,23 +209,24 @@ public sealed partial class ExportViewModel
     /// The releases that no game of the DAT is named as to choose too, checked in their window: shown once the others are
     /// chosen, and only when the options would keep some from their name. Cancel stops the whole choice.
     /// </summary>
-    private async Task<IReadOnlyList<TorrentUnknownRelease>> ShowUnknownFilesAsync(TorrentSelectionResult found, CancellationTokenSource cancellation)
+    private async Task<TorrentUnknownViewModel> ShowUnknownFilesAsync(TorrentSelectionResult found, bool writesList, CancellationTokenSource cancellation)
     {
-        var unknown = new TorrentUnknownViewModel(found, _localization);
+        var unknown = new TorrentUnknownViewModel(found, _localization, writesList);
         if (!await _dialogService.ShowTorrentUnknownAsync(unknown))
         {
             await cancellation.CancelAsync();
         }
 
-        return unknown.CheckedReleases;
+        return unknown;
     }
 
-    // The numbers of the selection, then the files written and what to do with the list, or why there is none
-    private Task TellTorrentSelectionAsync(TorrentSelectionResult result, TorrentSelectionOutput output, bool is1G1RActive)
+    // The numbers of the selection, then the files written and what to do with the list, or why there is none (without a
+    // file chosen, or an output)
+    private Task TellTorrentSelectionAsync(TorrentSelectionResult result, TorrentSelectionOutput? output, OneGameOneRomState oneGameOneRom)
     {
-        var lines = result.DescribeSummary(is1G1RActive).Select(_localization.Format).ToList();
+        var lines = result.DescribeSummary(oneGameOneRom).Select(_localization.Format).ToList();
         List<string> paragraphs = [string.Join("\n• ", lines)];
-        if (result.ChosenCount == 0)
+        if (output is null || result.ChosenCount == 0)
         {
             paragraphs.Insert(0, _localization.Tr(result.RecognizesNothing ? "log.torrent_nothing_recognized" : "log.torrent_nothing_chosen"));
             return _dialogService.ShowWarningAsync(_localization.Tr("dialog.torrent_empty_title"), string.Join("\n\n", paragraphs));

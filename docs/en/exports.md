@@ -137,8 +137,8 @@ progress, DAT by DAT for a lot; **Stop** interrupts it, and so does closing the 
 
 * **At the top**, the summary: DATs, games, kept, excluded and duplicates; for a lot, the ROMs shared between DATs, the
   games a sort would put in another DAT and those split between two DATs; then the 1G1R anomalies (winners from
-  several editions, or two winners for the same disk). When no priority language or country is chosen, 1G1R decides
-  nothing, and the line says so.
+  several editions, or two winners for the same disk). When 1G1R is turned off, or no priority language or country
+  is chosen, it decides nothing, and the line says why.
 * **On the left**, **All DATs**, then each DAT with its games kept out of its games; ⇄ marks a DAT whose games share
   ROMs with other DATs of the lot, ⚠ a DAT with anomalies. The path of the DAT is in the tooltip.
 * **On the right**, the games of the DAT chosen: their status (in the colors of the simulation table), the reason, the
@@ -164,27 +164,80 @@ minute and 1 GB; uncheck DATs in **Choose DATs…** for a lighter audit.
 
 Chooses, among the files of a torrent, those your settings keep, **before downloading them**: a torrent that holds a
 whole set gives the list of the files worth downloading, one release per game for instance. The choice is made on the
-names in the `.torrent` file and on the DAT; RomSieve downloads nothing, reaches no network and controls no other
-program. The entry is available as soon as a DAT is chosen at the Collection step, without a simulation.
+names in the `.torrent` file and on the DAT; RomSieve downloads nothing. It writes the list of these files,
+without reaching the network, or checks them in your qBittorrent, only when you ask for it. The entry is available as
+soon as a DAT is chosen at the Collection step, without a simulation.
 
 1. Choose the DAT of the set at the **Collection** step, and your filters, languages and countries as for a sort.
 2. **Export** → **Files to download from a torrent (no source)...**, then choose the `.torrent` file. A magnet link does
    not hold the list of the files: the file itself is needed. A torrent that only exists in version 2 of the format is
    refused.
-3. Choose the form of the list, a `.txt` file in both cases:
+3. Say what becomes of the files chosen, a list (a `.txt` file, in both forms) or qBittorrent:
    * **For aria2**: a list to give to [aria2](https://aria2.github.io/), which then only downloads the files chosen:
      `aria2c --input-file="list.txt"`. It names the `.torrent` file by its path: leave that file in its place.
+     aria2 saves the files in the folder you run the command from, in a subfolder named after the torrent; to save them
+     elsewhere, add `--dir`: `aria2c --dir="D:\Downloads" --input-file="list.txt"`.
    * **Paths**: the path of each file in the torrent, one per line, for you to tick them in another program.
-4. Choose where to write it, then whether to write a **report** next to it (same name, `.csv`).
+   * **Send to qBittorrent**: checks them in qBittorrent, on this computer or on another one. Nothing is written, and the
+     next step is not asked: see [With qBittorrent](#with-qbittorrent).
+4. For a list, choose where to write it, then whether to write a **report** next to it (same name, `.csv`).
 5. When the torrent holds files that no game of the DAT is named as, but that your settings would keep from their name,
-   a window suggests them before the list is written: keep checked those you want to download (see
-   [Files unknown to the DAT](#files-unknown-to-the-dat)), then **Write the list**. **Cancel** stops the choice without
-   writing anything.
+   a window suggests them: keep checked those you want to download (see
+   [Files unknown to the DAT](#files-unknown-to-the-dat)), then **Write the list**, or **Continue** to qBittorrent.
+   **Cancel** stops the choice without writing nor sending anything.
 
 The message at the end gives the number of files to download and their size, out of those of the torrent, then what is
 worth a look: files left out, files the DAT does not know, games the torrent lacks. Its text can be selected, to copy
 the aria2 command. **Stop export**, in the footer, stops the choice without writing anything; when no file is chosen,
 nothing is written either, and the message says why.
+
+### With qBittorrent
+
+**Send to qBittorrent** opens, once the files are chosen, a window that gives this choice to qBittorrent 5.0 or later,
+through its web interface. Nothing changes there before you click **Send to qBittorrent** in this window.
+
+![The Send to qBittorrent window, for a torrent qBittorrent already has](../images/qbittorrent_window.png)
+
+1. Once only, in the options of qBittorrent, **WebUI** page: turn the web interface on, give it a user name and a password,
+   without which it does not start, and check **Bypass authentication for clients on localhost**. For only your computer to
+   reach it, give it the IP address `127.0.0.1`. For a qBittorrent on another computer or in Docker, create an **API key**
+   on this page instead (from version 5.2).
+2. Give the address of the web interface, and the API key when one is needed, then **Test the connection**. A connection
+   that succeeds is kept: the window makes it again by itself the next time. When it fails, the window says why and what to
+   set; it stays open to try again.
+3. **Download folder**: the one of qBittorrent when you leave the field empty. For a qBittorrent on another computer or
+   in Docker, the path is the one that computer, or the container, sees (`/downloads/roms`), not the one your computer sees.
+   **Browse...** then shows the folders qBittorrent sees, from its own: double-click a folder to open it, then **Choose this
+   folder** takes the one selected, or the one open. RomSieve creates none; for a new folder, add its name at the end of the
+   path, and qBittorrent will create it. The button is greyed out when your version of qBittorrent does not list its folders:
+   type the path then. On your own computer, the folder can neither be in the destination of the sort nor contain it: a purge
+   would move files qBittorrent writes. A torrent qBittorrent already has keeps its folder.
+
+   When qBittorrent keeps the incomplete torrents apart (option **Keep incomplete torrents in**), the preview says so: the
+   files stay there until every file checked is there, then qBittorrent moves them to the folder of the torrent. When
+   qBittorrent does not find this folder, the preview warns you, and the window asks for a confirmation before it sends the
+   choice to a folder you typed: qBittorrent will create it, but in Docker, a folder that is not that of a volume shared
+   with the container stays in the container, and the files never reach your disk.
+4. Read **What will change in qBittorrent**. When files RomSieve did not choose are already checked there, choose to keep
+   them too or to uncheck them. Those the DAT does not know are counted apart: you may have checked them by hand.
+5. **Send to qBittorrent**. The torrent stays **stopped**: check its selection in qBittorrent, then start it.
+
+* **RomSieve starts and removes no torrent, and deletes no file.** A running torrent whose selection changes is stopped; a
+  torrent whose selection is already the right one is left alone.
+* **To download more games later**, make the choice again with the same torrent: RomSieve finds it in qBittorrent and only
+  checks there what is missing.
+* **A file qBittorrent renamed**, because its system refuses its name, is not found: the window gives its path, to copy, and
+  you check it yourself.
+* **Closing without having sent** loses the boxes you changed in the window of the unknown files: RomSieve then asks for a
+  confirmation.
+* **The API key** is kept in plain text with the address in `qbittorrent.json`, next to the settings (readable by you alone
+  on Linux), never in the settings nor in a profile. It is only sent to the address it is kept with: changing the address
+  empties the field. To another computer in `http://`, it travels in clear on the network, and the window says so. RomSieve
+  never asks for a password.
+* Also check **Append .!qB extension to incomplete files** in qBittorrent: RomSieve then leaves these files out of the
+  sort until they are downloaded.
+
+On the command line: [Sending to qBittorrent](command-line.md#sending-to-qbittorrent).
 
 ### How the files are chosen
 
@@ -236,7 +289,7 @@ The window **Files unknown to the DAT** opens once the other files are chosen, w
   the lines selected.
 * At the bottom, the number of files to download and their size follow your boxes.
 
-Your boxes are for this list only: they are not kept for the next time. On the command line, `--include-unknown` chooses
+Your boxes are for this choice only: they are not kept for the next time. On the command line, `--include-unknown` chooses
 every file suggested.
 
 In the report, the files suggested have `kept_by_name` in the `match` column, chosen or not, and the others you checked

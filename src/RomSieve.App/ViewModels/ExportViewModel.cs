@@ -59,8 +59,10 @@ public sealed partial class ExportViewModel : ViewModelBase
         Func<bool>? isFolderDat = null,
         Func<bool>? isDatLot = null,
         ITorrentReader? torrentReader = null,
-        Func<bool>? isMameCatalog = null)
+        Func<bool>? isMameCatalog = null,
+        IQbittorrentService? qbittorrent = null)
     {
+        _qbittorrent = qbittorrent;
         _torrentReader = torrentReader;
         _isMameCatalog = isMameCatalog ?? (() => false);
         _isFolderDat = isFolderDat ?? (() => false);

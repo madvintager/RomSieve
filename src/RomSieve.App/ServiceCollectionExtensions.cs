@@ -70,6 +70,10 @@ public static class AppServiceCollectionExtensions
                 RetroAchievementsService.CreateHttpClient(),
                 sp.GetRequiredService<IFrontendPlatformService>(),
                 TimeProvider.System)));
+            services.Replace(ServiceDescriptor.Singleton<IQbittorrentService>(sp => new QbittorrentService(
+                QbittorrentService.SettingsPathNextTo(configFilePath),
+                QbittorrentService.CreateHttpClient(),
+                sp.GetRequiredService<ITorrentReader>())));
         }
 
         // A service of the tests, which reaches no network
@@ -96,6 +100,7 @@ public static class AppServiceCollectionExtensions
             provider.GetRequiredService<IFrontendPlatformService>(),
             provider.GetRequiredService<IRetroAchievementsService>(),
             provider.GetRequiredService<ITorrentReader>(),
+            provider.GetRequiredService<IQbittorrentService>(),
             configFilePath);
     }
 }

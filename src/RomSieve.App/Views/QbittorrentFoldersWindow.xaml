@@ -1,0 +1,96 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RomSieve.App.ViewModels"
+        x:Class="RomSieve.App.Views.QbittorrentFoldersWindow"
+        x:DataType="vm:QbittorrentFoldersViewModel"
+        Title="{Binding I18n[qbittorrent_folders.window_title]}"
+        Width="520"
+        Height="460"
+        MinWidth="420"
+        MinHeight="320"
+        ShowInTaskbar="False"
+        Icon="avares://RomSieve.App/Assets/icon.png"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontSize="11"
+        WindowStartupLocation="CenterOwner">
+
+  <Window.Styles>
+    <!-- Same compact controls as the window of qBittorrent -->
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource HintForegroundBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="SelectableTextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="SelectableTextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource DatInfoErrorForegroundBrush}" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="10,2" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="8,3" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16,14">
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Spacing="10">
+      <SelectableTextBlock x:Name="LblQbittorrentFoldersStatus"
+                           Classes.error="{Binding IsError}"
+                           IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Text="{Binding StatusText}" />
+      <SelectableTextBlock x:Name="LblQbittorrentFoldersChosen" FontWeight="SemiBold" Text="{Binding ChosenText}" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button x:Name="BtnQbittorrentFoldersChoose"
+                MinWidth="85"
+                IsDefault="True"
+                IsEnabled="{Binding CanChoose}"
+                Content="{Binding I18n[qbittorrent_folders.btn_choose]}"
+                Click="OnChooseClick" />
+        <Button x:Name="BtnQbittorrentFoldersCancel"
+                MinWidth="85"
+                IsCancel="True"
+                Content="{Binding I18n[dialog.btn_cancel]}"
+                Click="OnCancelClick" />
+      </StackPanel>
+    </StackPanel>
+
+    <TextBlock x:Name="LblQbittorrentFoldersHint"
+               DockPanel.Dock="Top"
+               Classes="hint"
+               Margin="0,0,0,10"
+               Text="{Binding I18n[qbittorrent_folders.hint]}" />
+
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,8,*" Margin="0,0,0,8">
+      <Button x:Name="BtnQbittorrentFoldersParent"
+              Content="{Binding I18n[qbittorrent_folders.btn_parent]}"
+              ToolTip.Tip="{Binding I18n[qbittorrent_folders.tooltip_parent]}"
+              ToolTip.ShowOnDisabled="True"
+              Command="{Binding OpenParentCommand}" />
+      <SelectableTextBlock x:Name="LblQbittorrentFoldersPath" Grid.Column="2" VerticalAlignment="Center" Text="{Binding Path}" />
+    </Grid>
+
+    <!-- A double click or Enter opens a folder, Backspace the one above -->
+    <Border BorderThickness="1" BorderBrush="{DynamicResource ControlBorderBrush}" Background="{DynamicResource SurfaceBrush}">
+      <ListBox x:Name="ListQbittorrentFolders"
+               Background="Transparent"
+               AutomationProperties.Name="{Binding Path}"
+               SelectionMode="Single,Toggle"
+               ItemsSource="{Binding Folders}"
+               SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
+               DoubleTapped="OnFolderDoubleTapped" />
+    </Border>
+  </DockPanel>
+</Window>

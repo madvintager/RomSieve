@@ -26,9 +26,13 @@ public sealed class ReleaseSelector
     /// <summary>
     /// Whether the 1G1R resolver handles every game, instead of the language and country filters.
     /// </summary>
-    public static bool Is1G1RActive(FilterConfig filters) =>
-        filters.OneGameOneRom &&
-        (filters.PriorityLanguages.Count > 0 || filters.PriorityCountries.Count > 0);
+    public static bool Is1G1RActive(FilterConfig filters) => Get1G1RState(filters) == OneGameOneRomState.Active;
+
+    /// <summary>The same as <see cref="Is1G1RActive"/>, with the reason to tell when it is not.</summary>
+    public static OneGameOneRomState Get1G1RState(FilterConfig filters) =>
+        !filters.OneGameOneRom ? OneGameOneRomState.Off
+        : filters.PriorityLanguages.Count > 0 || filters.PriorityCountries.Count > 0 ? OneGameOneRomState.Active
+        : OneGameOneRomState.NoPriority;
 
     /// <summary>
     /// Selects the releases of <paramref name="items"/>. <paramref name="allItems"/>, when only some games are

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RomSieve : triez vos collections de ROMs</title>
-  <meta name="description" content="Triez vos ROMs avec leur DAT (TOSEC, No-Intro, Redump, MAME) : la meilleure version de chaque jeu, vos patchs appliqués, votre frontend rempli. Gratuit, Windows et Linux.">
+  <meta name="description" content="Triez vos ROMs avec leur DAT (TOSEC, No-Intro, Redump, MAME) : la meilleure version de chaque jeu, et d'un torrent seulement ce que vous garderez. Gratuit, Windows et Linux.">
   <link rel="canonical" href="https://madvintager.github.io/RomSieve/fr/">
   <link rel="alternate" hreflang="en" href="https://madvintager.github.io/RomSieve/">
   <link rel="alternate" hreflang="fr" href="https://madvintager.github.io/RomSieve/fr/">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="RomSieve">
   <meta property="og:title" content="RomSieve : triez vos collections de ROMs">
-  <meta property="og:description" content="Triez vos ROMs avec leur DAT (TOSEC, No-Intro, Redump, MAME) : la meilleure version de chaque jeu, vos patchs appliqués, votre frontend rempli. Gratuit, Windows et Linux.">
+  <meta property="og:description" content="Triez vos ROMs avec leur DAT (TOSEC, No-Intro, Redump, MAME) : la meilleure version de chaque jeu, et d'un torrent seulement ce que vous garderez. Gratuit, Windows et Linux.">
   <meta property="og:url" content="https://madvintager.github.io/RomSieve/fr/">
   <meta property="og:locale" content="fr_FR">
   <meta property="og:locale:alternate" content="en_US">
@@ -27,7 +27,7 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "RomSieve",
-    "description": "Triez vos ROMs avec leur DAT (TOSEC, No-Intro, Redump, MAME) : la meilleure version de chaque jeu, vos patchs appliqués, votre frontend rempli. Gratuit, Windows et Linux.",
+    "description": "Triez vos ROMs avec leur DAT (TOSEC, No-Intro, Redump, MAME) : la meilleure version de chaque jeu, et d'un torrent seulement ce que vous garderez. Gratuit, Windows et Linux.",
     "url": "https://madvintager.github.io/RomSieve/fr/",
     "inLanguage": "fr",
     "applicationCategory": "UtilitiesApplication",
@@ -43,6 +43,14 @@
     },
     "image": "https://madvintager.github.io/RomSieve/social.jpg",
     "screenshot": "https://madvintager.github.io/RomSieve/images/fr/window.webp",
+    "featureList": [
+      "ROMs triées avec les DAT TOSEC, No-Intro, Redump et MAME",
+      "Une version par jeu (1G1R), dans vos langues",
+      "Les fichiers d'un torrent choisis avant le téléchargement, et cochés dans qBittorrent",
+      "Patchs IPS, UPS, BPS, xdelta et PPF appliqués",
+      "Dossiers de ROMs pour Batocera, RetroPie, ES-DE, Recalbox et MiSTer",
+      "Les versions que reconnaît RetroAchievements"
+    ],
     "sameAs": [
       "https://github.com/madvintager/RomSieve"
     ]
@@ -64,11 +72,11 @@
       </div>
 
       <div class="hero-text">
-        <a class="new-badge" href="#nouveau"><span class="pill">Nouveau en 1.7</span>Patchs des jeux sur disque →</a>
+        <a class="new-badge" href="#nouveau"><span class="pill">Nouveau en 1.8</span>Torrents : ne téléchargez que ce que vous gardez →</a>
         <h1>Votre collection de ROMs, enfin triée.</h1>
         <p class="lead">RomSieve vérifie vos jeux avec leur DAT, garde la meilleure version de chacun dans vos
           langues et reconstruit une arborescence propre. Vous voyez chaque opération avant qu'un seul fichier ne
-          bouge.</p>
+          bouge. Avant même de télécharger un set, il choisit dans le torrent les fichiers que vous garderez.</p>
         <div class="downloads" id="telecharger">
           <a class="button" href="https://github.com/madvintager/RomSieve/releases/download/v@VERSION@/RomSieve-@VERSION@-win-x64.zip">
             Télécharger pour Windows<small>Windows 10 et 11, x64 · .zip</small></a>
@@ -90,69 +98,130 @@
   <main>
     <section class="new" id="nouveau">
       <div class="wrap">
-        <span class="kicker">Nouveau dans la version 1.7</span>
-        <h2>Patchez vos jeux sur disque</h2>
-        <p class="section-lead">RomSieve applique désormais les patchs xdelta et PPF, très utilisés pour les traductions
-          et les hacks de jeux sur disque, et écrit le jeu patché entier à côté du jeu d'origine.</p>
+        <span class="kicker">Nouveau dans la version 1.8</span>
+        <h2>Ne téléchargez que ce que vous garderez</h2>
+        <p class="section-lead">Un torrent contient souvent un set entier : toutes les versions de tous les jeux, des
+          gigaoctets que le tri écarterait de toute façon. Donnez à RomSieve le fichier <code>.torrent</code> et son
+          DAT : il choisit les fichiers utiles, les coche pour vous dans qBittorrent, et les trie une fois
+          arrivés.</p>
+
+        <ol class="steps">
+          <li><strong>Un torrent et son DAT</strong>Le fichier <code>.torrent</code> d'un set, avec son DAT No-Intro,
+            Redump ou TOSEC, ou tout un lot de DAT.</li>
+          <li><strong>Votre choix, avant le téléchargement</strong>Vos filtres, vos langues et le 1G1R appliqués aux noms
+            de ses fichiers.</li>
+          <li><strong>Cochés dans qBittorrent</strong>Ces fichiers seulement, le torrent laissé à l'arrêt pour que vous
+            le démarriez. Ou une liste pour aria2.</li>
+          <li><strong>Triés une fois complets</strong>Les fichiers en cours de téléchargement attendent ; les autres sont
+            identifiés par leur contenu.</li>
+        </ol>
 
         <div class="feature">
           <div class="feature-text">
-            <h3>Le jeu entier, prêt à être lancé</h3>
-            <p>Un patch ne modifie qu'une piste d'un disque. RomSieve écrit la piste patchée, une copie des autres, et un
-              <code>.cue</code>, <code>.gdi</code> ou <code>.ccd</code> qui nomme les nouveaux fichiers. Le jeu
-              d'origine n'est jamais modifié.</p>
+            <h3>Seulement les versions que vous garderez</h3>
+            <p>RomSieve applique vos filtres, vos langues, vos pays et le 1G1R aux versions que contient le torrent,
+              d'après leurs seuls noms, avant qu'un seul octet ne soit téléchargé.</p>
             <ul>
-              <li>Les patchs d'un même dossier ou d'une même archive, pour différentes pistes d'un jeu, forment une seule
-                version patchée.</li>
-              <li>En mode ZIP, le jeu patché est une seule archive.</li>
-              <li>Si un fichier ne peut pas être écrit, le jeu patché entier est signalé en erreur.</li>
+              <li>Le nombre de fichiers à télécharger et leur taille, sur ceux du torrent.</li>
+              <li>Les noms changés par un DAT plus récent reconnus : <code>(v1.1)</code> devenu <code>(Rev 1)</code>,
+                <code>(Europe)</code> devenu <code>(Europe, Australia)</code>, une autre ponctuation du titre.</li>
+              <li>Un rapport qui dit pourquoi chaque fichier est choisi ou écarté, la meilleure version qui manque au
+                torrent, et les jeux qu'il n'a pas.</li>
+              <li>Un lot de DAT aussi, pour un torrent qui couvre plusieurs plateformes.</li>
             </ul>
-            <p class="more"><a href="../guide/fr/patches.html#jeux-en-plusieurs-fichiers">Les jeux en plusieurs fichiers dans le guide</a></p>
+            <p class="more"><a href="../guide/fr/exports.html#choix-dans-un-torrent-sans-source">Le choix dans un torrent dans le guide</a></p>
           </div>
-          <pre class="tree" aria-label="Un patch PPF donne un jeu patché entier à côté du jeu d'origine"><span class="folder">Patchs/</span>
-└── Game (Japan) (T-Fr).ppf
-<span class="dat">        ↓  un seul tri</span>
-<span class="folder">Sony - PlayStation/</span>
-├── Game (Japan).cue
-├── Game (Japan) (Track 1).bin
-├── Game (Japan) (Track 2).bin
-├── <span class="added">Game (Japan) [T-Fr].cue</span>            <span class="dat">← nomme les nouveaux fichiers</span>
-├── <span class="added">Game (Japan) [T-Fr] (Track 1).bin</span>  <span class="dat">← patchée</span>
-└── <span class="added">Game (Japan) [T-Fr] (Track 2).bin</span>  <span class="dat">← copiée</span></pre>
+          <pre class="tree" aria-label="Les fichiers que RomSieve choisit dans un torrent"><span class="folder">Set.torrent</span>                      <span class="dat">votre choix : français d'abord</span>
+├── <span class="added">Game A (France).zip</span>          <span class="added">✓</span>
+├── Game A (Japan).zip           <span class="dat">← une autre version</span>
+├── Game B (Europe).zip          <span class="dat">← une révision plus ancienne</span>
+├── <span class="added">Game B (Europe) (Rev 1).zip</span>  <span class="added">✓</span>
+├── Game C (France) (Demo).zip   <span class="dat">← une démo</span>
+└── <span class="added">Game C (World).zip</span>           <span class="added">✓</span></pre>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-text">
+            <h3>Cochés pour vous dans qBittorrent</h3>
+            <p>Un clic donne le choix à qBittorrent 5.0 ou plus récent, par son interface web : sur cet ordinateur, sur un
+              NAS ou dans Docker. Vous voyez ce qui va y changer avant que rien ne change.</p>
+            <ul>
+              <li>Le torrent est ajouté s'il le faut, avec ces seuls fichiers cochés, et laissé à l'arrêt : c'est vous
+                qui le démarrez.</li>
+              <li>Les fichiers que vous aviez déjà cochés : gardez-les, ou décochez-les.</li>
+              <li>D'autres jeux plus tard ? Refaites le choix : seul ce qui manque est coché.</li>
+              <li>Le dossier où les fichiers attendent la fin du téléchargement, et un avertissement quand qBittorrent ne
+                voit pas le dossier du torrent, comme un dossier du NAS que son conteneur Docker ne partage pas.</li>
+              <li>Pas de mot de passe : sur le même ordinateur, qBittorrent laisse entrer RomSieve sans ; ailleurs, une
+                clé API (qBittorrent 5.2 ou plus récent).</li>
+              <li>Aucun torrent démarré ni supprimé, aucun fichier effacé, et aucune connexion sans votre demande.</li>
+            </ul>
+            <p class="more"><a href="../guide/fr/exports.html#avec-qbittorrent">RomSieve avec qBittorrent</a></p>
+          </div>
+          <picture class="screenshot">
+            <source type="image/webp" srcset="../images/fr/qbittorrent_window_dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="../images/fr/qbittorrent_window.webp" width="1200" height="1129" loading="lazy"
+              alt="La fenêtre Envoyer à qBittorrent : les fichiers choisis, la connexion, et ce qui va changer dans qBittorrent">
+          </picture>
         </div>
 
         <div class="feature">
           <div class="feature-text">
-            <h3>xdelta et PPF, sur la bonne ROM</h3>
-            <p>Beaucoup de patchs PPF contiennent un extrait de la ROM pour laquelle ils ont été faits : RomSieve trouve
-              celle qui a cet extrait. Les autres, et tous les xdelta, sont rapprochés par le CRC32 de leur nom ou de
-              leur readme, ou par votre choix.</p>
+            <h3>Les jeux renommés depuis le torrent</h3>
+            <p>Un DAT évolue après la création d'un torrent, et un jeu dont le titre a changé lui est inconnu. RomSieve
+              propose quand même les fichiers que vos réglages garderaient d'après leur nom, dans la fenêtre Fichiers
+              inconnus du DAT : vous les cochez un par un.</p>
             <ul>
-              <li>La fenêtre Patchs propose des ROMs d'après le nom et la taille qu'un xdelta enregistre, et dit
-                pourquoi. Aucune n'est appliquée sans votre choix.</li>
-              <li>Quand le patch le permet, le résultat est vérifié : un patch appliqué à la mauvaise ROM ne laisse rien
-                dans la destination.</li>
-              <li>Les gros patchs xdelta sont lus au fil de leur application, compression LZMA comprise.</li>
+              <li>Les fichiers déjà choisis du même titre, pour ne pas télécharger deux fois un jeu.</li>
+              <li>Une autre version d'un jeu déjà choisi, comme <code>(v1.1)</code> à côté de <code>(v1.0)</code>, n'est
+                pas proposée.</li>
+              <li>Le total à télécharger suit vos cases.</li>
+              <li>Une fois téléchargés, le tri les identifie par leur contenu et leur donne leur nom d'aujourd'hui.</li>
             </ul>
-            <p class="more"><a href="../guide/fr/patches.html#rapprochement">Comment un patch trouve sa ROM</a></p>
+            <p class="more"><a href="../guide/fr/exports.html#fichiers-inconnus-du-dat">Les fichiers inconnus du DAT dans le guide</a></p>
           </div>
-          <pre class="tree" aria-label="Comment chaque patch d'un dossier trouve sa ROM"><span class="folder">Patchs/</span>
-├── Game A (T-En).ppf             <span class="dat">← l'extrait qu'il contient</span>
-├── Game B (T-Fr) [47E70E08].ppf  <span class="dat">← le CRC32 de son nom</span>
-├── <span class="folder">Game C/</span>
-│   ├── patch.xdelta              <span class="dat">← le CRC32 de son readme</span>
-│   └── readme.txt
-└── Game D.xdelta                 <span class="added">← ROM proposée, à choisir</span></pre>
+          <pre class="tree" aria-label="Les fichiers d'un torrent que le DAT ne connaît pas, proposés ou non"><span class="folder">Fichiers inconnus du DAT</span>
+├── <span class="added">[x] Coupe du Monde FIFA 2002 (France).zip</span>  <span class="added">← proposé</span>
+├── [ ] Game D (Europe) (v1.1).zip             <span class="dat">← Game D (v1.0) choisi</span>
+└── [ ] Game E (Japan).zip                     <span class="dat">← une autre version préférée</span>
+<span class="dat">        ↓  téléchargés, puis triés</span>
+<span class="added">2002 FIFA World Cup (France).zip</span>               <span class="dat">← son nom d'aujourd'hui</span></pre>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-text">
+            <h3>Du téléchargement à la collection</h3>
+            <p>Une fois les fichiers arrivés, ajoutez leur dossier comme source et triez comme d'habitude, pendant que le
+              téléchargement continue.</p>
+            <ul>
+              <li>Un fichier encore en téléchargement est laissé hors du tri, ni trié ni isolé : un fichier en
+                <code>.!qB</code>, <code>.part</code> ou <code>.crdownload</code>, ou accompagné de son fichier
+                <code>.aria2</code>. Un jeu sur disque attend toutes ses pistes.</li>
+              <li>En liens physiques, la collection triée ne prend pas de place en plus et le torrent peut continuer
+                d'être partagé.</li>
+              <li>Tout cela aussi en ligne de commande, pour un script ou un serveur.</li>
+            </ul>
+            <p class="more"><a href="../guide/fr/exports.html#trier-les-fichiers-recus">Trier les fichiers reçus</a></p>
+          </div>
+          <div class="terminal" aria-label="Le choix des fichiers d'un torrent en ligne de commande, puis leur tri">
+            <div class="comment"># Les seules versions gardées, cochées dans qBittorrent</div>
+            <div><span class="prompt">$ </span>romsieve-cli torrent -t set.torrent --dat gb.dat --qbittorrent --yes</div>
+            <div class="comment"># Ou une liste pour aria2</div>
+            <div><span class="prompt">$ </span>romsieve-cli torrent -t set.torrent --dat gb.dat -o liste.txt</div>
+            <div><span class="prompt">$ </span>aria2c --input-file=liste.txt</div>
+            <div class="comment"># Une fois téléchargés, triés</div>
+            <div><span class="prompt">$ </span>romsieve-cli run -s ~/Téléchargements/set --execute</div>
+          </div>
         </div>
 
         <div class="also">
-          <h3>Aussi dans la 1.7</h3>
+          <h3>Aussi dans la 1.8</h3>
           <ul class="checklist">
-            <li>Les <a href="../guide/fr/settings-and-profiles.html#notes-de-version">notes d'une nouvelle version</a>,
-              et de chaque version sautée, affichées dans RomSieve.</li>
-            <li>Les patchs aux formats que RomSieve n'applique pas (APS, RUP, BSDiff…) listés avec leur format.</li>
-            <li>Des readmes mieux lus, avec un CRC32 pour chaque version du jeu.</li>
-            <li>L'option <code>--link</code> de <code>romsieve-cli patches</code> accepte aussi un xdelta ou un PPF.</li>
+            <li>La ROM d'un <a href="../guide/fr/patches.html#ppf-sans-extrait">patch PPF qui ne la désigne pas</a>,
+              trouvée par un essai sur vos disques et proposée.</li>
+            <li>Les disques dont les fichiers ont été renommés de nouveau identifiés, leur <code>.cue</code> ou
+              <code>.gdi</code> corrigé.</li>
+            <li>Le texte des messages peut être sélectionné, pour copier un chemin ou une commande.</li>
           </ul>
         </div>
       </div>
@@ -383,6 +452,7 @@
           <div><span class="prompt">$ </span>romsieve-cli run -s ~/roms/a-trier -s /mnt/nas/roms --execute</div>
           <div><span class="prompt">$ </span>romsieve-cli run --dat ~/dats/No-Intro --frontend batocera --execute</div>
           <div><span class="prompt">$ </span>romsieve-cli audit --dat ~/dats/TOSEC --output audit.csv</div>
+          <div><span class="prompt">$ </span>romsieve-cli torrent -t set.torrent --dat gb.dat --qbittorrent --yes</div>
           <div><span class="prompt">$ </span>romsieve-cli run --patches ~/patchs --patch-only --execute</div>
           <div><span class="prompt">$ </span>romsieve-cli retroachievements update</div>
           <div><span class="prompt">$ </span>romsieve-cli undo --yes</div>

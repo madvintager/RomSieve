@@ -87,7 +87,7 @@ public sealed class CliTorrentTests : IDisposable
         result.Output.Should().Contain("Files to download: 2 out of 5 (2.00 MB out of 5.00 MB)")
             .And.Contain("Left out by the filters or the 1G1R: 1")
             .And.Contain("Unknown to the DAT, not chosen: 2, 2 of them")
-            .And.Contain("the torrent lacks: 1")
+            .And.Contain("absent from the torrent: 1")
             .And.Contain($"aria2c --input-file=\"{_list}\"")
             .And.NotContain("RVZ").And.NotContain("log.");
         Directory.Exists(Path.Combine(_temp.Path, "destination")).Should().BeFalse();
@@ -112,7 +112,7 @@ public sealed class CliTorrentTests : IDisposable
         without.Output.Should().Contain("would keep 2 from their name (2.00 MB): --include-unknown");
         with.ExitCode.Should().Be(ExitCodes.Success, with.Error);
         (await System.IO.File.ReadAllLinesAsync(_list))[1].Should().Be("  select-file=1,4-6");
-        with.Output.Should().Contain("chosen anyway, which the sort can only identify by their content: 2").And.NotContain("--include-unknown");
+        with.Output.Should().Contain("Unknown to the DAT, chosen anyway: 2").And.NotContain("--include-unknown");
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class CliTorrentTests : IDisposable
 
         var result = await RunAsync("torrent", "-t", torrent);
 
-        result.Output.Should().Contain("\"Identify CHDs by their name\": 1").And.Contain("RVZ files chosen, which RomSieve does not read and will not be able to sort: 1");
+        result.Output.Should().Contain("\"Identify CHDs by their name\": 1").And.Contain("RVZ files chosen, which RomSieve cannot sort: 1");
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed class CliTorrentTests : IDisposable
 
         var result = await RunAsync("torrent", "-t", _torrent);
 
-        result.Output.Should().Contain("1G1R does not act with these options");
+        result.Output.Should().Contain("1G1R has no effect");
     }
 
     [Fact]

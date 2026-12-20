@@ -223,8 +223,8 @@ public sealed record TorrentSelectionResult(
     /// What to tell of the selection: the files to download first, then, one message each, what is worth a look, only
     /// when there is some.
     /// </summary>
-    /// <param name="is1G1RActive">Whether the 1G1R chose between the versions (a priority language or country is given).</param>
-    public IReadOnlyList<LocalizedMessage> DescribeSummary(bool is1G1RActive)
+    /// <param name="oneGameOneRom">Whether the 1G1R chose between the versions, or why it did not.</param>
+    public IReadOnlyList<LocalizedMessage> DescribeSummary(OneGameOneRomState oneGameOneRom)
     {
         List<LocalizedMessage> lines =
         [
@@ -247,7 +247,9 @@ public sealed record TorrentSelectionResult(
         var rvzCount = CountSortIssues(TorrentSortIssue.RvzNotRead);
         var companionCount = CountSortIssues(TorrentSortIssue.Companion);
         AddCount(ExcludedCount, LocalizedMessage.Create("torrent.summary_excluded", ("count", ExcludedCount)));
-        AddCount(UnknownCount, LocalizedMessage.Create("torrent.summary_unknown", ("count", UnknownCount), ("titles", UnknownTitles)));
+        AddCount(UnknownCount, UnknownTitles > 0
+            ? LocalizedMessage.Create("torrent.summary_unknown", ("count", UnknownCount), ("titles", UnknownTitles))
+            : LocalizedMessage.Create("torrent.summary_unknown_same_titles", ("count", UnknownCount)));
         AddCount(UnknownChosenCount, LocalizedMessage.Create("torrent.summary_unknown_chosen", ("count", UnknownChosenCount)));
         AddCount(SizeDiffersCount, LocalizedMessage.Create("torrent.summary_size_differs", ("count", SizeDiffersCount)));
         AddCount(FormerNameCount, LocalizedMessage.Create("torrent.summary_former_names", ("count", FormerNameCount)));
@@ -257,9 +259,9 @@ public sealed record TorrentSelectionResult(
         AddCount(chdCount, LocalizedMessage.Create("torrent.summary_chd", ("count", chdCount)));
         AddCount(rvzCount, LocalizedMessage.Create("torrent.summary_rvz", ("count", rvzCount)));
         AddCount(companionCount, LocalizedMessage.Create("torrent.summary_companion", ("count", companionCount)));
-        if (!is1G1RActive)
+        if (oneGameOneRom != OneGameOneRomState.Active)
         {
-            lines.Add(LocalizedMessage.Create("torrent.summary_no_1g1r"));
+            lines.Add(LocalizedMessage.Create(oneGameOneRom == OneGameOneRomState.Off ? "torrent.summary_1g1r_off" : "torrent.summary_no_1g1r"));
         }
 
         return lines;

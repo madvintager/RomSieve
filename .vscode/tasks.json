@@ -28,18 +28,18 @@
         {
             "label": "publish-standalone",
             "type": "shell",
-            "command": "dotnet publish '${workspaceFolder}/src/RomSieve.App/RomSieve.App.csproj' -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o '${workspaceFolder}/publish' && mv -f '${workspaceFolder}/publish/RomSieve.App.exe' '${workspaceFolder}/publish/RomSieve.exe'",
+            "command": "dotnet publish '${workspaceFolder}/src/RomSieve.App/RomSieve.App.csproj' -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o '${workspaceFolder}/publish' && mv -f '${workspaceFolder}/publish/RomSieve.App.exe' '${workspaceFolder}/publish/RomSieve.exe' && bash '${workspaceFolder}/scripts/build-docs.sh' '${workspaceFolder}/publish/docs'",
             "windows": {
-                "command": "dotnet publish '${workspaceFolder}/src/RomSieve.App/RomSieve.App.csproj' -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o '${workspaceFolder}/publish'; if ($LASTEXITCODE -eq 0) { Move-Item -Force '${workspaceFolder}/publish/RomSieve.App.exe' '${workspaceFolder}/publish/RomSieve.exe' }"
+                "command": "dotnet publish '${workspaceFolder}/src/RomSieve.App/RomSieve.App.csproj' -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o '${workspaceFolder}/publish'; if ($LASTEXITCODE -eq 0) { Move-Item -Force '${workspaceFolder}/publish/RomSieve.App.exe' '${workspaceFolder}/publish/RomSieve.exe'; & (Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin/bash.exe') '${workspaceFolder}/scripts/build-docs.sh' '${workspaceFolder}/publish/docs' }"
             },
             "problemMatcher": "$msCompile"
         },
         {
             "label": "publish-standalone-linux",
             "type": "shell",
-            "command": "dotnet publish '${workspaceFolder}/src/RomSieve.App/RomSieve.App.csproj' -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o '${workspaceFolder}/publish-linux' && mv -f '${workspaceFolder}/publish-linux/RomSieve.App' '${workspaceFolder}/publish-linux/RomSieve'",
+            "command": "dotnet publish '${workspaceFolder}/src/RomSieve.App/RomSieve.App.csproj' -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o '${workspaceFolder}/publish-linux' && mv -f '${workspaceFolder}/publish-linux/RomSieve.App' '${workspaceFolder}/publish-linux/RomSieve' && bash '${workspaceFolder}/scripts/build-docs.sh' '${workspaceFolder}/publish-linux/docs'",
             "windows": {
-                "command": "dotnet publish '${workspaceFolder}/src/RomSieve.App/RomSieve.App.csproj' -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o '${workspaceFolder}/publish-linux'; if ($LASTEXITCODE -eq 0) { Move-Item -Force '${workspaceFolder}/publish-linux/RomSieve.App' '${workspaceFolder}/publish-linux/RomSieve' }"
+                "command": "dotnet publish '${workspaceFolder}/src/RomSieve.App/RomSieve.App.csproj' -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o '${workspaceFolder}/publish-linux'; if ($LASTEXITCODE -eq 0) { Move-Item -Force '${workspaceFolder}/publish-linux/RomSieve.App' '${workspaceFolder}/publish-linux/RomSieve'; & (Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin/bash.exe') '${workspaceFolder}/scripts/build-docs.sh' '${workspaceFolder}/publish-linux/docs' }"
             },
             "problemMatcher": "$msCompile"
         },

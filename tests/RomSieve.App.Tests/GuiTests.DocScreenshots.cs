@@ -17,10 +17,10 @@ namespace RomSieve.App.Tests;
 
 /// <summary>
 /// Screenshots of the user guide and of the README (docs/images), taken from a real simulation of a small Amiga TOSEC
-/// collection with its DAT, the France preset and 1G1R, and of the preferences window. Only with
-/// ROMSIEVE_DOC_CAPTURE_DIR (output folder, usually docs/images) and ROMSIEVE_HEADLESS_SKIA=1 (rendering). English
-/// images go to the folder, French ones to its fr/ subfolder; each one exists in the light and the dark theme (suffix
-/// _dark).
+/// collection with its DAT, the France preset and 1G1R, of the preferences window, and of the window of qBittorrent on a
+/// fake one. Only with ROMSIEVE_DOC_CAPTURE_DIR (output folder, usually docs/images) and ROMSIEVE_HEADLESS_SKIA=1
+/// (rendering). English images go to the folder, French ones to its fr/ subfolder; each one exists in the light and the
+/// dark theme (suffix _dark).
 /// </summary>
 public sealed partial class GuiTests
 {
@@ -324,6 +324,94 @@ public sealed partial class GuiTests
                 MainWindow.ApplyTheme(UiTheme.Light);
             }
         });
+
+        // The window that sends the files chosen in a torrent to qBittorrent: a torrent it already has, with the files
+        // of an earlier choice and a few others checked
+        await RunOnUiThreadAsync(async () =>
+        {
+            using var tmp = new TempDirectoryFixture();
+            var (torrentPath, selection, fake) = CreateDocTorrent(tmp);
+            CreateQbittorrentService(tmp, fake).SaveConnection(QbittorrentConnection.Create(QbittorrentConnection.DefaultAddress));
+            try
+            {
+                foreach (var (locale, folder) in new[] { ("en", outputDir), ("fr", Path.Combine(outputDir, "fr")) })
+                {
+                    vm!.UiLocale = locale;
+                    var sending = new QbittorrentViewModel(
+                        CreateQbittorrentService(tmp, fake),
+                        new HeadlessDialogService(),
+                        vm.Localization,
+                        new QbittorrentSendRequest(torrentPath, selection, OneGameOneRomState.Active, null),
+                        (_, _) => { });
+                    foreach (var theme in new[] { UiTheme.Light, UiTheme.Dark })
+                    {
+                        MainWindow.ApplyTheme(theme);
+                        var suffix = theme == UiTheme.Dark ? "_dark" : string.Empty;
+                        var sendingWindow = new QbittorrentWindow { DataContext = sending };
+                        sendingWindow.Show();
+                        try
+                        {
+                            // The window connects by itself to the address kept
+                            await WaitUntilAsync(() => sending is { IsBusy: false, TotalText.Length: > 0 });
+                            Settle(sendingWindow);
+                            Save(RenderWindow(sendingWindow), null, Path.Combine(folder, $"qbittorrent_window{suffix}.png"));
+                        }
+                        finally
+                        {
+                            sendingWindow.Close();
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                MainWindow.ApplyTheme(UiTheme.Light);
+            }
+        });
+    }
+
+    /// <summary>
+    /// A torrent of a whole set with the files chosen in it, and a qBittorrent that has it, stopped, with a part of them
+    /// checked and other files too, some of them unknown to the DAT.
+    /// </summary>
+    private static (string Path, TorrentSelectionResult Selection, FakeQbittorrent Fake) CreateDocTorrent(TempDirectoryFixture tmp)
+    {
+        const int count = 640;
+        var path = tmp.GetFilePath("set.torrent");
+        File.WriteAllBytes(path, TorrentTestEncoder.Encode(TorrentTestEncoder.Torrent(
+            "Set",
+            [.. Enumerable.Range(0, count).Select(i => TorrentTestEncoder.File($"Game {i:000} (Europe).zip", 90_000 + (i * 7_919 % 400_000)))])));
+        var torrent = new TorrentReader().Read(path);
+
+        // Out of 20 files, 8 chosen, 11 left out by 1G1R, and one unknown every other time
+        static TorrentFileStatus StatusOf(int i) => (i % 20) switch
+        {
+            < 8 => TorrentFileStatus.Chosen,
+            19 when i % 40 == 39 => TorrentFileStatus.Unknown,
+            _ => TorrentFileStatus.Excluded
+        };
+        var selection = new TorrentSelectionResult(
+            torrent,
+            [.. torrent.Files.Select((f, i) => new TorrentFileChoice(f, StatusOf(i), Game: StatusOf(i) == TorrentFileStatus.Unknown ? null : $"Game {i:000} (Europe)"))],
+            [],
+            []);
+
+        static bool IsChecked(int i) => StatusOf(i) switch
+        {
+            TorrentFileStatus.Chosen => i < 400,
+            TorrentFileStatus.Unknown => i < 120,
+            _ => i % 80 == 10
+        };
+        var fake = new FakeQbittorrent { DefaultSavePath = @"D:\Downloads" };
+        fake.Torrents.Add(new FakeQbittorrent.TorrentState(
+            torrent.InfoHashV1,
+            "Set",
+            [.. torrent.Files.Select((f, i) => new FakeQbittorrent.FileState("Set/" + f.FullPath, f.Size, IsChecked(i) ? 1 : 0))])
+        {
+            SavePath = fake.DefaultSavePath,
+            State = "stoppedDL"
+        });
+        return (path, selection, fake);
     }
 
     /// <summary>Writes the sample collection, a duplicate and a non-conforming file, and the DAT of the collection.</summary>

@@ -164,13 +164,14 @@ public sealed partial class CatalogAuditViewModel : ViewModelBase
     public string OneGameOneRomText => Report switch
     {
         null => string.Empty,
-        { OneGameOneRom: false } => _localization.Tr("audit.no_1g1r"),
+        { OneGameOneRom: OneGameOneRomState.Off } => _localization.Tr("audit.1g1r_off"),
+        { OneGameOneRom: OneGameOneRomState.NoPriority } => _localization.Tr("audit.no_1g1r"),
         { Result.AnomalyCount: > 0 and var count } => _localization.Tr("audit.anomalies", ("count", count)),
         _ => _localization.Tr("audit.no_anomaly")
     };
 
     /// <summary>The 1G1R line calls for attention: anomalies, or a 1G1R that does not act.</summary>
-    public bool IsOneGameOneRomWarning => Report is not null and not { OneGameOneRom: true, Result.AnomalyCount: 0 };
+    public bool IsOneGameOneRomWarning => Report is not null and not { OneGameOneRom: OneGameOneRomState.Active, Result.AnomalyCount: 0 };
 
     private bool CanStart() => !IsAuditing && !IsExporting;
 

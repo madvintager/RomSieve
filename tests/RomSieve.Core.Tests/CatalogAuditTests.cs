@@ -497,7 +497,7 @@ public sealed class CatalogAuditTests : IDisposable
         var report = await _services.Processor.AuditCatalogAsync(Config());
 
         report.IsLot.Should().BeTrue();
-        report.OneGameOneRom.Should().BeTrue("1G1R is checked with a priority language");
+        report.OneGameOneRom.Should().Be(OneGameOneRomState.Active, "1G1R is checked with a priority language");
         report.Dats.Select(d => d.Name).Should().Equal(AtariSt, Amiga, PlayStation);
         report.Dats.Sum(d => d.Games.Count).Should().Be(report.Result.GameCount);
         report.SharedRoms.Should().HaveCount(report.Result.SharedRomCount);

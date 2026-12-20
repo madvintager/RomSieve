@@ -63,7 +63,7 @@ public sealed class TorrentSelectionTests : IDisposable
             var isPadding = parts[0].EndsWith("#pad", StringComparison.Ordinal);
             return new TorrentFile(index + 1, parts[0].Split('/'), parts.Length > 1 ? long.Parse(parts[1]) : 1024, isPadding, true);
         }).ToList();
-        return new TorrentFileList(name, false, list, list.Where(f => !f.IsPadding).Sum(f => f.Size));
+        return new TorrentFileList(name, false, list, list.Where(f => !f.IsPadding).Sum(f => f.Size), string.Empty);
     }
 
     private Task<TorrentSelectionResult> SelectAsync(SortConfig config, params string[] files) =>
@@ -113,7 +113,7 @@ public sealed class TorrentSelectionTests : IDisposable
     public async Task UnusablePath_ShouldStayUnknown()
     {
         var dat = WriteGameBoyDat("Alpha (USA)");
-        var torrent = new TorrentFileList("Set", false, [new TorrentFile(1, ["..", "Alpha (USA).gb"], 1024, false, false)], 1024);
+        var torrent = new TorrentFileList("Set", false, [new TorrentFile(1, ["..", "Alpha (USA).gb"], 1024, false, false)], 1024, string.Empty);
 
         var result = await _services.Processor.SelectTorrentFilesAsync(Config(dat), torrent);
 
@@ -165,7 +165,7 @@ public sealed class TorrentSelectionTests : IDisposable
         result.Files.Should().OnlyContain(f => f.Status == TorrentFileStatus.Chosen && f.Game == today && f.IsFormerName);
         result.Files.Select(f => f.Rule).Should().Equal(TorrentMatchRule.GameName, TorrentMatchRule.Companion);
         result.FormerNameCount.Should().Be(1, "the companion file only follows its game");
-        result.DescribeSummary(is1G1RActive: true).Should().Contain(m => m.Key == "torrent.summary_former_names");
+        result.DescribeSummary(OneGameOneRomState.Active).Should().Contain(m => m.Key == "torrent.summary_former_names");
     }
 
     [Theory]
@@ -181,7 +181,7 @@ public sealed class TorrentSelectionTests : IDisposable
         var result = await SelectAsync(Config(dat), $"{name}.7z");
 
         result.Files.Single().Status.Should().Be(TorrentFileStatus.Unknown);
-        result.DescribeSummary(is1G1RActive: true).Should().NotContain(m => m.Key == "torrent.summary_former_names");
+        result.DescribeSummary(OneGameOneRomState.Active).Should().NotContain(m => m.Key == "torrent.summary_former_names");
     }
 
     [Fact]
@@ -318,8 +318,25 @@ public sealed class TorrentSelectionTests : IDisposable
         (without.KeptByNameSize, without.UnknownCount, without.UnknownTitles, without.UnknownChosenCount).Should().Be((500, 2, 1, 0));
         Chosen(with).Should().Equal("Alpha (USA).7z", "Bravo Cup Renamed (USA).7z");
         (with.ChosenSize, with.UnknownCount, with.UnknownTitles, with.UnknownChosenCount).Should().Be((1524, 1, 0, 1));
-        with.DescribeSummary(is1G1RActive: true).Should().Contain(m => m.Key == "torrent.summary_unknown_chosen");
-        without.DescribeSummary(is1G1RActive: true).Should().NotContain(m => m.Key == "torrent.summary_unknown_chosen");
+        with.DescribeSummary(OneGameOneRomState.Active).Should().Contain(m => m.Key == "torrent.summary_unknown_chosen");
+        without.DescribeSummary(OneGameOneRomState.Active).Should().NotContain(m => m.Key == "torrent.summary_unknown_chosen");
+        without.DescribeSummary(OneGameOneRomState.Active).Should().Contain(m => m.Key == "torrent.summary_unknown");
+        with.DescribeSummary(OneGameOneRomState.Active).Should().Contain(m => m.Key == "torrent.summary_unknown_same_titles")
+            .And.NotContain(m => m.Key == "torrent.summary_unknown", "a count of zero title says nothing");
+    }
+
+    [Theory]
+    [InlineData(true, "en", null)]
+    [InlineData(true, null, "torrent.summary_no_1g1r")]
+    [InlineData(false, "en", "torrent.summary_1g1r_off")]
+    [InlineData(false, null, "torrent.summary_1g1r_off")]
+    public async Task Summary_ShouldSayWhyTheOneGameOneRomDoesNotAct(bool isOn, string? language, string? expected)
+    {
+        var config = Config(WriteDiscDat(("Alpha (USA)", 2352)), c => c.Filters = new FilterConfig { OneGameOneRom = isOn, PriorityLanguages = language is null ? [] : [language] });
+        var result = await SelectAsync(config, "Alpha (USA).7z");
+
+        result.DescribeSummary(ReleaseSelector.Get1G1RState(config.Filters)).Select(m => m.Key)
+            .Where(k => k.Contains("1g1r", StringComparison.Ordinal)).Should().Equal(expected is null ? [] : [expected]);
     }
 
     [Fact]

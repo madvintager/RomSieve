@@ -66,6 +66,7 @@ public sealed partial class MainViewModel : ViewModelBase
         IFrontendPlatformService frontends,
         IRetroAchievementsService retroAchievements,
         ITorrentReader torrentReader,
+        IQbittorrentService qbittorrent,
         string? configFilePath = null)
     {
         _processorService = processorService ?? throw new ArgumentNullException(nameof(processorService));
@@ -234,7 +235,8 @@ public sealed partial class MainViewModel : ViewModelBase
             () => Directories.EffectiveConvention == NamingConvention.MameSoftwareList || Directories.HoldsSeveralDats,
             () => Directories.EffectiveConvention != NamingConvention.MameSoftwareList && Directories.HoldsSeveralDats,
             torrentReader ?? throw new ArgumentNullException(nameof(torrentReader)),
-            () => Directories.EffectiveConvention.IsMameSets());
+            () => Directories.EffectiveConvention.IsMameSets(),
+            qbittorrent ?? throw new ArgumentNullException(nameof(qbittorrent)));
 
         Profiles = new ProfilesViewModel(
             _configService,

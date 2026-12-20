@@ -9,7 +9,11 @@ namespace RomSieve.Core.Models;
 /// <param name="IsSingleFile">Whether the torrent is one file without a root folder, whose path is <paramref name="Name"/>.</param>
 /// <param name="Files">Every file in the order of the torrent, padding files included, since they count in the numbers.</param>
 /// <param name="TotalSize">Size of the files in bytes, without the padding files.</param>
-public sealed record TorrentFileList(string Name, bool IsSingleFile, IReadOnlyList<TorrentFile> Files, long TotalSize);
+/// <param name="InfoHashV1">
+/// The version 1 identifier of the torrent, by which a torrent client finds it: the SHA-1 of its <c>info</c> dictionary,
+/// in 40 lowercase hexadecimal digits. A hybrid torrent has another one, of version 2, which is not read.
+/// </param>
+public sealed record TorrentFileList(string Name, bool IsSingleFile, IReadOnlyList<TorrentFile> Files, long TotalSize, string InfoHashV1);
 
 /// <summary>A file of a torrent.</summary>
 /// <param name="Number">

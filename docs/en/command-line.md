@@ -12,7 +12,7 @@ and only **simulates** unless you add `--execute`.
 | `romsieve-cli undo` | Shows the last real sort; undoes it with `--yes` |
 | `romsieve-cli dat` | Writes the filtered DAT of the catalog (`--output`), or the list of the names of its games (`.txt`), without reading the source |
 | `romsieve-cli audit` | Writes the [audit of the catalog](#options-of-audit) (`--output`): what your settings do with each game of each DAT, and why, without reading the source |
-| `romsieve-cli torrent` | Chooses the [files of a torrent to download](#options-of-torrent) (`--torrent`) with your settings, and writes their list (`--output`), without downloading anything |
+| `romsieve-cli torrent` | Chooses the [files of a torrent to download](#options-of-torrent) (`--torrent`) with your settings, and writes their list (`--output`) or [checks them in qBittorrent](#sending-to-qbittorrent) (`--qbittorrent`), without downloading anything |
 | `romsieve-cli quarantine` | Shows the quarantine of the purges of the destination; empties it with `--empty --yes` |
 | `romsieve-cli profiles` | Lists the saved profiles |
 | `romsieve-cli patches` | Simulates the sort and lists its [patches](patches.md): not applied, with the ROMs proposed, applied, with their ROM, and set aside; saves your choices (`--link --rom`, `--ignore`, `--auto`, with `--yes`); with `--name-from-notes --yes`, writes the CRC32 in the name of the IPS applied thanks to their readme |
@@ -95,6 +95,8 @@ romsieve-cli audit --profile "Amiga 1G1R" --dat /dats/TOSEC --dat-recursive --da
 romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat"                      # shows the summary
 romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" -o list.txt --report report.csv
 aria2c --input-file=list.txt   # aria2 only downloads the files chosen
+romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --qbittorrent        # shows what would change in qBittorrent
+romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --qbittorrent --yes  # sends it; the torrent stays stopped
 ```
 
 `quarantine` reads the destination of the settings or of the profile (`--profile`), or that of `--destination`.
@@ -188,8 +190,8 @@ When 1G1R decides between the releases (the box is checked and a
 [priority language or country](languages-regions-1g1r.md#priority-languages-and-countries) is chosen), the audit checks
 its choices: the winners of a game come from a single edition, and each disk (or side of a disk) has a single winner. A
 game that breaks one of these rules is reported by a warning, counted in the summary and marked in the report
-(`anomaly`: `several_editions` or `two_winners_for_one_medium`); the exit code stays 0. Without a priority language or
-country, 1G1R does not act, and the summary says so.
+(`anomaly`: `several_editions` or `two_winners_for_one_medium`); the exit code stays 0. When the box is unchecked,
+or without a priority language or country, 1G1R does not act, and the summary says which of the two it is.
 
 The summary, written even with `--quiet`, gives the numbers of DATs and of games kept and left out, the five most
 frequent reasons (by their key), for a lot the shared ROMs and the games a sort would put in another DAT, the 1G1R
@@ -199,7 +201,8 @@ line, then the path of the report.
 
 `torrent` chooses the files of a torrent to download: those of the releases your settings keep among the ones it holds,
 from their names and the DAT alone. Nothing is downloaded. The rules are those of the interface (see
-[Exports](exports.md#files-to-download-from-a-torrent-no-source)).
+[Exports](exports.md#files-to-download-from-a-torrent-no-source)). `--qbittorrent` gives this choice to
+qBittorrent (see [Sending to qBittorrent](#sending-to-qbittorrent)).
 
 | Option | Role |
 |---|---|
@@ -216,6 +219,39 @@ from their names and the DAT alone. Nothing is downloaded. The rules are those o
 The summary, written even with `--quiet`, gives the number of files to download and their size, then, when there are
 some, the files left out, unknown to the DAT or of another size, and the games the torrent lacks. When no file is
 chosen, nothing is written and the exit code is 4.
+
+### Sending to qBittorrent
+
+With `--qbittorrent`, RomSieve checks the files chosen in qBittorrent (5.0 or later), through its web interface, on
+Windows and on Linux. Without `--yes`, it connects to it, shows what would change and exits with code 6.
+
+| Option | Role |
+|---|---|
+| `--qbittorrent` | Shows what sending the choice to qBittorrent would change, and sends it with `--yes`. `--output`, `--report` and `--include-unknown` can still be used |
+| `--qbittorrent-url <address>` | Address of the web interface; by default, the one the window **Send to qBittorrent** of the interface keeps, otherwise `http://127.0.0.1:8080`. An address with a user name or a password is refused |
+| `--save-path <directory>` | Folder to download a torrent that qBittorrent does not have yet to; by default, the one of qBittorrent. Full path on the computer it runs on, or in its container (`/downloads`). On this computer, neither it nor the destination of the sort may be inside the other. The preview warns you when qBittorrent does not find this folder |
+| `--keep-checked` | For a torrent already there, also keeps the files checked that RomSieve has not chosen |
+| `--replace-checked` | For a torrent already there, unchecks the files RomSieve has not chosen, even those you checked by hand |
+| `-y`, `--yes` | Sends the choice |
+
+* **Once only**, in the options of qBittorrent, **WebUI** page: turn the web interface on, give it a user name
+  and a password, without which it does not start, and check **Bypass authentication for clients on localhost**. For a qBittorrent on another computer, create an API key instead (from
+  version 5.2) and give it in the environment variable `ROMSIEVE_QBITTORRENT_API_KEY`; without it, the key the interface keeps
+  is used, for the address it is kept with alone. Before 5.2, add the address of
+  your computer to **Bypass authentication for clients in whitelisted IP subnets**. RomSieve never asks for a password.
+* **The torrent stays stopped**, and a running one whose selection changes is stopped: you start it yourself. RomSieve
+  deletes neither a torrent nor a file.
+* **Files already checked that RomSieve has not chosen**: you have to say what becomes of them, with `--keep-checked` or
+  `--replace-checked`. Without either, the command gives the total in both cases and exits with code 2.
+* **A file qBittorrent renamed**, because its system refuses its name, is not found: the rest of the choice is sent, the
+  command names that file, for you to check, and exits with code 4.
+* **When the selection is already the right one**, nothing is changed and the exit code is 0.
+
+```bash
+# qBittorrent in Docker or on a NAS, with an API key kept out of the history of the shell
+ROMSIEVE_QBITTORRENT_API_KEY="$(cat ~/.qbt-key)" romsieve-cli torrent -t set.torrent --dat gb.dat --qbittorrent \
+  --qbittorrent-url http://nas:8080 --save-path /downloads/roms --yes
+```
 
 ### Content of the report of a torrent
 
@@ -373,7 +409,9 @@ and not recognized, or why nothing was compared.
 * `quarantine --empty` requires `--yes`, and only touches the quarantine of a destination marked by RomSieve: the
   deleted content can no longer be put back by undoing the sorts that purged it.
 * `dat`, `audit` and `torrent` read neither the source nor the destination.
-* Only `retroachievements update` reaches the network; no command shows or writes the API key.
+* Only `retroachievements update` and `torrent --qbittorrent` reach the network, the latter at the address of your
+  qBittorrent alone; no command shows or writes an API key.
+* `torrent --qbittorrent` changes nothing in qBittorrent without `--yes`.
 * **Ctrl+C** stops the run cleanly: the file being written is removed.
 
 ## Exit codes
@@ -382,11 +420,11 @@ and not recognized, or why nothing was compared.
 |---|---|
 | 0 | Success |
 | 1 | Unexpected error (a crash report is saved in `crashes/` next to the settings, and its path printed) |
-| 2 | Invalid arguments (unknown option, invalid value, incompatible options, `--dat` repeated, `--dat-only` without a lot or of a DAT not in it, `--dir-dat-mirror` without a folder per DAT or with a frontend, `--frontend` of an unknown value, unsupported export format (including an `audit` report neither `.json` nor `.csv`), `dat --names` with an output `.xml` or `.dat`, `dat --output` over the DAT read, `torrent --output` that is not a `.txt` or would replace the torrent or the DAT, `torrent --report` that is not a `.csv`, `torrent --format` or `--report` without `--output`, `patches --link` without `--rom`, of a patch that designates its own ROM or was made from a descriptor, or of an unknown, ambiguous or two-form ROM, `patches` of an unknown or ambiguous patch, `--auto` without a saved choice, `--name-from-notes` with a choice, `--no-patches` with `--patches`) |
-| 3 | Invalid configuration (settings file or profile missing or unreadable, source, DAT or destination not found, folder or archive of DATs refused, DAT or `.torrent` that cannot be read, MAME DAT with `torrent`, overlapping folders, pattern that starts with `_purged` or `.romsieve`, folder of the patched versions that would leave the destination, `retroachievements update` without a key or without a system to download) |
-| 4 | Finished, but some files are in error (including a sort stopped by a full destination or a journal that cannot be written), an export failed (or `dat` kept no game, or `torrent` chose no file), some operations could not be undone or some items of the quarantine could not be deleted, `retroachievements update` failed (key refused, wait asked, server or network error) |
+| 2 | Invalid arguments (unknown option, invalid value, incompatible options, `--dat` repeated, `--dat-only` without a lot or of a DAT not in it, `--dir-dat-mirror` without a folder per DAT or with a frontend, `--frontend` of an unknown value, unsupported export format (including an `audit` report neither `.json` nor `.csv`), `dat --names` with an output `.xml` or `.dat`, `dat --output` over the DAT read, `torrent --output` that is not a `.txt` or would replace the torrent or the DAT, `torrent --report` that is not a `.csv`, `torrent --format` or `--report` without `--output`, an option of qBittorrent without `--qbittorrent`, files already checked in qBittorrent without `--keep-checked` or `--replace-checked`, `patches --link` without `--rom`, of a patch that designates its own ROM or was made from a descriptor, or of an unknown, ambiguous or two-form ROM, `patches` of an unknown or ambiguous patch, `--auto` without a saved choice, `--name-from-notes` with a choice, `--no-patches` with `--patches`) |
+| 3 | Invalid configuration (settings file or profile missing or unreadable, source, DAT or destination not found, folder or archive of DATs refused, DAT or `.torrent` that cannot be read, MAME DAT with `torrent`, overlapping folders, pattern that starts with `_purged` or `.romsieve`, folder of the patched versions that would leave the destination, `retroachievements update` without a key or without a system to download, malformed address or key of qBittorrent, folder of `--save-path` refused) |
+| 4 | Finished, but some files are in error (including a sort stopped by a full destination or a journal that cannot be written), an export failed (or `dat` kept no game, or `torrent` chose no file), some operations could not be undone or some items of the quarantine could not be deleted, `retroachievements update` failed (key refused, wait asked, server or network error), qBittorrent cannot be reached, refused, or renamed files chosen |
 | 5 | Cancelled (Ctrl+C) |
-| 6 | Confirmation required (`--yes`, `--append` / `--purge --yes`, `--force-foreign-purge`, `quarantine --empty`, `patches --link`, `--ignore`, `--auto` or `--name-from-notes` without `--yes`) |
+| 6 | Confirmation required (`--yes`, `--append` / `--purge --yes`, `--force-foreign-purge`, `quarantine --empty`, `patches --link`, `--ignore`, `--auto` or `--name-from-notes`, or `torrent --qbittorrent` without `--yes`) |
 | 7 | Nothing to undo |
 
 For instance, in a script:

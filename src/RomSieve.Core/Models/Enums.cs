@@ -246,6 +246,18 @@ public enum M3uPlacementMode
     GameFolder
 }
 
+/// <summary>Whether 1G1R decides between the releases of a game, and why it does not.</summary>
+public enum OneGameOneRomState
+{
+    Active,
+
+    /// <summary>The option is off.</summary>
+    Off,
+
+    /// <summary>The option is on, without any priority language or country to decide with.</summary>
+    NoPriority
+}
+
 /// <summary>
 /// Frontend the destination is organized for (<c>config.json</c> key <c>frontend</c>): each file goes under the folder
 /// the frontend gives the platform of its DAT (<see cref="Abstractions.IFrontendPlatformService"/>).

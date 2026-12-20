@@ -908,7 +908,7 @@ public sealed partial class SortProcessorService : ISortProcessorService
             ("anomalies", result.AnomalyCount)));
         return new CatalogAuditReport(
             catalog.Header.Name,
-            ReleaseSelector.Is1G1RActive(config.Filters),
+            ReleaseSelector.Get1G1RState(config.Filters),
             config.VerifySha1,
             catalog.Dats is not null,
             collector.Dats,
@@ -926,7 +926,7 @@ public sealed partial class SortProcessorService : ISortProcessorService
         var asJson = IsAuditReportJson(outputPath);
         await WriteStreamedExportAsync(outputPath, async stream =>
         {
-            await using var writer = CreateAuditWriter(asJson, stream, report.CatalogName, report.OneGameOneRom, report.VerifySha1);
+            await using var writer = CreateAuditWriter(asJson, stream, report.CatalogName, report.OneGameOneRom == OneGameOneRomState.Active, report.VerifySha1);
             await writer.StartAsync(cancellationToken).ConfigureAwait(false);
             foreach (var dat in report.Dats)
             {

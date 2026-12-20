@@ -338,6 +338,49 @@ section.new .feature h3 {
   line-height: 1.25;
 }
 
+/* The steps of the new feature of the version, numbered, side by side above its features */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1rem;
+  margin: 0 0 4.5rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  padding: 1.1rem 1.2rem 1.1rem 3.6rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 0.95rem;
+  color: var(--muted);
+  background: var(--surface);
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 1.05rem;
+  left: 1.1rem;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 999px;
+  font-weight: 700;
+  color: var(--accent-text);
+  background: var(--accent);
+}
+
+.steps strong {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--text);
+}
+
 /* The smaller news of the version, as a checklist below its features */
 section.new .also {
   margin-top: 4.5rem;
@@ -442,6 +485,16 @@ section.new .also h3 {
   color: #e9e4ff;
   background: #151026;
   line-height: 1.7;
+}
+
+/* A terminal beside the text of a feature, in place of a screenshot */
+.feature .terminal {
+  margin: 0;
+  box-shadow: var(--shadow);
+}
+
+.terminal .comment {
+  color: #a99be0;
 }
 
 .terminal .prompt {

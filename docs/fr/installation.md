@@ -80,6 +80,7 @@ sudo pacman -S libx11 libice libsm fontconfig icu openssl
 | Profils nommés (`profiles/*.json`) | `%APPDATA%\RomSieve\profiles\` | `~/.config/RomSieve/profiles/` |
 | Vos choix pour les patchs (`patch_links.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
 | Clé de l'API RetroAchievements (`retroachievements.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
+| Connexion à qBittorrent (`qbittorrent.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
 | Journaux des tris (`journals/`) | `%APPDATA%\RomSieve\journals\` | `~/.config/RomSieve/journals/` |
 | Journaux des exécutions (`logs/`) | `%APPDATA%\RomSieve\logs\` | `~/.config/RomSieve/logs/` |
 | Rapports d'erreur (`crashes/`) | `%APPDATA%\RomSieve\crashes\` | `~/.config/RomSieve/crashes/` |

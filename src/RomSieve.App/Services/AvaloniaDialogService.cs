@@ -19,6 +19,20 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
     /// <summary>Preferences window currently shown: the messages it triggers (update check) are shown above it.</summary>
     private Window? _preferencesWindow;
 
+    /// <summary>
+    /// The window the user is in: a modal window open above the main one asks its questions itself, not from behind.
+    /// </summary>
+    private Window? ActiveWindow()
+    {
+        var window = ownerProvider();
+        while (window?.OwnedWindows.LastOrDefault(w => w.IsVisible) is { } owned)
+        {
+            window = owned;
+        }
+
+        return window;
+    }
+
     public async Task<string?> PickFolderAsync(string title, string? initialDirectory = null) =>
         (await PickFoldersAsync(title, initialDirectory, allowMultiple: false)).FirstOrDefault();
 
@@ -27,7 +41,7 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
 
     private async Task<IReadOnlyList<string>> PickFoldersAsync(string title, string? initialDirectory, bool allowMultiple)
     {
-        var owner = ownerProvider();
+        var owner = ActiveWindow();
         if (owner?.StorageProvider is null)
         {
             return [];
@@ -100,8 +114,7 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
         IReadOnlyList<RomSieve.App.Abstractions.FileDialogFilter>? filters = null,
         string? initialDirectory = null)
     {
-        // Above the modal window that asks for it (the audit of the catalog exports its report), not behind it
-        var owner = ownerProvider() is { } main ? main.OwnedWindows.LastOrDefault(w => w.IsVisible) ?? main : null;
+        var owner = ActiveWindow();
         if (owner?.StorageProvider is null)
         {
             return null;
@@ -207,7 +220,7 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
     /// </summary>
     private async Task<int?> ShowButtonsDialogAsync(string title, string message, IReadOnlyList<string> choices, bool cancellable)
     {
-        var owner = _preferencesWindow ?? ownerProvider();
+        var owner = ActiveWindow();
         var i18n = (ownerProvider()?.DataContext as MainViewModel)?.Localization;
         if (owner is null || !owner.IsVisible || i18n is null)
         {
@@ -219,7 +232,7 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
         var dialog = new Window
         {
             Title = title,
-            Width = 480,
+            Width = choices.Count > 2 ? 580 : 480,
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             CanResize = false
@@ -349,6 +362,24 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
         }
 
         return await new TorrentUnknownWindow { DataContext = unknown }.ShowDialog<bool>(owner);
+    }
+
+    public async Task ShowQbittorrentAsync(QbittorrentViewModel qbittorrent)
+    {
+        var owner = ownerProvider();
+        if (owner is null || !owner.IsVisible)
+        {
+            return;
+        }
+
+        await new QbittorrentWindow { DataContext = qbittorrent }.ShowDialog(owner);
+    }
+
+    public async Task<bool> ShowQbittorrentFoldersAsync(QbittorrentFoldersViewModel folders)
+    {
+        // Above the window of qBittorrent, which is modal
+        var owner = ActiveWindow();
+        return owner is { IsVisible: true } && await new QbittorrentFoldersWindow { DataContext = folders }.ShowDialog<bool>(owner);
     }
 
     public async Task ShowUpdateAsync(UpdateWindowViewModel update)

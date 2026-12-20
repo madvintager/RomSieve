@@ -742,7 +742,9 @@ public sealed partial class CliApplication
                 ("split", result.GamesSplit)));
         }
 
-        WriteLine(!ReleaseSelector.Is1G1RActive(config.Filters) ? Tr("cli.audit_summary_no_1g1r")
+        var oneGameOneRom = ReleaseSelector.Get1G1RState(config.Filters);
+        WriteLine(oneGameOneRom == OneGameOneRomState.Off ? Tr("cli.audit_summary_1g1r_off")
+            : oneGameOneRom == OneGameOneRomState.NoPriority ? Tr("cli.audit_summary_no_1g1r")
             : result.AnomalyCount > 0 ? Tr("cli.audit_summary_anomalies", ("count", result.AnomalyCount))
             : Tr("cli.audit_summary_no_anomaly"));
         WriteLine(Tr("cli.audit_written", ("path", outputPath)));
@@ -1752,6 +1754,14 @@ public sealed partial class CliApplication
                     : RetroAchievementsService.CreateHttpClient(),
                 sp.GetRequiredService<IFrontendPlatformService>(),
                 TimeProvider.System)));
+        }
+
+        if (!isOwnConfiguration || QbittorrentHandler is not null)
+        {
+            services.Replace(ServiceDescriptor.Singleton<IQbittorrentService>(sp => new QbittorrentService(
+                QbittorrentService.SettingsPathNextTo(configPath),
+                QbittorrentHandler is { } handler ? new HttpClient(handler, disposeHandler: false) : QbittorrentService.CreateHttpClient(),
+                sp.GetRequiredService<ITorrentReader>())));
         }
 
         if (!isOwnConfiguration)

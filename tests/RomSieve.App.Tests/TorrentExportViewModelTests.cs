@@ -14,6 +14,7 @@ public sealed class TorrentExportViewModelTests : IDisposable
 {
     private const int Aria2 = 0;
     private const int Paths = 1;
+    private const int Qbittorrent = 2;
     private const int WithReport = 0;
     private const int WithoutReport = 1;
 
@@ -227,6 +228,50 @@ public sealed class TorrentExportViewModelTests : IDisposable
         _dialogs.ShownMessages[^1].Level.Should().Be(outcome switch { "success" => "INFO", "error" => "ERROR", _ => "WARN" });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SelectTorrentFiles_ForQbittorrent_ShouldShowItsWindowAfterTheUnknownFilesAndWriteNothing(bool goesOn)
+    {
+        Answer(WriteTorrent("Space Quest (France).zip", "Renamed Game (France).zip", "Renamed Game (USA).zip", "Puzzle Time (Japan) (Beta).zip"), null, Qbittorrent, null);
+        _dialogs.OnShowTorrentUnknown = unknown =>
+        {
+            _dialogs.ShownQbittorrents.Should().BeEmpty();
+            unknown.GoOnText.Should().Be("Continuer");
+            unknown.Shown = TorrentUnknownShown.Others;
+            unknown.CheckShown();
+            return Task.FromResult(goesOn);
+        };
+        var vm = CreateExport();
+        _dialogs.OnShowQbittorrent = window =>
+        {
+            AssertAtRest(vm);
+            window.SummaryText.Should().StartWith("Fichiers à télécharger : 3 sur 4");
+            window.NeedsCloseConfirmation.Should().BeTrue("a box was changed by hand");
+            return Task.CompletedTask;
+        };
+
+        await vm.SelectTorrentFilesAsync();
+
+        _dialogs.ShownTorrentUnknowns.Should().ContainSingle();
+        _dialogs.ShownQbittorrents.Should().HaveCount(goesOn ? 1 : 0);
+        _dialogs.ShownMessages.Should().ContainSingle("neither a list nor a report is asked").Which.Level.Should().Be("CHOICE");
+        _logs.Exists(l => l.Message.Key == "log.torrent_cancelled_send").Should().Be(!goesOn);
+        Directory.GetFiles(_tmp.Path).Select(Path.GetFileName).Should().BeEquivalentTo("console.torrent", "console.xml");
+        AssertAtRest(vm);
+    }
+
+    [Fact]
+    public async Task SelectTorrentFiles_ForQbittorrentWithoutFileToDownload_ShouldOnlySayWhy()
+    {
+        Answer(WriteTorrent("Other Game (USA).zip"), null, Qbittorrent, null);
+
+        await CreateExport().SelectTorrentFilesAsync();
+
+        _dialogs.ShownQbittorrents.Should().BeEmpty();
+        _dialogs.ShownMessages[^1].Message.Should().StartWith(_services.I18n.Tr("log.torrent_nothing_recognized"));
+    }
+
     [Fact]
     public async Task SelectTorrentFiles_Stopped_ShouldLeaveNothingAndSayIt()
     {
@@ -339,7 +384,8 @@ public sealed class TorrentExportViewModelTests : IDisposable
                 }
             },
             () => true,
-            torrentReader: new TorrentReader());
+            torrentReader: new TorrentReader(),
+            qbittorrent: new QbittorrentService(_tmp.GetFilePath("qbittorrent.json"), new HttpClient(new FakeQbittorrent()), new TorrentReader()));
     }
 
     private static void AssertAtRest(ExportViewModel vm)

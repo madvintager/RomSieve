@@ -84,10 +84,22 @@ public interface IDialogService
     Task ShowCatalogAuditAsync(CatalogAuditViewModel audit);
 
     /// <summary>
-    /// Shows the files of a torrent unknown to the DAT, to check, and returns once the window is closed: true to write the
-    /// list with those checked, false to write nothing (Cancel, or a window that could not be shown).
+    /// Shows the files of a torrent unknown to the DAT, to check, and returns once the window is closed: true to go on with
+    /// those checked, false to stop the whole choice (Cancel, or a window that could not be shown).
     /// </summary>
     Task<bool> ShowTorrentUnknownAsync(TorrentUnknownViewModel unknown);
+
+    /// <summary>
+    /// Shows the files chosen in a torrent to give to qBittorrent, and returns once the window is closed (at once for a
+    /// window that could not be shown). The connection and the sending happen in the window.
+    /// </summary>
+    Task ShowQbittorrentAsync(QbittorrentViewModel qbittorrent);
+
+    /// <summary>
+    /// Shows the folders qBittorrent sees, above the window that sends to it. True when the user chooses one
+    /// (<see cref="QbittorrentFoldersViewModel.ChosenPath"/>), false otherwise, as for a window that could not be shown.
+    /// </summary>
+    Task<bool> ShowQbittorrentFoldersAsync(QbittorrentFoldersViewModel folders);
 
     /// <summary>
     /// Shows what changed in a new version, above the preferences when they are open, and returns once the window is closed

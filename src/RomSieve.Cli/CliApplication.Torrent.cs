@@ -35,6 +35,7 @@ public sealed partial class CliApplication
             _profileOption, _datOption, _datRecursiveOption, _datOnlyOption, _torrentOption, _torrentOutputOption, _torrentFormatOption,
             _torrentReportOption, _includeUnknownOption
         };
+        AddQbittorrentOptions(torrent);
         torrent.SetAction((parseResult, cancellationToken) => SelectTorrentFilesAsync(parseResult, cancellationToken));
         return torrent;
     }
@@ -44,7 +45,7 @@ public sealed partial class CliApplication
     /// the DAT alone. With <c>--output</c>, writes their list for aria2 or their paths, and a CSV report with
     /// <c>--report</c>; without it, only the summary, which is written even with <c>--quiet</c>. The files that no game is
     /// named as are only chosen with <c>--include-unknown</c>, which the summary says when there are some to choose.
-    /// Nothing is downloaded.
+    /// With <c>--qbittorrent</c>, they are then checked in qBittorrent. Nothing is downloaded.
     /// </summary>
     private async Task<int> SelectTorrentFilesAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
@@ -68,6 +69,11 @@ public sealed partial class CliApplication
             return Fail(ExitCodes.InvalidArguments, Tr("cli.torrent_report_extension", ("path", reportPath)));
         }
 
+        if (CheckQbittorrentOptions(parseResult) is { } optionError)
+        {
+            return optionError;
+        }
+
         var (prepared, prepareError) = await PrepareCatalogAsync(parseResult, quiet);
         if (prepared is null)
         {
@@ -75,6 +81,16 @@ public sealed partial class CliApplication
         }
 
         using var services = prepared.Services;
+        QbittorrentConnection? connection = null;
+        if (parseResult.GetValue(_qbittorrentOption))
+        {
+            (connection, var connectionError) = ReadQbittorrentConnection(parseResult, services.GetRequiredService<IQbittorrentService>());
+            if (connection is null)
+            {
+                return connectionError;
+            }
+        }
+
         var log = new SynchronousProgress<LogMessage>(message =>
         {
             // The summary says the numbers and the files written
@@ -133,12 +149,15 @@ public sealed partial class CliApplication
             }
         }
 
-        return ExitCodes.Success;
+        return connection is null
+            ? ExitCodes.Success
+            : await SendToQbittorrentAsync(
+                parseResult, services.GetRequiredService<IQbittorrentService>(), connection, result, prepared.Config.DestinationDir, cancellationToken);
     }
 
     private void WriteTorrentSummary(TorrentSelectionResult result, SortConfig config)
     {
-        var lines = result.DescribeSummary(ReleaseSelector.Is1G1RActive(config.Filters));
+        var lines = result.DescribeSummary(ReleaseSelector.Get1G1RState(config.Filters));
         for (var index = 0; index < lines.Count; index++)
         {
             WriteLine((index == 0 ? string.Empty : "  ") + _localization.Format(lines[index]));

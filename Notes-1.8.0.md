@@ -1,0 +1,82 @@
+RomSieve 1.8.0 tells you which files of a torrent are worth downloading before you download them and checks them in your
+qBittorrent, leaves the files still being downloaded out of your sorts, and helps you find the disc a PPF patch was made
+for. Your settings, profiles and journals stay as they are, and a sort made with an earlier version can still be undone.
+
+## New
+
+### Files to download from a torrent
+
+- **Choose before you download.** Give RomSieve a `.torrent` file and its DAT: it applies your filters, languages,
+  countries and 1G1R to the releases the torrent holds, from their names alone, and tells how many files to download and
+  their size. **Export**, then **Files to download from a torrent (no source)...**.
+- **Straight into qBittorrent**: RomSieve checks these files there for you (see below).
+- **A list for aria2**, which then only downloads the files chosen, or the **paths** of these files, to tick them in
+  another program.
+- **A report** on request (`.csv`): each file of the torrent, its game, why it is chosen or left out, the better
+  release the torrent lacks, and the games you would keep that it does not have.
+- **Games whose title has changed since the torrent** can be chosen too: before anything is written or sent, a window
+  suggests the files the DAT does not know but that your settings would keep from their name. You check them one by
+  one, see which already have another file of the same title, and can take back one of the others; the total to
+  download follows. A file that is only another version of a game already chosen, as `(v1.1)` next to `(v1.0)`, is not
+  suggested, so that you do not download both. The sort then identifies the files by their content. On the command line,
+  `--include-unknown` takes all those suggested.
+- **With a pack of DATs too**, for a torrent that covers several platforms.
+- **On the command line**: `romsieve-cli torrent --torrent <file> --output list.txt`.
+- RomSieve downloads nothing itself, and a list is made without reaching any network.
+
+### Files checked in qBittorrent
+
+- **Send to qBittorrent** gives the files chosen to qBittorrent 5.0 or later, through its web interface, on this computer,
+  on a NAS or in Docker. The torrent is added there if needed, with only these files checked.
+- **Choose the folder**: with a qBittorrent on another computer or in Docker, **Browse...** shows the folders qBittorrent
+  itself sees, instead of a path to type.
+- **Where the files go**: you are told the folder they wait in until the download is complete, and warned when qBittorrent
+  does not find the folder of the torrent, as a folder of your NAS that its Docker container does not share.
+- **You see what will change first**: how many files will be checked, their size, and the files already checked that
+  RomSieve did not choose, to keep or to uncheck.
+- **You stay in charge.** The torrent is left stopped, for you to start it. RomSieve starts and removes no torrent and
+  deletes no file.
+- **More games later?** Make the choice again with the same torrent: only what is missing is checked.
+- **No password.** On the same computer, qBittorrent can let RomSieve in without one; elsewhere, use an API key
+  (qBittorrent 5.2 or later). RomSieve only connects when you ask for it, at the address you gave.
+- **On the command line**: `romsieve-cli torrent --torrent <file> --qbittorrent` shows what would change, and `--yes` sends
+  it.
+
+### Downloads under way
+
+- **A file still being downloaded is no longer sorted**, nor copied into `_unmatched/` as a bad file: a file with a
+  `.aria2` file next to it, or ending with `.!qB`, `.part` or `.crdownload`. The log names it, and a game on disc waits
+  until all its tracks are there.
+
+### PPF patches without the name of their ROM
+
+- **The disc is found by a trial.** Many PPF say nothing of the game they were made for. RomSieve now tries them in memory
+  on your identified discs, and the **Patches** window proposes first the one whose checksums agree, even when the patch
+  has an unrelated name. All that is left is to confirm it: no patch is applied to a ROM found this way without you.
+- **Games in several discs**: a patch named `Disc 2` is proposed the second disc first.
+
+## Changes
+
+- The text of the messages can be selected, to copy a path or a command.
+
+## Fixed
+
+- A disc whose files were renamed, by you or by a newer DAT, is identified again: its `.cue` or `.gdi`, which still names
+  the tracks the former way, made the whole game non-conforming. RomSieve puts the names of the DAT in it, checks that the
+  result is the very file of the DAT, and writes it corrected, in ZIP archives too.
+- Hacks that come with the same file for each disc can now be applied to each of them: choosing the ROM of one no longer
+  chooses it for the others.
+
+## Good to know
+
+- The choice of the files of a torrent needs a DAT of about its date. The most common renames are recognised (`(v1.1)`
+  now `(Rev 1)`, `(Europe)` now `(Europe, Australia)`, `(No EDC)` now without a tag, another punctuation of the title), but a
+  game whose title has changed is unknown: it is only chosen if you keep it checked among the unknown files.
+- The web interface of qBittorrent must be turned on once, in its options: the guide gives the steps. The API key is kept in
+  plain text in `qbittorrent.json`, next to your settings, and never goes into a profile nor a log.
+- A magnet link does not hold the list of the files: the `.torrent` file is needed. A torrent in version 2 only cannot
+  be read.
+- An archive that holds a whole set is a single file: nothing can be chosen inside it. MAME DATs and software lists are
+  not covered.
+- A `.aria2`, `.!qB`, `.part` or `.crdownload` file left by a download you gave up keeps its game out of the sorts:
+  delete it.

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using CsCheck;
 using RomSieve.Core.Models;
@@ -85,6 +86,62 @@ public sealed class TorrentReaderTests : IDisposable
         info["file tree"] = Dict(("a.zip", Dict(("", Dict(("length", 10))))));
 
         Read(Encode(torrent)).Files.Select(f => f.FullPath).Should().Equal("a.zip", "b.zip");
+    }
+
+    // Identifiers computed apart, by the hashlib of Python on the bytes of "info"
+    [Theory]
+    [InlineData("d4:infod6:lengthi5e4:name1:aee", "525ba536945d8397fa2c220c63629c0325ffde36")]
+    [InlineData("d8:announce3:abc4:infod6:lengthi5e4:name1:ae8:url-listl3:abcee", "525ba536945d8397fa2c220c63629c0325ffde36")]          // keys before and after
+    [InlineData("d4:infod4:name1:a6:lengthi5e1:zi1eee", "b991a6bac4f13c0eb617bdc48812d3279c3fa4c1")]                                       // keys out of order
+    [InlineData("d4:infod9:file treed1:ad0:d6:lengthi5eeee5:filesld6:lengthi5e4:pathl1:aeee12:meta versioni2e4:name1:hee", "b34e05d70e07a68e0cd9a1d084f50033f29f5fb3")] // hybrid
+    public void InfoHash_ShouldBeThatOfTheBytesWritten(string torrent, string expected) =>
+        Read(Encoding.ASCII.GetBytes(torrent)).InfoHashV1.Should().Be(expected);
+
+    [Fact]
+    public void InfoHash_ShouldCoverAnInfoLongerThanTheBuffers()
+    {
+        var torrent = "d1:a70000:" + new string('x', 70_000) + "4:infod6:lengthi5e4:name1:a6:pieces300000:" + new string('A', 300_000) + "ee";
+
+        Read(Encoding.ASCII.GetBytes(torrent)).InfoHashV1.Should().Be("4e21c019a763598613bd4879a01dec471230db3b");
+    }
+
+    [Fact]
+    public void InfoHash_ShouldBeReadFromAStreamThatGivesFewBytesAtATime()
+    {
+        using var stream = new TricklingStream(Encoding.ASCII.GetBytes("d8:announce3:abc4:infod6:lengthi5e4:name1:aee"));
+
+        new TorrentReader().Read(stream).InfoHashV1.Should().Be("525ba536945d8397fa2c220c63629c0325ffde36");
+    }
+
+    [Fact]
+    public void TorrentCutShortWhileItIsRead_ShouldBeRefused()
+    {
+        using var stream = new TricklingStream(Encoding.ASCII.GetBytes("d4:infod6:lengthi5e4:name1:aee")) { IsCutOnceReadAgain = true };
+
+        FluentActions.Invoking(() => new TorrentReader().Read(stream)).Should().Throw<TorrentReadException>()
+            .Which.Reason.Key.Should().Be("torrent.damaged");
+    }
+
+    /// <summary>Gives three bytes at a time at most and, when asked, nothing more once its position is set back.</summary>
+    private sealed class TricklingStream(byte[] content) : MemoryStream(content)
+    {
+        private bool _isReadAgain;
+
+        public bool IsCutOnceReadAgain { get; init; }
+
+        public override long Position
+        {
+            get => base.Position;
+            set
+            {
+                // Set to 0 first, once the first byte is looked at
+                _isReadAgain = value > 0;
+                base.Position = value;
+            }
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            IsCutOnceReadAgain && _isReadAgain ? 0 : base.Read(buffer, offset, Math.Min(count, 3));
     }
 
     [Fact]
@@ -258,11 +315,13 @@ public sealed class TorrentReaderTests : IDisposable
     [Fact]
     public void EncodedTorrent_ShouldGiveBackItsFiles() => Files.Sample(files =>
     {
-        var list = Read(Encode(Torrent("Set", [.. files.Select(f => File(f.Path, f.Size, f.Padding ? "p" : null))])));
+        var torrent = Torrent("Set", [.. files.Select(f => File(f.Path, f.Size, f.Padding ? "p" : null))]);
+        var list = Read(Encode(torrent));
 
         return list.Files.Select(f => (f.FullPath, f.Size, f.IsPadding)).SequenceEqual(files)
             && list.Files.Select(f => f.Number).SequenceEqual(Enumerable.Range(1, files.Length))
-            && list.TotalSize == files.Where(f => !f.Padding).Sum(f => f.Size);
+            && list.TotalSize == files.Where(f => !f.Padding).Sum(f => f.Size)
+            && list.InfoHashV1 == Convert.ToHexStringLower(SHA1.HashData(Encode(torrent["info"])));
     });
 
     [Fact]

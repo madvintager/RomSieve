@@ -87,8 +87,8 @@
   </Window.Styles>
 
   <DockPanel Margin="16,14">
-    <!-- Footer: what the list will hold, updated with each box, then the actions; Cancel, Escape and the close button
-         write nothing -->
+    <!-- Footer: what is to download, updated with each box, then the actions; Cancel, Escape and the close button
+         stop the choice -->
     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
       <StackPanel VerticalAlignment="Center" Spacing="2">
         <TextBlock x:Name="LblTorrentUnknownTotal"
@@ -100,14 +100,14 @@
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
         <Button x:Name="BtnTorrentUnknownWrite"
                 MinWidth="85"
-                Content="{Binding I18n[torrent_unknown.btn_write]}"
-                ToolTip.Tip="{Binding I18n[torrent_unknown.tooltip_write]}"
+                Content="{Binding GoOnText}"
+                ToolTip.Tip="{Binding GoOnTooltip}"
                 Click="OnWriteClick" />
         <Button x:Name="BtnTorrentUnknownCancel"
                 MinWidth="85"
                 IsCancel="True"
                 Content="{Binding I18n[dialog.btn_cancel]}"
-                ToolTip.Tip="{Binding I18n[torrent_unknown.tooltip_cancel]}"
+                ToolTip.Tip="{Binding CancelTooltip}"
                 Click="OnCancelClick" />
       </StackPanel>
     </Grid>

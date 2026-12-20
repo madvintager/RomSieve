@@ -230,11 +230,11 @@ public sealed record CatalogAuditAnomalyEntry(string Dat, string GameKey, Catalo
 /// interface: the catalog and the options that matter, every DAT with its games, the ROMs several DATs share, the
 /// anomalies and the totals. <c>ISortProcessorService.ExportCatalogAuditAsync</c> writes it as the command writes a report.
 /// </summary>
-/// <param name="OneGameOneRom">Whether 1G1R decided between the releases (<c>ReleaseSelector.Is1G1RActive</c>).</param>
+/// <param name="OneGameOneRom">Whether 1G1R decided between the releases (<c>ReleaseSelector.Get1G1RState</c>).</param>
 /// <param name="IsLot">Whether the catalog is a lot of DATs, whose DATs may share ROMs.</param>
 public sealed record CatalogAuditReport(
     string CatalogName,
-    bool OneGameOneRom,
+    OneGameOneRomState OneGameOneRom,
     bool VerifySha1,
     bool IsLot,
     IReadOnlyList<CatalogAuditDat> Dats,

@@ -254,10 +254,25 @@ public sealed class CatalogAuditViewModelTests : IDisposable
 
         await AuditedAsync(vm);
 
-        vm.Report!.OneGameOneRom.Should().BeFalse();
-        vm.OneGameOneRomText.Should().StartWith("Le 1G1R n'agit pas");
+        vm.Report!.OneGameOneRom.Should().Be(OneGameOneRomState.Off);
+        vm.OneGameOneRomText.Should().StartWith("Le 1G1R est désactivé");
         vm.IsOneGameOneRomWarning.Should().BeTrue();
         vm.Games.Should().HaveCount(6);
+    }
+
+    [Fact]
+    public async Task OneGameOneRomWithoutAnyPriority_ShouldAskForOne()
+    {
+        var vm = await AuditedAsync(CreateViewModel(() =>
+        {
+            var config = Config();
+            config.Filters.PriorityLanguages = [];
+            return config;
+        }));
+
+        vm.Report!.OneGameOneRom.Should().Be(OneGameOneRomState.NoPriority);
+        vm.OneGameOneRomText.Should().StartWith("Le 1G1R n'agit pas").And.Contain("une langue ou un pays prioritaire");
+        vm.IsOneGameOneRomWarning.Should().BeTrue();
     }
 
     [Fact]

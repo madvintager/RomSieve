@@ -23,7 +23,7 @@ public sealed class TorrentUnknownViewModelTests
             File(5, "NHL 2000 (France) (Demo).7z"), File(6, "Readme.txt")
         };
         return new TorrentSelectionResult(
-            new TorrentFileList("Set", false, files, files.Sum(f => f.Size)),
+            new TorrentFileList("Set", false, files, files.Sum(f => f.Size), string.Empty),
             [
                 new TorrentFileChoice(files[0], TorrentFileStatus.Chosen, TorrentMatchRule.GameName, "NHL 2000 (USA)"),
                 .. files[1..4].Select(f => new TorrentFileChoice(f, TorrentFileStatus.Unknown, IsKeptByName: true)),
@@ -50,6 +50,31 @@ public sealed class TorrentUnknownViewModelTests
         vm.ShownCountText.Should().Be("Lignes affichées : 2 sur 4");
         vm.TotalText.Should().Be("À télécharger : 4 fichiers (13.00 Mo)");
         vm.CheckedText.Should().Be("dont inconnus du DAT : 3 (3.00 Mo)");
+    }
+
+    [Fact]
+    public void Texts_ShouldNotSpeakOfAListWhenQbittorrentReceivesTheFiles()
+    {
+        var list = Create();
+        var send = new TorrentUnknownViewModel(Found(), new LocalizationService("fr"), writesList: false);
+
+        list.GoOnText.Should().Be("Écrire la liste");
+        list.CancelTooltip.Should().Contain("écrit");
+        send.GoOnText.Should().Be("Continuer");
+        new[] { send.GoOnTooltip, send.CancelTooltip }.Should().OnlyContain(t => t.Contains("qBittorrent") && !t.Contains("liste"));
+    }
+
+    [Fact]
+    public void ChangedCount_ShouldCountTheBoxesThatAreNotAsProposed()
+    {
+        var vm = Create();
+        vm.ChangedCount.Should().Be(0);
+
+        vm.Rows[0].IsChecked = false;
+        vm.Shown = TorrentUnknownShown.Others;
+        vm.Rows[1].IsChecked = true;
+
+        vm.ChangedCount.Should().Be(2);
     }
 
     [Fact]

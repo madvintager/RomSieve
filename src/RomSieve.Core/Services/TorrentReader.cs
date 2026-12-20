@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using RomSieve.Core.Abstractions;
 using RomSieve.Core.Models;
@@ -32,6 +33,8 @@ public sealed class TorrentReader : ITorrentReader
 
     // Files read between two looks at the cancellation
     private const int CancellationInterval = 1024;
+
+    private const int HashBufferSize = 1 << 16;
 
     /// <summary>The most files read, lowered by the tests.</summary>
     internal int FileLimit { get; init; } = MaxFiles;
@@ -67,6 +70,7 @@ public sealed class TorrentReader : ITorrentReader
 
         var reader = new BencodeReader(stream, MaxDepth, MaxStringLength);
         TorrentFileList? list = null;
+        var (infoStart, infoEnd) = (0L, 0L);
         reader.Begin(BencodeToken.Dictionary);
         while (!reader.TryEnd())
         {
@@ -76,13 +80,46 @@ public sealed class TorrentReader : ITorrentReader
                 continue;
             }
 
+            infoStart = reader.Position;
+
             // Two descriptions of the content: a client may follow the other one
             list = list is null ? ReadInfo(reader, cancellationToken) : throw reader.Damaged();
+            infoEnd = reader.Position;
         }
 
-        return list ?? throw NotATorrent();
+        // Read again only once the torrent is known to be whole: the reader skips most of these bytes
+        return list is null
+            ? throw NotATorrent()
+            : list with { InfoHashV1 = HashOf(stream, infoStart, infoEnd - infoStart, cancellationToken) };
     }
 
+    /// <summary>
+    /// The SHA-1 of a part of the stream, as it is written: an <c>info</c> dictionary encoded again could differ from it,
+    /// and the torrent would not be found.
+    /// </summary>
+    private static string HashOf(Stream stream, long start, long length, CancellationToken cancellationToken)
+    {
+        using var sha1 = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        var buffer = new byte[HashBufferSize];
+        stream.Position = start;
+        while (length > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var read = stream.Read(buffer, 0, (int)Math.Min(length, buffer.Length));
+            if (read == 0)
+            {
+                // Cut short since it was read
+                throw new TorrentReadException(LocalizedMessage.Create("torrent.damaged", ("position", stream.Position)));
+            }
+
+            sha1.AppendData(buffer, 0, read);
+            length -= read;
+        }
+
+        return Convert.ToHexStringLower(sha1.GetHashAndReset());
+    }
+
+    // Without the identifier, which is that of the bytes read here
     private TorrentFileList ReadInfo(BencodeReader reader, CancellationToken cancellationToken)
     {
         string? name = null;
@@ -132,7 +169,7 @@ public sealed class TorrentReader : ITorrentReader
         if (files is null)
         {
             string[] path = [name];
-            return new TorrentFileList(name, true, [new TorrentFile(1, path, length!.Value, false, IsUsable(path))], length.Value);
+            return new TorrentFileList(name, true, [new TorrentFile(1, path, length!.Value, false, IsUsable(path))], length.Value, string.Empty);
         }
 
         long total = 0;
@@ -141,7 +178,7 @@ public sealed class TorrentReader : ITorrentReader
             total = file.Size <= long.MaxValue - total ? total + file.Size : throw reader.Damaged();
         }
 
-        return new TorrentFileList(name, false, files, total);
+        return new TorrentFileList(name, false, files, total, string.Empty);
     }
 
     private List<TorrentFile> ReadFiles(BencodeReader reader, CancellationToken cancellationToken)

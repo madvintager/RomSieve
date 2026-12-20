@@ -151,16 +151,18 @@ public sealed class CliAuditTests : IDisposable
         result.Output.Should().NotContain("Between the DATs of the lot");
     }
 
-    [Fact]
-    public async Task Without1G1RActing_ShouldSayTheWinnersAreNotChecked()
+    [Theory]
+    [InlineData(true, "1G1R does not act with these options (it needs a priority language or country)")]
+    [InlineData(false, "1G1R is turned off")]
+    public async Task Without1G1RActing_ShouldSayWhyTheWinnersAreNotChecked(bool isOn, string expected)
     {
-        WriteConfig(s => s.PriorityLanguages = []);
+        WriteConfig(s => (s.OneGameOneRom, s.PriorityLanguages) = (isOn, isOn ? [] : s.PriorityLanguages));
         var report = Path.Combine(_temp.Path, "audit.json");
 
         var result = await RunAsync("audit", "-o", report);
 
         result.ExitCode.Should().Be(ExitCodes.Success, result.Error);
-        result.Output.Should().Contain("1G1R does not act with these options");
+        result.Output.Should().Contain(expected);
         result.Output.Should().NotContain("No 1G1R anomaly.");
     }
 

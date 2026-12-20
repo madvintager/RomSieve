@@ -19,6 +19,7 @@ SCREENSHOTS = {
     "output_settings": 1200,
     "patches_window": 1200,
     "catalog_audit": 1200,
+    "qbittorrent_window": 1200,
 }
 
 # Size of the icon of the page: twice the 36 pixels it is shown at, and more than enough for a browser tab

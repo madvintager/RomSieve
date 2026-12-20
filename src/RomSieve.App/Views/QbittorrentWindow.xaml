@@ -1,0 +1,221 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RomSieve.App.ViewModels"
+        x:Class="RomSieve.App.Views.QbittorrentWindow"
+        x:DataType="vm:QbittorrentViewModel"
+        Title="{Binding I18n[qbittorrent_window.window_title]}"
+        Width="680"
+        Height="640"
+        MinWidth="560"
+        MinHeight="420"
+        ShowInTaskbar="False"
+        Icon="avares://RomSieve.App/Assets/icon.png"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontSize="11"
+        WindowStartupLocation="CenterOwner">
+
+  <Window.Styles>
+    <!-- Same compact controls as the main window and the preferences -->
+    <Style Selector="TextBlock.section-title">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource HintForegroundBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="SelectableTextBlock.outcome">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource DatInfoOkForegroundBrush}" />
+    </Style>
+    <Style Selector="SelectableTextBlock.busy">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="SelectableTextBlock.error">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource DatInfoErrorForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.warning">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource PatternWarningForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    </Style>
+    <Style Selector="RadioButton">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="Padding" Value="6,0,0,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="10,2" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16,14">
+    <!-- Footer, always in sight: what the sending did, what there would be to download, then the actions -->
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" Spacing="10">
+      <SelectableTextBlock x:Name="LblQbittorrentOutcome"
+                           Classes="outcome"
+                           Classes.busy="{Binding IsBusy}"
+                           Classes.error="{Binding IsOutcomeError}"
+                           IsVisible="{Binding OutcomeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Text="{Binding OutcomeText}" />
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="LblQbittorrentTotal"
+                   VerticalAlignment="Center"
+                   FontWeight="SemiBold"
+                   TextWrapping="Wrap"
+                   Text="{Binding TotalText}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+          <Button x:Name="BtnQbittorrentSend"
+                  MinWidth="85"
+                  Content="{Binding I18n[qbittorrent_window.btn_send]}"
+                  ToolTip.Tip="{Binding SendTooltip}"
+                  ToolTip.ShowOnDisabled="True"
+                  Command="{Binding SendCommand}" />
+          <Button x:Name="BtnQbittorrentClose"
+                  MinWidth="85"
+                  IsCancel="True"
+                  Content="{Binding CloseText}"
+                  Click="OnCloseClick" />
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
+      <StackPanel Spacing="16" Margin="0,0,14,0">
+        <StackPanel>
+          <TextBlock Classes="section-title" Text="{Binding I18n[qbittorrent_window.section_choice]}" />
+          <TextBlock x:Name="LblQbittorrentSummary" TextWrapping="Wrap" Text="{Binding SummaryText}" />
+        </StackPanel>
+
+        <!-- Connection: nothing is reached before the test, but for an address where it succeeded before -->
+        <StackPanel Spacing="6">
+          <TextBlock Classes="section-title" Margin="0" Text="{Binding I18n[qbittorrent_window.section_connection]}" />
+          <TextBlock x:Name="LblQbittorrentHint"
+                     Classes="hint"
+                     IsVisible="{Binding ShowsConnectionHint}"
+                     Text="{Binding I18n[qbittorrent_window.hint]}" />
+          <Grid ColumnDefinitions="Auto,8,*" RowDefinitions="Auto,6,Auto">
+            <TextBlock x:Name="LblQbittorrentAddress"
+                       VerticalAlignment="Center"
+                       Text="{Binding I18n[qbittorrent_window.address]}" />
+            <TextBox x:Name="EditQbittorrentAddress"
+                     Grid.Column="2"
+                     AutomationProperties.LabeledBy="{Binding #LblQbittorrentAddress}"
+                     ToolTip.Tip="{Binding I18n[qbittorrent_window.tooltip_address]}"
+                     IsEnabled="{Binding CanEditConnection}"
+                     Text="{Binding Address, Mode=TwoWay}" />
+            <TextBlock x:Name="LblQbittorrentApiKey"
+                       Grid.Row="2"
+                       VerticalAlignment="Center"
+                       Text="{Binding I18n[qbittorrent_window.api_key]}" />
+            <TextBox x:Name="EditQbittorrentApiKey"
+                     Grid.Row="2"
+                     Grid.Column="2"
+                     PasswordChar="●"
+                     AutomationProperties.LabeledBy="{Binding #LblQbittorrentApiKey}"
+                     ToolTip.Tip="{Binding ApiKeyTooltip}"
+                     IsEnabled="{Binding CanEditConnection}"
+                     Text="{Binding ApiKey, Mode=TwoWay}" />
+          </Grid>
+          <TextBlock x:Name="LblQbittorrentKeyWarning"
+                     Classes="warning"
+                     IsVisible="{Binding KeyWarningText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     Text="{Binding KeyWarningText}" />
+          <Button x:Name="BtnQbittorrentTest"
+                  HorizontalAlignment="Left"
+                  Content="{Binding I18n[qbittorrent_window.btn_test]}"
+                  ToolTip.Tip="{Binding I18n[qbittorrent_window.tooltip_test]}"
+                  Command="{Binding ConnectCommand}" />
+          <SelectableTextBlock x:Name="LblQbittorrentConnection"
+                               Classes="outcome"
+                               Classes.busy="{Binding IsBusy}"
+                               Classes.error="{Binding IsConnectionError}"
+                               IsVisible="{Binding ConnectionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               Text="{Binding ConnectionText}" />
+        </StackPanel>
+
+        <!-- Folder of a torrent to add; the one of a torrent qBittorrent already has never changes -->
+        <StackPanel Spacing="6" IsVisible="{Binding ShowsChanges}">
+          <TextBlock x:Name="LblQbittorrentFolder"
+                     Classes="section-title"
+                     Margin="0"
+                     Text="{Binding I18n[qbittorrent_window.section_folder]}" />
+          <Grid ColumnDefinitions="*,8,Auto">
+            <TextBox x:Name="EditQbittorrentSavePath"
+                     AutomationProperties.LabeledBy="{Binding #LblQbittorrentFolder}"
+                     Watermark="{Binding DefaultSavePath}"
+                     IsEnabled="{Binding CanEditSavePath}"
+                     Text="{Binding SavePath, Mode=TwoWay}" />
+            <Button x:Name="BtnQbittorrentBrowse"
+                    Grid.Column="2"
+                    Content="{Binding I18n[tab1.btn_browse]}"
+                    ToolTip.Tip="{Binding BrowseTooltip}"
+                    ToolTip.ShowOnDisabled="True"
+                    Command="{Binding BrowseSavePathCommand}" />
+          </Grid>
+          <TextBlock x:Name="LblQbittorrentSavePathHint" Classes="hint" Text="{Binding SavePathHint}" />
+          <SelectableTextBlock x:Name="LblQbittorrentSavePathError"
+                               Classes="error"
+                               IsVisible="{Binding SavePathError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               Text="{Binding SavePathError}" />
+        </StackPanel>
+
+        <!-- What the sending would change -->
+        <StackPanel Spacing="6" IsVisible="{Binding ShowsChanges}">
+          <TextBlock Classes="section-title" Margin="0" Text="{Binding I18n[qbittorrent_window.section_changes]}" />
+          <TextBlock x:Name="LblQbittorrentChanges" TextWrapping="Wrap" Text="{Binding ChangesText}" />
+          <StackPanel Spacing="4" IsVisible="{Binding NeedsChoice}" IsEnabled="{Binding CanEditConnection}">
+            <TextBlock x:Name="LblQbittorrentOthers" TextWrapping="Wrap" Text="{Binding OthersText}" />
+            <TextBlock x:Name="LblQbittorrentUnknownOthers"
+                       Classes="warning"
+                       Margin="12,0,0,0"
+                       IsVisible="{Binding UnknownOthersText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       Text="{Binding UnknownOthersText}" />
+            <RadioButton x:Name="RadioQbittorrentKeep"
+                         Margin="12,0,0,0"
+                         GroupName="QbittorrentChecked"
+                         Content="{Binding I18n[qbittorrent_window.keep]}"
+                         IsChecked="{Binding KeepsChecked, Mode=TwoWay}" />
+            <RadioButton x:Name="RadioQbittorrentReplace"
+                         Margin="12,0,0,0"
+                         GroupName="QbittorrentChecked"
+                         Content="{Binding I18n[qbittorrent_window.replace]}"
+                         ToolTip.Tip="{Binding I18n[qbittorrent_window.tooltip_replace]}"
+                         IsChecked="{Binding ReplacesChecked, Mode=TwoWay}" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Files qBittorrent renamed: their paths can be copied -->
+        <StackPanel Spacing="6" IsVisible="{Binding NotFoundText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <TextBlock x:Name="LblQbittorrentNotFound" Classes="warning" Text="{Binding NotFoundText}" />
+          <TextBox x:Name="EditQbittorrentNotFound"
+                   AutomationProperties.LabeledBy="{Binding #LblQbittorrentNotFound}"
+                   IsReadOnly="True"
+                   AcceptsReturn="True"
+                   MaxHeight="110"
+                   VerticalContentAlignment="Top"
+                   Text="{Binding NotFoundPaths, Mode=OneWay}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

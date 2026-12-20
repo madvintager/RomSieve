@@ -80,7 +80,7 @@ public sealed partial class TorrentUnknownRowViewModel : ObservableObject
 
     internal string[] SearchFields { get; }
 
-    /// <summary>Whether its files go into the list.</summary>
+    /// <summary>Whether its files are to download.</summary>
     [ObservableProperty]
     private bool _isChecked;
 
@@ -89,7 +89,7 @@ public sealed partial class TorrentUnknownRowViewModel : ObservableObject
 
 /// <summary>
 /// The files of a torrent that no game of the DAT is named as (window <c>TorrentUnknownWindow</c>), shown once the others
-/// are chosen and before the list is written: those the options would keep from their name are checked, the others can be,
+/// are chosen and before the list is written, or sent to qBittorrent: those the options would keep from their name are checked, the others can be,
 /// and the total to download follows. The files of the games recognised are not here: the options decide of them.
 /// The texts are those of the language at the opening: the window is modal, and the language cannot change under it.
 /// </summary>
@@ -100,8 +100,12 @@ public sealed partial class TorrentUnknownViewModel : ViewModelBase
     private readonly List<TorrentUnknownRowViewModel> _rows;
     private bool _checkingRows;
 
-    public TorrentUnknownViewModel(TorrentSelectionResult found, ILocalizationService localization)
+    /// <param name="writesList">Whether the files chosen are then written into a list; otherwise qBittorrent receives them.</param>
+    public TorrentUnknownViewModel(TorrentSelectionResult found, ILocalizationService localization, bool writesList = true)
     {
+        GoOnText = localization.Tr(writesList ? "torrent_unknown.btn_write" : "torrent_unknown.btn_continue");
+        GoOnTooltip = localization.Tr(writesList ? "torrent_unknown.tooltip_write" : "torrent_unknown.tooltip_continue");
+        CancelTooltip = localization.Tr(writesList ? "torrent_unknown.tooltip_cancel" : "torrent_unknown.tooltip_cancel_send");
         _found = found;
         _localization = localization;
         I18n = new UiStringsIndexer(localization);
@@ -121,6 +125,13 @@ public sealed partial class TorrentUnknownViewModel : ViewModelBase
 
     /// <summary>The translations of the window, which has no other context.</summary>
     public UiStringsIndexer I18n { get; }
+
+    /// <summary>What follows: the list is written, or the choice goes on to the window of qBittorrent.</summary>
+    public string GoOnText { get; }
+
+    public string GoOnTooltip { get; }
+
+    public string CancelTooltip { get; }
 
     public LocalizedOptionList<TorrentUnknownShown> ShownOptions { get; }
 
@@ -154,6 +165,9 @@ public sealed partial class TorrentUnknownViewModel : ViewModelBase
 
     /// <summary>The releases to choose besides the games recognised.</summary>
     public IReadOnlyList<TorrentUnknownRelease> CheckedReleases => [.. _rows.Where(r => r.IsChecked).Select(r => r.Release)];
+
+    /// <summary>How many boxes are not as they were proposed: the work of the user, kept nowhere.</summary>
+    public int ChangedCount => _rows.Count(r => r.IsChecked != r.Release.IsProposed);
 
     partial void OnShownChanged(TorrentUnknownShown value) => Refilter();
 

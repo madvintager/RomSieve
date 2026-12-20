@@ -52,6 +52,11 @@ public static class ServiceCollectionExtensions
             RetroAchievementsService.CreateHttpClient(),
             sp.GetRequiredService<IFrontendPlatformService>(),
             TimeProvider.System));
+        // Its own HTTP client as well (no proxy, no redirection followed); the connection next to the configuration file
+        services.AddSingleton<IQbittorrentService>(sp => new QbittorrentService(
+            QbittorrentService.SettingsPathNextTo(sp.GetRequiredService<IConfigurationService>().GetDefaultConfigPath()),
+            QbittorrentService.CreateHttpClient(),
+            sp.GetRequiredService<ITorrentReader>()));
         return services;
     }
 }

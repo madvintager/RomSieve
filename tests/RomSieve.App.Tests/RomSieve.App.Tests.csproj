@@ -32,6 +32,7 @@
     <Compile Include="..\RomSieve.Core.Tests\Fixtures\DiscImage.cs" Link="Fixtures\DiscImage.cs" />
     <Compile Include="..\RomSieve.Core.Tests\Fixtures\PatchTestEncoder.cs" Link="Fixtures\PatchTestEncoder.cs" />
     <Compile Include="..\RomSieve.Core.Tests\Fixtures\VcdiffTestEncoder.cs" Link="Fixtures\VcdiffTestEncoder.cs" />
+    <Compile Include="..\RomSieve.Core.Tests\Fixtures\FakeQbittorrent.cs" Link="Fixtures\FakeQbittorrent.cs" />
     <Compile Include="..\RomSieve.Core.Tests\Fixtures\TorrentTestEncoder.cs" Link="Fixtures\TorrentTestEncoder.cs" />
     <!-- Packages that the executables embed, checked against the third-party notices -->
     <Compile Include="..\RomSieve.Core.Tests\Fixtures\ShippedPackages.cs" Link="Fixtures\ShippedPackages.cs" />

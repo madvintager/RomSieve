@@ -115,6 +115,10 @@ public sealed partial class GuiTests : IDisposable
 
         public Task<bool> ShowTorrentUnknownAsync(TorrentUnknownViewModel unknown) => Task.FromResult(false);
 
+        public Task ShowQbittorrentAsync(QbittorrentViewModel qbittorrent) => Task.CompletedTask;
+
+        public Task<bool> ShowQbittorrentFoldersAsync(QbittorrentFoldersViewModel folders) => Task.FromResult(false);
+
         public Task ShowPatchesAsync(PatchesViewModel patches) => Task.CompletedTask;
 
         public Task ShowCatalogAuditAsync(CatalogAuditViewModel audit) => Task.CompletedTask;
