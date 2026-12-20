@@ -92,6 +92,12 @@ Un descripteur (`.cue`, `.gdi`, `.ccd`) et ses pistes (`.bin`, `.img`, `.sub`...
 analysés, renommés et transférés ensemble, sur le disque comme dans les archives. Lorsqu'un set doit être renommé pour
 éviter un conflit, le descripteur est réécrit pour désigner les pistes renommées.
 
+Un `.cue` ou un `.gdi` cite le nom de ses pistes : celui d'un disque renommé, par vous ou par le DAT depuis
+(`(v1.1)` devenu `(Rev 1)`, par exemple), n'a donc plus le CRC32 du DAT. RomSieve reconnaît quand même ce disque : quand
+toutes ses pistes sont celles d'un jeu du DAT, il remplace leurs noms dans le descripteur par ceux du DAT, et compare la
+taille et le CRC32 du résultat avec ceux du DAT. S'ils sont identiques, le disque est identifié, et le tri écrit ce
+descripteur corrigé ; sinon, il reste non conforme.
+
 ## Fichiers DAT
 
 Un fichier DAT liste les ROMs d'une collection avec leur nom, leur taille et leurs sommes de contrôle (CRC32, souvent

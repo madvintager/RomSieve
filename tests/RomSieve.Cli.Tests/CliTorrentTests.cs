@@ -104,6 +104,18 @@ public sealed class CliTorrentTests : IDisposable
     }
 
     [Fact]
+    public async Task IncludeUnknown_ShouldChooseTheFilesKeptByTheirName_WhichTheSummaryOffersWithoutIt()
+    {
+        var without = await RunAsync("torrent", "-t", _torrent, "--quiet");
+        var with = await RunAsync("torrent", "-t", _torrent, "-o", _list, "--include-unknown", "--quiet");
+
+        without.Output.Should().Contain("would keep 2 from their name (2.00 MB): --include-unknown");
+        with.ExitCode.Should().Be(ExitCodes.Success, with.Error);
+        (await System.IO.File.ReadAllLinesAsync(_list))[1].Should().Be("  select-file=1,4-6");
+        with.Output.Should().Contain("chosen anyway, which the sort can only identify by their content: 2").And.NotContain("--include-unknown");
+    }
+
+    [Fact]
     public async Task WithoutOutput_ShouldOnlySummarize()
     {
         var before = Directory.GetFiles(_temp.Path);

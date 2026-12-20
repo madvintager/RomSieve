@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using RomSieve.App.Abstractions;
 using RomSieve.Core.Abstractions;
@@ -18,6 +20,7 @@ public sealed partial class ExportViewModel
     // Null: the files of a torrent are never offered to choose
     private readonly ITorrentReader? _torrentReader;
     private readonly Func<bool> _isMameCatalog;
+
     private bool _isSelectingTorrentFiles;
 
     /// <summary>
@@ -76,6 +79,12 @@ public sealed partial class ExportViewModel
         ExportProgressPercentage = 0;
         IsExporting = true;
         UpdateExportProgressText();
+
+        // Without an Avalonia application (ViewModel tests), the UI dispatcher is not read at all
+        var useUiDispatcher = Application.Current is not null && Dispatcher.UIThread.CheckAccess();
+        Task<IReadOnlyList<TorrentUnknownRelease>> ChooseUnknownAsync(TorrentSelectionResult found) => useUiDispatcher
+            ? Dispatcher.UIThread.InvokeAsync(() => ShowUnknownFilesAsync(found, cancellation))
+            : ShowUnknownFilesAsync(found, cancellation);
         try
         {
             // Created on the UI thread, the progress and the logs are reported there; the selection runs aside
@@ -85,6 +94,7 @@ public sealed partial class ExportViewModel
                 config,
                 torrent,
                 output,
+                ChooseUnknownAsync,
                 progress,
                 log,
                 cancellation.Token));
@@ -151,6 +161,21 @@ public sealed partial class ExportViewModel
                 listPath,
                 form == 1 ? TorrentListFormat.Paths : TorrentListFormat.Aria2,
                 report == 0 ? reportPath : null);
+    }
+
+    /// <summary>
+    /// The releases that no game of the DAT is named as to choose too, checked in their window: shown once the others are
+    /// chosen, and only when the options would keep some from their name. Cancel stops the whole choice.
+    /// </summary>
+    private async Task<IReadOnlyList<TorrentUnknownRelease>> ShowUnknownFilesAsync(TorrentSelectionResult found, CancellationTokenSource cancellation)
+    {
+        var unknown = new TorrentUnknownViewModel(found, _localization);
+        if (!await _dialogService.ShowTorrentUnknownAsync(unknown))
+        {
+            await cancellation.CancelAsync();
+        }
+
+        return unknown.CheckedReleases;
     }
 
     // The numbers of the selection, then the files written and what to do with the list, or why there is none

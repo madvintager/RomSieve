@@ -10,6 +10,7 @@ public sealed partial class SortProcessorService
         SortConfig config,
         TorrentFileList torrent,
         TorrentSelectionOutput? output = null,
+        Func<TorrentSelectionResult, Task<IReadOnlyList<TorrentUnknownRelease>>>? chooseUnknown = null,
         IProgress<SortProgress>? progress = null,
         IProgress<LogMessage>? logProgress = null,
         CancellationToken cancellationToken = default)
@@ -38,6 +39,13 @@ public sealed partial class SortProcessorService
         }
 
         var result = await Task.Run(() => SelectTorrentFiles(config, catalog, torrent, progress, Log, cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (chooseUnknown is not null && result.ProposedReleases.Count > 0)
+        {
+            var releases = await chooseUnknown(result).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            result = result.WithUnknownFiles(releases);
+        }
+
         Log(LogLevel.Ok, LocalizedMessage.Create(
             "log.torrent_selection_summary",
             ("chosen", result.ChosenCount),
@@ -72,7 +80,8 @@ public sealed partial class SortProcessorService
     /// <summary>
     /// Matches every DAT with the torrent, settles the names several DATs know, then selects the releases of the DATs the
     /// torrent holds a game of, DAT by DAT: among the games it holds, and among all those of the DAT, to tell the better
-    /// versions it lacks. The DATs of a lot are read and forgotten one at a time, twice when a file is theirs.
+    /// versions it lacks. The files that no DAT knows by their name are then selected with the games it holds, to tell
+    /// those the options would keep. The DATs of a lot are read and forgotten one at a time, twice when a file is theirs.
     /// </summary>
     private TorrentSelectionResult SelectTorrentFiles(
         SortConfig config,
@@ -110,17 +119,64 @@ public sealed partial class SortProcessorService
 
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(new SortProgress(index, count, 0, 0, 0.0, LocalizedMessage.Create("progress.torrent_selecting", ("current", index + 1), ("total", count))));
-            WithDat(catalog, index, cancellationToken, _ => selector.Apply(
-                index,
-                SelectDatGames(config, catalog, index, present, retroAchievements, log, cancellationToken),
-                SelectDatGames(config, catalog, index, null, silentRetroAchievements, Silent, cancellationToken)));
+            WithDat(catalog, index, cancellationToken, dat =>
+            {
+                selector.Apply(
+                    index,
+                    SelectDatGames(config, catalog, index, present, retroAchievements, log, cancellationToken),
+                    SelectDatGames(config, catalog, index, null, silentRetroAchievements, Silent, cancellationToken));
+                if (selector.UnknownReleases(index) is not { Count: > 0 } unknown)
+                {
+                    return;
+                }
+
+                // A game of the DAT is never left out for an unknown file: this selection only decides the latter
+                var items = new Dictionary<ProcessItem, TorrentSelector.UnknownRelease>(ReferenceEqualityComparer.Instance);
+                var games = SelectDatGames(config, catalog, index, present, silentRetroAchievements, Silent, cancellationToken, selected =>
+                    AddUnknownReleases(config, catalog, dat, index, unknown, selected, items));
+                selector.JudgeUnknown(index, games, items);
+            });
         }
 
         retroAchievements?.LogDataDate();
         return selector.Complete();
     }
 
-    /// <summary>The releases selected of a DAT (<paramref name="index"/> in a lot), among <paramref name="present"/> or all its games.</summary>
+    /// <summary>
+    /// Adds to the games of a DAT (<paramref name="selected"/>) the releases it does not know, as their names tell them;
+    /// <paramref name="items"/> receives the item of each. A name that follows no convention tells nothing.
+    /// </summary>
+    private void AddUnknownReleases(
+        SortConfig config,
+        DatCatalog catalog,
+        DatCatalog dat,
+        int index,
+        IReadOnlyList<TorrentSelector.UnknownRelease> unknown,
+        List<ProcessItem> selected,
+        Dictionary<ProcessItem, TorrentSelector.UnknownRelease> items)
+    {
+        var classifier = new EntryClassifier(
+            config, dat, _crcCache, _checksumService, _romParser, _filterService, _i18n, _opticalService);
+
+        // An archive is taken for one of the ROMs of the DAT: its own extension would make another medium of it
+        var romExtension = Path.GetExtension(selected.Select(it => it.TargetFilename).FirstOrDefault() ?? string.Empty);
+        foreach (var release in unknown)
+        {
+            var item = classifier.ClassifyName(release.Name + (release.Extension ?? romExtension), release.Size);
+            if (catalog.Dats is { } dats)
+            {
+                DatLotIdentifier.AssignDat(item, dats[index].Name, [], tagsDats: dats.Count >= 2);
+            }
+
+            items[item] = release;
+            selected.Add(item);
+        }
+    }
+
+    /// <summary>
+    /// The releases selected of a DAT (<paramref name="index"/> in a lot), among <paramref name="present"/> or all its
+    /// games, with the items that <paramref name="addItems"/> adds.
+    /// </summary>
     private List<ProcessItem> SelectDatGames(
         SortConfig config,
         DatCatalog catalog,
@@ -128,11 +184,12 @@ public sealed partial class SortProcessorService
         IReadOnlyDictionary<string, HashSet<string>?>? present,
         RetroAchievementsMatcher? retroAchievements,
         Action<LogLevel, LocalizedMessage> log,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<List<ProcessItem>>? addItems = null)
     {
         if (catalog.Dats is { } dats)
         {
-            return SelectLotDat(config, catalog, dats[index], present, retroAchievements, log, cancellationToken);
+            return SelectLotDat(config, catalog, dats[index], present, retroAchievements, log, cancellationToken, addItems);
         }
 
         var classifier = new EntryClassifier(
@@ -145,6 +202,7 @@ public sealed partial class SortProcessorService
         }
 
         retroAchievements?.MatchCatalog(items, catalog.SingleDatName(config.DatFile));
+        addItems?.Invoke(items);
         SelectReleases(config, items, catalog, matched, null, log);
         return items;
     }

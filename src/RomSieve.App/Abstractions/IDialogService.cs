@@ -84,6 +84,12 @@ public interface IDialogService
     Task ShowCatalogAuditAsync(CatalogAuditViewModel audit);
 
     /// <summary>
+    /// Shows the files of a torrent unknown to the DAT, to check, and returns once the window is closed: true to write the
+    /// list with those checked, false to write nothing (Cancel, or a window that could not be shown).
+    /// </summary>
+    Task<bool> ShowTorrentUnknownAsync(TorrentUnknownViewModel unknown);
+
+    /// <summary>
     /// Shows what changed in a new version, above the preferences when they are open, and returns once the window is closed
     /// (at once for a window that could not be shown).
     /// </summary>

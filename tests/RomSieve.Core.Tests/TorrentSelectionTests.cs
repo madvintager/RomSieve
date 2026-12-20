@@ -146,6 +146,393 @@ public sealed class TorrentSelectionTests : IDisposable
     }
 
     // =========================================================================
+    // Names the DATs have changed since
+    // =========================================================================
+
+    [Theory]
+    [InlineData("Alpha (Europe) (v1.1)", "Alpha (Europe) (Rev 1)")]
+    [InlineData("Alpha (Europe) (v1.0)", "Alpha (Europe)")]
+    [InlineData("Alpha (Europe) (No EDC)", "Alpha (Europe)")]
+    [InlineData("Alpha (Europe) (En,Fr)", "Alpha (Europe, Australia) (En,Fr)")]
+    [InlineData("Alpha (Europe, Australia)", "Alpha (Europe)")]
+    [InlineData("Alpha (Europe) (Disc 2) (v1.3) (No EDC)", "Alpha (Europe, Australia) (Disc 2) (Rev 3)")]
+    public async Task FormerName_ShouldDesignateTheGameOfToday(string former, string today)
+    {
+        var dat = WriteDiscDat((today, 2352), ("Bravo (Europe)", 2352));
+
+        var result = await SelectAsync(Config(dat), $"{former}.7z", $"SBI/{former}.sbi");
+
+        result.Files.Should().OnlyContain(f => f.Status == TorrentFileStatus.Chosen && f.Game == today && f.IsFormerName);
+        result.Files.Select(f => f.Rule).Should().Equal(TorrentMatchRule.GameName, TorrentMatchRule.Companion);
+        result.FormerNameCount.Should().Be(1, "the companion file only follows its game");
+        result.DescribeSummary(is1G1RActive: true).Should().Contain(m => m.Key == "torrent.summary_former_names");
+    }
+
+    [Theory]
+    [InlineData("Alpha (Europe) (EDC)", "Alpha (Europe)")] // Still another disc
+    [InlineData("Alpha (Europe) (v1.1)", "Alpha (Europe)")]
+    [InlineData("Alpha (Europe) (v2.1)", "Alpha (Europe) (Rev 1)")]
+    [InlineData("Alpha - Europe", "Alpha - Europe, Australia")] // Not the tag of the regions
+    [InlineData("Alfa (Europe) (v1.1)", "Alpha (Europe) (Rev 1)")]
+    public async Task OtherName_ShouldStayUnknown(string name, string game)
+    {
+        var dat = WriteDiscDat((game, 2352));
+
+        var result = await SelectAsync(Config(dat), $"{name}.7z");
+
+        result.Files.Single().Status.Should().Be(TorrentFileStatus.Unknown);
+        result.DescribeSummary(is1G1RActive: true).Should().NotContain(m => m.Key == "torrent.summary_former_names");
+    }
+
+    [Fact]
+    public async Task FormerNameOfTwoGames_ShouldStayUnknown_UnlessTheOtherIsInTheTorrent()
+    {
+        var dat = WriteDiscDat(("Alpha (Europe)", 2352), ("Alpha (Europe, Australia)", 2352), ("Bravo (Europe)", 2352), ("Bravo (Europe, Australia)", 2352));
+
+        var result = await SelectAsync(Config(dat), "Alpha (Europe) (No EDC).7z", "Bravo (Europe).7z", "Bravo (Europe) (No EDC).7z");
+
+        FileOf(result, "Alpha (Europe) (No EDC).7z").Status.Should().Be(TorrentFileStatus.Unknown, "nothing is chosen between two games");
+        FileOf(result, "Bravo (Europe).7z").Should().Match<TorrentFileChoice>(f => f.Game == "Bravo (Europe)" && !f.IsFormerName);
+        FileOf(result, "Bravo (Europe) (No EDC).7z").Game.Should().Be("Bravo (Europe, Australia)");
+    }
+
+    [Fact]
+    public async Task NameOfToday_ShouldKeepItsGame_FromAFormerNameOfIt()
+    {
+        var dat = WriteDiscDat(("Alpha (Europe) (Rev 1)", 2352));
+
+        var result = await SelectAsync(Config(dat), "Alpha (Europe) (v1.1).7z", "Alpha (Europe) (Rev 1).7z");
+
+        Chosen(result).Should().Equal("Alpha (Europe) (Rev 1).7z");
+        result.UnknownCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task FormerNameOfALooseRom_ShouldNeedItsSize()
+    {
+        var dat = WriteGameBoyDat("Alpha (Europe) (Rev 1)", "Bravo (Europe) (Rev 1)");
+
+        var result = await SelectAsync(Config(dat), "Alpha (Europe) (v1.1).gb", "Bravo (Europe) (v1.1).gb:2048");
+
+        FileOf(result, "Alpha (Europe) (v1.1).gb").Should().Match<TorrentFileChoice>(f =>
+            f.Status == TorrentFileStatus.Chosen && f.Rule == TorrentMatchRule.RomName && f.Game == "Alpha (Europe) (Rev 1)" && f.IsFormerName);
+        FileOf(result, "Bravo (Europe) (v1.1).gb").Status.Should().Be(TorrentFileStatus.Unknown);
+    }
+
+    [Fact]
+    public async Task FormerNameOfLooseTracks_ShouldTakeTheWholeDisc()
+    {
+        var dat = WriteDiscDat(("Alpha (Europe) (Rev 1)", 2352));
+
+        // The descriptor names its track: its size has changed with the name
+        var result = await SelectAsync(Config(dat), "Alpha (Europe) (v1.1).cue:99", "Alpha (Europe) (v1.1).bin:2352");
+
+        result.Files.Should().OnlyContain(f => f.Status == TorrentFileStatus.Chosen && f.Game == "Alpha (Europe) (Rev 1)");
+        result.MissingGames.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task FormerNames_ShouldCompeteInTheOneGameOneRom()
+    {
+        var dat = WriteDiscDat(("Alpha (Europe) (Rev 1)", 2352), ("Alpha (Europe)", 2352));
+
+        var result = await SelectAsync(Config(dat), "Alpha (Europe) (v1.0).7z", "Alpha (Europe) (v1.1).7z");
+
+        Chosen(result).Should().Equal("Alpha (Europe) (v1.1).7z");
+        FileOf(result, "Alpha (Europe) (v1.0).7z").Status.Should().Be(TorrentFileStatus.Excluded);
+    }
+
+    [Fact]
+    public async Task FormerName_ShouldNotClaimAFileThatAnotherDatNamesToday()
+    {
+        WriteDat(Path.Combine("dats", "nes.xml"), Nes, "No-Intro", Game("Castle (Europe, Australia)", ".nes"));
+        WriteDat(Path.Combine("dats", "gb.xml"), GameBoy, "No-Intro", Game("Castle (Europe)"));
+
+        var result = await SelectAsync(Config(_tmp.GetFilePath("dats")), "Castle (Europe).zip");
+
+        result.Files.Single().Should().Match<TorrentFileChoice>(f => f.Dat == GameBoy && !f.IsFormerName && !f.IsAmbiguous);
+    }
+
+    [Theory]
+    [InlineData("Alpha World 20th Anniversary (Europe)", "Alpha World - 20th Anniversary (Europe)")]
+    [InlineData("Alpha League 99 (Europe) (En,Fr)", "Alpha League '99 (Europe) (En,Fr)")]
+    [InlineData("Alpha's Story - Bravo (Europe)", "Alphas Bravo - Story (Europe)")]
+    [InlineData("La Cite des Alphas (France)", "Cité des Alphas, La (France)")]
+    [InlineData("Alpha & Bravo (Europe)", "Alpha + Bravo (Europe)")]
+    [InlineData("ALPHA ! (Europe) (v1.1)", "Alpha! (Europe) (Rev 1)")]
+    public async Task OtherSpellingOfTheTitle_ShouldDesignateTheGame(string spelling, string today)
+    {
+        var dat = WriteDiscDat((today.Replace("&", "&amp;", StringComparison.Ordinal), 2352), ("Zulu (Europe)", 2352));
+
+        var result = await SelectAsync(Config(dat), $"{spelling}.7z");
+
+        result.Files.Single().Should().Match<TorrentFileChoice>(f => f.Status == TorrentFileStatus.Chosen && f.Game == today && f.IsFormerName);
+    }
+
+    [Theory]
+    [InlineData("Alpha Demo 04-98", "Alpha Demo 98-04")]
+    [InlineData("Alpha+", "Alpha")]
+    [InlineData("Alpha Alpha", "Alpha")]
+    [InlineData("Alpha Korea Japan", "Alpha")]
+    [InlineData("Alpha II", "Alpha 2")]
+    [InlineData("がんばれ", "かんはれ")]
+    [InlineData("!!!", "???")]
+    public void TitleOfOtherWords_ShouldStayAnotherName(string title, string other)
+    {
+        FormerNames.SpellingKeyOf($"{title} (Europe)").Should().NotBe(FormerNames.SpellingKeyOf($"{other} (Europe)"));
+        FormerNames.SpellingKeyOf($"{title} (Europe)").Should().NotBe(FormerNames.SpellingKeyOf($"{title} (France)"), "the tags are compared as they are");
+    }
+
+    [Fact]
+    public void NameWithoutTags_ShouldOnlyHaveItsOwnSpelling() =>
+        FormerNames.SpellingKeyOf("read-me.txt").Should().Be("read-me.txt");
+
+    [Fact]
+    public async Task SpellingOfTwoGames_ShouldStayUnknown_UnlessOneIsSpelledTheSame()
+    {
+        var dat = WriteDiscDat(("Alpha - Bravo (Europe) (Rev 1)", 2352), ("Alpha, Bravo (Europe) (Rev 1)", 2352));
+
+        var result = await SelectAsync(Config(dat), "Alpha Bravo (Europe) (v1.1).7z", "Alpha, Bravo (Europe) (v1.1).7z");
+
+        result.Files.Select(f => f.Game).Should().Equal(null, "Alpha, Bravo (Europe) (Rev 1)");
+    }
+
+    // =========================================================================
+    // Files that no game of the DAT is named as
+    // =========================================================================
+
+    private Task<TorrentSelectionResult> SelectWithUnknownAsync(SortConfig config, params string[] files) =>
+        _services.Processor.SelectTorrentFilesAsync(config, Torrent(files), chooseUnknown: found => Task.FromResult(found.ProposedReleases));
+
+    [Fact]
+    public async Task UnknownFiles_ShouldOnlyBeChosenWhenAsked()
+    {
+        var dat = WriteDiscDat(("Alpha (USA)", 2352));
+        string[] files = ["Alpha (USA).7z", "Bravo Cup Renamed (USA).7z:500", "readme.txt"];
+
+        var without = await SelectAsync(Config(dat), files);
+        var with = await SelectWithUnknownAsync(Config(dat), files);
+
+        Chosen(without).Should().Equal("Alpha (USA).7z");
+        without.KeptByName.Select(f => f.File.FullPath).Should().Equal("Bravo Cup Renamed (USA).7z");
+        (without.KeptByNameSize, without.UnknownCount, without.UnknownTitles, without.UnknownChosenCount).Should().Be((500, 2, 1, 0));
+        Chosen(with).Should().Equal("Alpha (USA).7z", "Bravo Cup Renamed (USA).7z");
+        (with.ChosenSize, with.UnknownCount, with.UnknownTitles, with.UnknownChosenCount).Should().Be((1524, 1, 0, 1));
+        with.DescribeSummary(is1G1RActive: true).Should().Contain(m => m.Key == "torrent.summary_unknown_chosen");
+        without.DescribeSummary(is1G1RActive: true).Should().NotContain(m => m.Key == "torrent.summary_unknown_chosen");
+    }
+
+    [Fact]
+    public async Task UnknownFiles_ShouldFollowTheFiltersAndTheOneGameOneRom_WithoutLeavingOutAGameOfTheDat()
+    {
+        var dat = WriteDiscDat(("Alpha (Europe)", 2352), ("Bravo (USA)", 2352), ("Charlie (USA)", 2352), ("Delta (USA)", 2352), ("Echo (USA)", 2352));
+        var config = Config(dat, c =>
+        {
+            c.Filters.NoIntroExcludeDemos = true;
+            c.Filters.FilterLanguages = true;
+        });
+
+        var result = await SelectWithUnknownAsync(config,
+            "Alpha (Europe).7z", "Alpha (USA) (Reprint).7z", // Better than the game of the DAT, which stays
+            "Bravo (USA).7z", "Bravo (Europe) (Reprint).7z", // Not as good
+            "Zulu (Europe).7z", "Zulu (USA).7z",
+            "Yankee (USA) (Demo).7z",
+            "Charlie (USA).7z", "Delta (USA).7z", "Echo (USA).7z");
+
+        Chosen(result).Take(4).Should().Equal("Alpha (Europe).7z", "Alpha (USA) (Reprint).7z", "Bravo (USA).7z", "Zulu (USA).7z");
+        result.ChosenCount.Should().Be(7);
+    }
+
+    [Theory]
+    [InlineData("Alpha (Europe) (v1.0).7z", "Alpha (Europe) (v1.1).7z", false)] // Both were downloaded
+    [InlineData("Alpha (Europe).7z", "Alpha (Europe) (Rev 2).7z", false)]
+    [InlineData("Alpha (Europe).7z", "Alpha (Europe) (Reprint) (Rev 2).7z", true)]
+    [InlineData("Alpha (Europe).7z", "Alpha (USA) (v1.1).7z", true)]
+    [InlineData("Delta (Europe) (En,Fr).7z", "Delta (Europe) (v1.1).7z", true)] // Other languages
+    [InlineData("Bravo (USA) (Disc 1).7z", "Bravo (USA) (Disc 1) (v1.1).7z", false)]
+    [InlineData("Charlie's World (USA).7z", "Charlies World (USA) (v1.1).7z", false)]
+    public async Task UnknownVersionOfAGameChosen_ShouldNotBeProposed(string known, string unknown, bool isProposed)
+    {
+        var dat = WriteDiscDat(("Alpha (Europe)", 2352), ("Bravo (USA) (Disc 1)", 2352), ("Charlie's World (USA)", 2352), ("Delta (Europe) (En,Fr)", 2352));
+
+        var result = await SelectAsync(Config(dat), known, unknown);
+
+        Chosen(result).Should().Equal(known);
+        var release = result.UnknownReleases.Should().ContainSingle().Subject;
+        release.IsProposed.Should().Be(isProposed);
+        release.Reason?.Key.Should().Be("torrent.unknown_other_version");
+        result.KeptByName.Should().HaveCount(isProposed ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task UnknownVersionsOfAGameChosen_ShouldAllNameIt_EvenThoseLeftOutForAnother()
+    {
+        var dat = WriteDiscDat(("Alpha (Europe)", 2352), ("Bravo (Europe)", 2352));
+
+        var result = await SelectAsync(Config(dat), "Alpha (Europe).7z", "Alpha (Europe) (v1.1).7z", "Alpha (Europe) (v1.2).7z", "Bravo (Europe).7z");
+
+        result.UnknownReleases.Select(r => (r.IsProposed, r.Reason)).Should().Equal(
+            Enumerable.Repeat((false, (LocalizedMessage?)LocalizedMessage.Create("torrent.unknown_other_version", ("game", "Alpha (Europe)"))), 2),
+            (a, b) => a.IsProposed == b.Item1 && _services.I18n.Format(a.Reason!) == _services.I18n.Format(b.Item2!));
+    }
+
+    [Fact]
+    public async Task UnknownVersion_ShouldKeepTheVerdictOfTheSelection_WithoutTheOneGameOneRom_OrWithoutAChosenGameLikeIt()
+    {
+        var dat = WriteDiscDat(("Alpha (Europe)", 2352), ("Alpha (USA)", 2352), ("Bravo (Europe)", 2352));
+        string[] files = ["Alpha (Europe).7z", "Alpha (Europe) (v1.1).7z", "Bravo (Europe).7z"];
+
+        var withoutIt = await SelectAsync(Config(dat, c => c.Filters.OneGameOneRom = false), files);
+        var versionOfNoGameChosen = await SelectAsync(Config(dat), "Alpha (Europe).7z", "Zulu (Europe) (v1.1).7z");
+        var beaten = await SelectAsync(Config(dat), [.. files, "Alpha (USA).7z"]);
+
+        withoutIt.ProposedReleases.Should().ContainSingle();
+        versionOfNoGameChosen.ProposedReleases.Should().ContainSingle();
+        beaten.UnknownReleases.Should().ContainSingle().Which.Reason!.Key.Should().Be("reason.1g1r_discarded");
+    }
+
+    [Fact]
+    public async Task UnknownFiles_ShouldBeOfThePlatformOfTheirFolder()
+    {
+        var dat = WriteDiscDat(("Alpha (USA)", 2352), ("Bravo (USA)", 2352));
+
+        var result = await SelectWithUnknownAsync(Config(dat),
+            "PlayStation/Alpha (USA).7z", "PlayStation/Zulu (USA).7z",
+            "Saturn/Bravo (USA).7z", "Saturn/Xray (USA).7z", "Saturn/Yankee (USA).7z", // Mostly another platform
+            "Dreamcast/Whiskey (USA).7z");
+
+        Chosen(result).Should().Equal("PlayStation/Alpha (USA).7z", "PlayStation/Zulu (USA).7z", "Saturn/Bravo (USA).7z");
+    }
+
+    [Fact]
+    public async Task UnknownLooseDisc_ShouldBeTakenWhole_WithTheFilesThatGoWithIt()
+    {
+        var dat = WriteDiscDat(("Alpha (USA)", 2352));
+
+        var result = await SelectWithUnknownAsync(Config(dat),
+            "Alpha (USA).7z",
+            "Zulu (USA)/Zulu (USA).cue", "Zulu (USA)/Zulu (USA) (Track 1).bin", "Zulu (USA)/Zulu (USA) (Track 2).bin",
+            "SBI/Zulu (USA).sbi", "SBI/Yankee (USA).sbi");
+
+        Chosen(result).Should().Equal(
+            "Alpha (USA).7z", "Zulu (USA)/Zulu (USA).cue", "Zulu (USA)/Zulu (USA) (Track 1).bin", "Zulu (USA)/Zulu (USA) (Track 2).bin", "SBI/Zulu (USA).sbi");
+        result.CountSortIssues(TorrentSortIssue.Companion).Should().Be(1);
+        result.MissingGames.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Zulu (USA).chd", "torrent.unknown_container")] // Only identified by the name of a game of the DAT
+    [InlineData("Zulu (USA).rvz", "torrent.unknown_container")]
+    [InlineData("Zulu (USA).txt", "torrent.unknown_extension")]
+    [InlineData("Zulu.7z", "torrent.unknown_no_tags")]
+    public async Task UnknownFileASortCouldNotIdentify_ShouldNeverBeProposed(string file, string reason)
+    {
+        var dat = WriteDiscDat(("Alpha (USA)", 2352));
+        var asked = false;
+
+        var result = await _services.Processor.SelectTorrentFilesAsync(Config(dat), Torrent("Alpha (USA).7z", file), chooseUnknown: found =>
+        {
+            asked = true;
+            return Task.FromResult(found.UnknownReleases);
+        });
+
+        Chosen(result).Should().Equal("Alpha (USA).7z");
+        asked.Should().BeFalse();
+        var release = result.UnknownReleases.Should().ContainSingle().Subject;
+        (release.Name, release.IsProposed, release.Reason?.Key).Should().Be((file, false, reason));
+    }
+
+    [Fact]
+    public async Task UnknownReleases_ShouldTellWhyTheyAreNotProposed_AndTheFilesChosenOfTheirTitle()
+    {
+        var dat = WriteDiscDat(("Alpha World (USA)", 2352), ("Bravo (USA)", 2352), ("Charlie (USA)", 2352));
+        var config = Config(dat, c => c.Filters.NoIntroExcludeDemos = true);
+
+        var result = await SelectAsync(config,
+            "Bravo (USA).7z", "Alpha World (USA).7z", "Charlie (USA).7z",
+            "World Alpha (USA) (Reprint).7z:10", "Bravo (Europe) (Reprint).7z", "Zulu (USA) (Demo).7z",
+            "Scans/Cover.png", "SBI/Yankee (USA).sbi:4", "Other/Xray (USA).cue:1", "Other/Xray (USA).bin:2");
+
+        result.UnknownReleases.Select(r => (r.Name, r.IsProposed, Files: r.Files.Count, r.Size)).Should().Equal(
+            ("World Alpha (USA) (Reprint).7z", true, 1, 10),
+            ("Bravo (Europe) (Reprint).7z", false, 1, 1024),
+            ("Zulu (USA) (Demo).7z", false, 1, 1024),
+            ("Cover.png", false, 1, 1024),
+            ("Yankee (USA).sbi", false, 1, 4),
+            ("Xray (USA)", false, 2, 3));
+        result.UnknownReleases.Select(r => string.Join(',', r.ChosenOfTitle.Select(f => f.FullPath))).Should().Equal(
+            "Alpha World (USA).7z", "Bravo (USA).7z", "", "", "", "");
+        result.ProposedReleases.Should().ContainSingle().Which.Reason.Should().BeNull();
+        result.UnknownReleases[1].Reason!.Key.Should().StartWith("reason.1g1r");
+        result.UnknownReleases[2].Reason!.Key.Should().StartWith("reason.");
+        result.UnknownReleases.Skip(3).Select(r => r.Reason!.Key).Should().Equal("torrent.unknown_no_tags", "torrent.unknown_extension", "torrent.unknown_folder");
+    }
+
+    [Fact]
+    public async Task ReleasesChosenByHand_ShouldReplaceThoseProposed_AndBeToldSo()
+    {
+        var dat = WriteDiscDat(("Alpha (USA)", 2352), ("Bravo (USA)", 2352), ("Charlie (USA)", 2352));
+        var config = Config(dat, c => c.Filters.NoIntroExcludeDemos = true);
+
+        var result = await _services.Processor.SelectTorrentFilesAsync(
+            config,
+            Torrent("Alpha (USA).7z", "Zulu (USA).7z", "Yankee (USA) (Demo).7z:5", "Xray (USA).rvz", "Bravo (USA).7z", "Charlie (USA).7z"),
+            Output(TorrentListFormat.Aria2, report: true),
+            found => Task.FromResult<IReadOnlyList<TorrentUnknownRelease>>([.. found.UnknownReleases.Where(r => !r.IsProposed)]));
+
+        Chosen(result).Should().Equal("Alpha (USA).7z", "Yankee (USA) (Demo).7z", "Xray (USA).rvz", "Bravo (USA).7z", "Charlie (USA).7z");
+        (result.UnknownChosenCount, result.UnknownCount, result.CountSortIssues(TorrentSortIssue.RvzNotRead)).Should().Be((2, 1, 1));
+        (await File.ReadAllLinesAsync(_tmp.GetFilePath("list.txt")))[1].Should().Be("  select-file=1,3-6");
+        (await File.ReadAllLinesAsync(_tmp.GetFilePath("report.csv"))).Skip(2).Take(3).Select(l => string.Join(';', l.Split(';').Skip(3).Take(2)))
+            .Should().Equal("unknown;kept_by_name", "chosen;chosen_by_hand", "chosen;chosen_by_hand");
+    }
+
+    [Fact]
+    public async Task UnknownFilesOfALot_ShouldBeSelectedWithTheDatOfTheirFolder()
+    {
+        WriteDat(Path.Combine("dats", "nes.xml"), Nes, "No-Intro", Game("Alpha (USA)", ".nes"));
+        WriteDat(Path.Combine("dats", "gb.xml"), GameBoy, "No-Intro", Game("Bravo (USA)"));
+
+        var result = await SelectWithUnknownAsync(Config(_tmp.GetFilePath("dats")),
+            "nes/Alpha (USA).zip", "nes/Zulu (USA).zip", "nes/Zulu (Europe).zip", "nes/Alpha (Europe).zip", "nes/Alpha (USA).nes",
+            "nes/Alpha (Japan).nes", "gb/Bravo (USA).zip", "gb/Zulu (Europe).gb");
+
+        Chosen(result).Where(p => p.Contains("Zulu", StringComparison.Ordinal)).Should().Equal("gb/Zulu (Europe).gb");
+    }
+
+    [Fact]
+    public async Task ReportAndList_ShouldTellTheUnknownFilesTheOptionsKeep()
+    {
+        var dat = WriteDiscDat(("Alpha (USA)", 2352));
+        var torrent = Torrent("Alpha (USA).7z", "Zulu (USA).7z");
+
+        foreach (var (included, status, list) in new[] { (true, "chosen", "1-2"), (false, "unknown", "1") })
+        {
+            await _services.Processor.SelectTorrentFilesAsync(
+                Config(dat), torrent, Output(TorrentListFormat.Aria2, report: true), found => Task.FromResult(included ? found.ProposedReleases : []));
+
+            (await File.ReadAllLinesAsync(_tmp.GetFilePath("list.txt")))[1].Should().Be($"  select-file={list}");
+            (await File.ReadAllLinesAsync(_tmp.GetFilePath("report.csv")))[2].Split(';').Skip(3).Take(3).Should().Equal(status, "kept_by_name", "");
+        }
+    }
+
+    [Fact]
+    public async Task StoppedAtTheQuestion_ShouldWriteNothing()
+    {
+        var dat = WriteDiscDat(("Alpha (USA)", 2352));
+        using var cancellation = new CancellationTokenSource();
+
+        await FluentActions.Awaiting(() => _services.Processor.SelectTorrentFilesAsync(
+            Config(dat), Torrent("Alpha (USA).7z", "Zulu (USA).7z"), Output(TorrentListFormat.Aria2), async found =>
+            {
+                await cancellation.CancelAsync();
+                return found.ProposedReleases;
+            }, cancellationToken: cancellation.Token)).Should().ThrowAsync<OperationCanceledException>();
+
+        File.Exists(_tmp.GetFilePath("list.txt")).Should().BeFalse();
+    }
+
+    // =========================================================================
     // Sizes
     // =========================================================================
 
@@ -518,9 +905,21 @@ public sealed class TorrentSelectionTests : IDisposable
         rows[1].Should().Equal(
             "1", "Charlie (Europe).zip", "1024", "chosen", "game_name", "Charlie (Europe)", GameBoy, "",
             "1G1R : meilleure version", "reason.1g1r_winner", "Charlie (USA).gb", "");
-        rows[2].Take(5).Should().Equal("3", "Foxtrot (USA).zip", "1024", "unknown", "");
+        rows[2].Take(5).Should().Equal("3", "Foxtrot (USA).zip", "1024", "unknown", "kept_by_name");
         rows.Skip(3).Select(row => (row[3], row[5])).Should().BeEquivalentTo(
             [("missing", "Alpha (USA)"), ("missing", "Bravo (USA)"), ("missing", "Delta (USA)"), ("missing", "Echo (USA)")]);
+    }
+
+    [Fact]
+    public async Task Report_ShouldTellAFormerName()
+    {
+        var dat = WriteDiscDat(("Alpha (Europe) (Rev 1)", 2352));
+
+        await _services.Processor.SelectTorrentFilesAsync(
+            Config(dat), Torrent("Alpha (Europe) (v1.1).7z", "Alpha (Europe) (v1.1).sbi"), Output(TorrentListFormat.Aria2, report: true));
+
+        var rows = (await File.ReadAllLinesAsync(_tmp.GetFilePath("report.csv"))).Select(line => line.Split(';')).ToList();
+        rows.Skip(1).Select(row => (row[4], row[5])).Should().Equal(("former_name", "Alpha (Europe) (Rev 1)"), ("companion", "Alpha (Europe) (Rev 1)"));
     }
 
     [Theory]

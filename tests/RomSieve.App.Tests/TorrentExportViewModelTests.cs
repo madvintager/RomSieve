@@ -1,4 +1,5 @@
 using System.Reflection;
+using Avalonia.Threading;
 using RomSieve.App.ViewModels;
 using RomSieve.Core.Abstractions;
 using RomSieve.Core.Models;
@@ -123,6 +124,79 @@ public sealed class TorrentExportViewModelTests : IDisposable
         message.Should().StartWith(_services.I18n.Tr(reason)).And.Contain("Fichiers à télécharger : 0 sur 1");
         System.IO.File.Exists(list).Should().BeFalse();
         System.IO.File.Exists(_tmp.GetFilePath("liste.csv")).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("as proposed", "  select-file=1-2,4")]
+    [InlineData("unchecked", "  select-file=1,4")]
+    [InlineData("another", "  select-file=1-4")]
+    [InlineData("cancelled", null)]
+    public async Task SelectTorrentFiles_UnknownFilesTheOptionsKeep_ShouldBeShownToCheck(string answer, string? selection)
+    {
+        var list = _tmp.GetFilePath("liste.txt");
+        Answer(WriteTorrent("Space Quest (France).zip", "Renamed Game (France).zip", "Renamed Game (USA).zip", "Puzzle Time (Japan).zip"), list, Aria2, WithoutReport);
+        _dialogs.OnShowTorrentUnknown = unknown =>
+        {
+            System.IO.File.Exists(list).Should().BeFalse("nothing is written before the files are checked");
+            unknown.Rows.Should().ContainSingle().Which.IsChecked.Should().BeTrue();
+            switch (answer)
+            {
+                case "unchecked":
+                    unknown.UncheckShown();
+                    break;
+                case "another":
+                    unknown.Shown = TorrentUnknownShown.Others;
+                    unknown.CheckShown();
+                    break;
+            }
+
+            return Task.FromResult(answer != "cancelled");
+        };
+        var vm = CreateExport();
+
+        await vm.SelectTorrentFilesAsync();
+
+        _dialogs.ShownTorrentUnknowns.Should().ContainSingle();
+        if (selection is null)
+        {
+            System.IO.File.Exists(list).Should().BeFalse();
+            _dialogs.ShownMessages.Should().HaveCount(2, "cancelling the window cancels the choice");
+            _logs.Should().Contain(l => l.Message.Key == "log.torrent_cancelled");
+        }
+        else
+        {
+            (await System.IO.File.ReadAllLinesAsync(list))[1].Should().Be(selection);
+            _dialogs.ShownMessages[^1].Level.Should().Be("INFO");
+        }
+
+        AssertAtRest(vm);
+    }
+
+    [Fact]
+    public Task SelectTorrentFiles_UnknownFiles_ShouldBeShownOnTheUiThread() => HeadlessTestSession.RunOnUiThreadAsync(async () =>
+    {
+        Answer(WriteTorrent("Space Quest (France).zip", "Renamed Game (France).zip"), _tmp.GetFilePath("liste.txt"), Aria2, WithoutReport);
+        var shown = new List<bool>();
+        _dialogs.OnShowTorrentUnknown = _ =>
+        {
+            shown.Add(Dispatcher.UIThread.CheckAccess());
+            return Task.FromResult(true);
+        };
+
+        await CreateExport().SelectTorrentFilesAsync();
+
+        shown.Should().Equal(true);
+        System.IO.File.Exists(_tmp.GetFilePath("liste.txt")).Should().BeTrue();
+    });
+
+    [Fact]
+    public async Task SelectTorrentFiles_WithoutProposedFile_ShouldNotShowTheUnknownOnes()
+    {
+        Answer(WriteTorrent("Space Quest (France).zip", "Readme.txt"), _tmp.GetFilePath("liste.txt"), Aria2, WithoutReport);
+
+        await CreateExport().SelectTorrentFilesAsync();
+
+        _dialogs.ShownTorrentUnknowns.Should().BeEmpty();
     }
 
     [Theory]

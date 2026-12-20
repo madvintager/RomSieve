@@ -6,13 +6,14 @@ namespace RomSieve.Core.Services;
 /// <summary>
 /// Matches the files of a torrent with the games of the DATs by their names, then says which files to download once the
 /// releases of those games are selected. Only names and sizes are known, so a name is compared whole, case ignored,
-/// never approximately. In order: <see cref="Match"/> for each DAT, <see cref="Decide"/> once every DAT is seen (a name
+/// never approximately; a file no game is named as is then looked for under the tags the DATs have renamed and the other
+/// spellings of its title (<see cref="FormerNames"/>). In order: <see cref="Match"/> for each DAT, <see cref="Decide"/> once every DAT is seen (a name
 /// several DATs of a lot know is settled before anything is selected, so that no DAT chooses between releases that are
 /// another's), <see cref="PresentGames"/> to select among the games the torrent holds, <see cref="Apply"/> for each DAT,
-/// and <see cref="Complete"/>.
+/// with <see cref="UnknownReleases"/> to select again among the files that no game is named as, and <see cref="Complete"/>.
 /// <para>It decides nothing a sort decides: the status and the reason of a file are those of the release of its game.</para>
 /// </summary>
-internal sealed class TorrentSelector
+internal sealed partial class TorrentSelector
 {
     private const string Rvz = ".rvz";
     private const string Chd = ".chd";
@@ -25,6 +26,7 @@ internal sealed class TorrentSelector
 
     private readonly TorrentFileList _torrent;
     private readonly bool _matchesChdByName;
+    private readonly bool _keepsOneVersion;
     private readonly IOpticalCompanionService _opticalService;
     private readonly IGameKeyService _gameKeys;
 
@@ -33,6 +35,10 @@ internal sealed class TorrentSelector
     private readonly Dictionary<string, List<int>> _containersByStem = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<int>> _othersByStem = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<int>> _byFolder = new(StringComparer.OrdinalIgnoreCase);
+
+    // The same by the form that the former names of a game share with its name of today, folders excepted
+    private readonly Dictionary<string, List<int>> _byFormerName = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<int>> _byFormerStem = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<int, string> _datNames = [];
     private readonly List<Candidate>?[] _candidates;
@@ -45,6 +51,7 @@ internal sealed class TorrentSelector
     {
         _torrent = torrent;
         _matchesChdByName = config.MatchChdByName;
+        _keepsOneVersion = ReleaseSelector.Is1G1RActive(config.Filters);
         _opticalService = opticalService;
         _gameKeys = gameKeys;
         _candidates = new List<Candidate>?[torrent.Files.Count];
@@ -59,7 +66,10 @@ internal sealed class TorrentSelector
             var name = file.Path[^1];
             Add(_byName, name, index);
             var isContainer = ContainerExtensions.Contains(Path.GetExtension(name));
-            Add(isContainer ? _containersByStem : _othersByStem, Path.GetFileNameWithoutExtension(name), index);
+            var stem = Path.GetFileNameWithoutExtension(name);
+            Add(isContainer ? _containersByStem : _othersByStem, stem, index);
+            Add(_byFormerName, FormerNames.SpellingKeyOf(name), index);
+            Add(_byFormerStem, FormerNames.SpellingKeyOf(stem), index);
             foreach (var folder in file.Path.SkipLast(1).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 Add(_byFolder, folder, index);
@@ -67,8 +77,11 @@ internal sealed class TorrentSelector
         }
     }
 
-    /// <summary>A game of a DAT a file may be of. <paramref name="SizeMatches"/> is always true but for a file named as a ROM.</summary>
-    private sealed record Candidate(int Dat, string Game, TorrentMatchRule Rule, bool SizeMatches = true, string? Rom = null);
+    /// <summary>
+    /// A game of a DAT a file may be of. <paramref name="SizeMatches"/> is always true but for a file named as a ROM;
+    /// <paramref name="IsFormerName"/> tells a name the DAT has renamed since.
+    /// </summary>
+    private sealed record Candidate(int Dat, string Game, TorrentMatchRule Rule, bool SizeMatches = true, string? Rom = null, bool IsFormerName = false);
 
     /// <summary>What the selection decided of a game.</summary>
     private sealed record Verdict(bool IsKept, LocalizedMessage? Reason, string? BetterVersion);
@@ -87,6 +100,7 @@ internal sealed class TorrentSelector
                 continue;
             }
 
+            AddRomExtensions(datIndex, roms);
             foreach (var rom in roms)
             {
                 foreach (var index in FilesOf(_byName, LeafOf(rom.Name)))
@@ -117,13 +131,92 @@ internal sealed class TorrentSelector
             }
         }
 
+        // Games named by a file as the DAT names them today: a file under a former name is not another copy of them
+        var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (index, games) in hits)
         {
             if (Resolve(index, games) is { } candidate)
             {
                 (_candidates[index] ??= []).Add(candidate);
+                if (candidate.Rule != TorrentMatchRule.Companion)
+                {
+                    named.Add(candidate.Game);
+                }
             }
         }
+
+        // A name of today that designates no single game does not become a former name
+        MatchFormerNames(datIndex, catalog, [.. hits.Keys], named, cancellationToken);
+    }
+
+    /// <summary>
+    /// Finds the games of a DAT that the files with no name of today (all but <paramref name="known"/>) had the name of:
+    /// an archive named as the game, a loose file named as a ROM and of its size, then a companion file. The name must
+    /// designate a single game, those of <paramref name="named"/> set aside: nothing is chosen between two.
+    /// </summary>
+    private void MatchFormerNames(int datIndex, DatCatalog catalog, HashSet<int> known, HashSet<string> named, CancellationToken cancellationToken)
+    {
+        var hits = new Dictionary<int, List<Candidate>>();
+        foreach (var game in catalog.Games)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var roms = game.Roms.Where(r => r.Status != DatRomStatus.NoDump && !r.IsDisk).ToList();
+            if (roms.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var rom in roms)
+            {
+                foreach (var index in FilesOf(_byFormerName, FormerNames.SpellingKeyOf(LeafOf(rom.Name))).Where(i => !known.Contains(i) && HasSizeOf(i, rom)))
+                {
+                    Hit(hits, index, new Candidate(datIndex, game.Name, TorrentMatchRule.RomName, true, rom.Name, IsFormerName: true));
+                }
+            }
+
+            foreach (var index in FilesOf(_byFormerStem, FormerNames.SpellingKeyOf(game.Name)).Where(i => !known.Contains(i)))
+            {
+                var extension = Path.GetExtension(_torrent.Files[index].Path[^1]);
+                if (ContainerExtensions.Contains(extension))
+                {
+                    Hit(hits, index, new Candidate(datIndex, game.Name, TorrentMatchRule.GameName, IsFormerName: true));
+                }
+                else if (_opticalService.IsDescriptor(extension) || !roms.Exists(r => extension.Equals(Path.GetExtension(r.Name), StringComparison.OrdinalIgnoreCase)))
+                {
+                    // A ROM of another size is another version, not a file that goes with the game
+                    Hit(hits, index, new Candidate(datIndex, game.Name, TorrentMatchRule.Companion, IsFormerName: true));
+                }
+            }
+        }
+
+        foreach (var (index, candidates) in hits)
+        {
+            var games = candidates.Where(c => c.Rule != TorrentMatchRule.Companion && !named.Contains(c.Game)).ToList();
+            if (games.Count == 0)
+            {
+                games = candidates.Where(c => c.Rule == TorrentMatchRule.Companion).ToList();
+            }
+
+            // A game whose title is spelled as that of the file comes before another spelling
+            if (games.Exists(c => HasSpellingOf(index, c)))
+            {
+                games.RemoveAll(c => !HasSpellingOf(index, c));
+            }
+
+            if (games.Select(c => c.Game).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+            {
+                (_candidates[index] ??= []).Add(games[0]);
+            }
+        }
+    }
+
+    // Whether only the tags of a file and of its game may differ, once renamed
+    private bool HasSpellingOf(int index, Candidate candidate)
+    {
+        var name = _torrent.Files[index].Path[^1];
+        return candidate.Rom is { } rom
+            ? SameName(FormerNames.KeyOf(name), FormerNames.KeyOf(LeafOf(rom)))
+            : SameName(FormerNames.KeyOf(Path.GetFileNameWithoutExtension(name)), FormerNames.KeyOf(candidate.Game));
     }
 
     /// <summary>
@@ -159,6 +252,12 @@ internal sealed class TorrentSelector
         foreach (var candidates in _candidates)
         {
             candidates?.Sort((a, b) => a.Dat.CompareTo(b.Dat));
+            if (candidates is not null && candidates.Exists(c => !c.IsFormerName && c.Rule != TorrentMatchRule.Companion))
+            {
+                // Nor one that had a game of this name
+                candidates.RemoveAll(c => c.IsFormerName);
+            }
+
             if (candidates is not null && candidates.Exists(c => c.Rule != TorrentMatchRule.Companion))
             {
                 // Another DAT that only knows a game of this name does not claim the file
@@ -211,6 +310,8 @@ internal sealed class TorrentSelector
             candidates?.RemoveAll(c => c.Rule == TorrentMatchRule.Companion
                 && _present.GetValueOrDefault(c.Dat)?.ContainsKey(c.Game) != true);
         }
+
+        GatherUnknownReleases(knownByFolder);
     }
 
     /// <summary>
@@ -380,34 +481,24 @@ internal sealed class TorrentSelector
 
     public TorrentSelectionResult Complete()
     {
+        var unknown = ChooseUnknown();
         var files = new List<TorrentFileChoice>(_torrent.Files.Count);
         for (var index = 0; index < _torrent.Files.Count; index++)
         {
             if (!_torrent.Files[index].IsPadding)
             {
-                files.Add(Choose(_torrent.Files[index], _candidates[index] ?? []));
+                files.Add(_candidates[index] is { Count: > 0 } candidates
+                    ? Choose(index, candidates)
+                    : unknown.GetValueOrDefault(index) ?? new TorrentFileChoice(_torrent.Files[index], TorrentFileStatus.Unknown));
             }
         }
 
-        var chosenTitles = files
-            .Where(f => f.Status == TorrentFileStatus.Chosen)
-            .Select(f => TitleOf(f.Game!))
-            .OfType<string>()
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var unknownTitles = files.Count(f => f.Status == TorrentFileStatus.Unknown
-            && f.File.HasUsablePath
-            && TitleOf(f.File.Path[^1]) is { } title
-            && !chosenTitles.Contains(title));
-        return new TorrentSelectionResult(_torrent, files, _missing, unknownTitles);
+        return new TorrentSelectionResult(_torrent, files, _missing, DescribeUnknown(files));
     }
 
-    private TorrentFileChoice Choose(TorrentFile file, List<Candidate> candidates)
+    private TorrentFileChoice Choose(int index, List<Candidate> candidates)
     {
-        if (candidates.Count == 0)
-        {
-            return new TorrentFileChoice(file, TorrentFileStatus.Unknown);
-        }
-
+        var file = _torrent.Files[index];
         if (!candidates[0].SizeMatches)
         {
             return Choice(file, TorrentFileStatus.SizeDiffers, candidates[0], candidates, null);
@@ -428,7 +519,8 @@ internal sealed class TorrentSelector
         [.. candidates.Where(c => c.Dat != candidate.Dat).Select(c => _datNames[c.Dat])],
         verdict?.Reason,
         verdict?.BetterVersion,
-        status == TorrentFileStatus.Chosen ? SortIssueOf(file, candidate.Rule) : TorrentSortIssue.None);
+        status == TorrentFileStatus.Chosen ? SortIssueOf(file, candidate.Rule) : TorrentSortIssue.None,
+        candidate.IsFormerName);
 
     private TorrentSortIssue SortIssueOf(TorrentFile file, TorrentMatchRule rule)
     {
@@ -475,13 +567,6 @@ internal sealed class TorrentSelector
         }
 
         return -1;
-    }
-
-    // The title of a name that carries tags: what comes before its first parenthesis
-    private static string? TitleOf(string name)
-    {
-        var tags = name.IndexOf('(', StringComparison.Ordinal);
-        return tags <= 0 ? null : name[..tags].Trim();
     }
 
     private static string LeafOf(string romName) => romName[(romName.LastIndexOfAny(['/', '\\']) + 1)..];

@@ -176,6 +176,10 @@ program. The entry is available as soon as a DAT is chosen at the Collection ste
      `aria2c --input-file="list.txt"`. It names the `.torrent` file by its path: leave that file in its place.
    * **Paths**: the path of each file in the torrent, one per line, for you to tick them in another program.
 4. Choose where to write it, then whether to write a **report** next to it (same name, `.csv`).
+5. When the torrent holds files that no game of the DAT is named as, but that your settings would keep from their name,
+   a window suggests them before the list is written: keep checked those you want to download (see
+   [Files unknown to the DAT](#files-unknown-to-the-dat)), then **Write the list**. **Cancel** stops the choice without
+   writing anything.
 
 The message at the end gives the number of files to download and their size, out of those of the torrent, then what is
 worth a look: files left out, files the DAT does not know, games the torrent lacks. Its text can be selected, to copy
@@ -186,17 +190,57 @@ nothing is written either, and the message says why.
 
 * A file is the one of a game when it has the name of one of its ROMs, when the archive or the disc image (`.zip`, `.7z`,
   `.rar`, `.chd`, `.rvz`) has the name of the game, or when it is in a folder that has this name. Case does not
-  count, but the name must be the same: use a DAT of about the same date as the torrent, above all when many files are
-  unknown.
+  count, but the name must be the same, save for what follows: use a DAT of about the same date as the torrent, above all
+  when many files are unknown.
+* Three changes of the names of the DATs are recognised, for a torrent older than the DAT: `(v1.1)` now `(Rev 1)` (and
+  `(v1.0)`, which has no tag any more), `(Europe)` now `(Europe, Australia)`, and `(No EDC)`, which has no tag any more.
+  The spelling of the title may change too: punctuation, accents, place of the words (`Pac-Man World 20th Anniversary` and
+  `Pac-Man World - 20th Anniversary`, `La Cite` and `Cite, La`). The report then gives `former_name` in the `match` column.
+  A name that may be the one of two games of the DAT is not recognised. The sort then gives the files their names of today, and
+  [corrects the `.cue` of a disc](naming-conventions-and-dats.md#optical-media).
 * An uncompressed file must also have the size the DAT gives, give or take the copier header: another size tells another
   version. The size of an archive, a CHD or an RVZ says nothing, so only its name counts.
 * 1G1R chooses **among the releases the torrent holds**, as a sort of the whole torrent would. When the DAT has a better
   one, the file is still chosen, and the report names the better release.
 * A companion file named after a game (an `.sbi`, for instance) follows its game.
-* A file the DAT does not know is never chosen: the report lists them all.
+* A file the DAT does not know is only chosen if you ask for it: the report lists them all.
 * With a [lot of DATs](naming-conventions-and-dats.md#several-dats), a name that several DATs know goes to the one its
   folder or the torrent is named after, otherwise to the one that knows the most files of its folder. When nothing settles it, the file is
   chosen if one of these DATs keeps its game.
+
+### Files unknown to the DAT
+
+A game whose **title** has changed in the DAT since the torrent is not recognised: `Coupe du Monde FIFA 2002 (France)`
+is now `2002 FIFA World Cup (France)`. RomSieve does not guess titles, but it can choose these files from their name
+alone:
+
+* your filters and 1G1R apply to the tags of the name (country, languages, demo, revision…), with the games recognised: an
+  unknown release not as good as a game already chosen is left, and a game recognised is never left out for it;
+* with 1G1R, an unknown release that only differs from a game already chosen by its version is not suggested, even newer:
+  `Mortal Kombat Trilogy (Europe) (v1.1)` next to the `(v1.0)`. The DAT may know it under another name, and you would have
+  downloaded both. It stays among the **Other unknown files**, where you can check it;
+* once the files are there, the sort identifies them **by their content**: a game of the DAT gets its name of today;
+* some may be too many: nothing is decided between two releases whose titles differ, and a game the DAT lacks stays
+  non-conforming;
+* never suggested: a file without a tag in parentheses, a CHD or an RVZ, which the sort would not identify, and the files of a
+  folder the DAT hardly knows, probably of another platform.
+
+The window **Files unknown to the DAT** opens once the other files are chosen, when there is at least one to suggest:
+
+* **Suggested** shows these files, already checked: uncheck those you do not want. **Other unknown files** shows those your
+  settings leave out, with the reason (demo, language, another release preferred…), to take one back; **Checked** shows
+  what you have kept.
+* **Already chosen, same title** names the files already chosen that have this title: the file may be one too many.
+* A disc in several files is a single line, with its `.sbi`. Leave the mouse on a name to see the paths in the torrent.
+* **Check all** and **Uncheck all** act on the lines shown, so on what the search finds. The space bar changes the box of
+  the lines selected.
+* At the bottom, the number of files to download and their size follow your boxes.
+
+Your boxes are for this list only: they are not kept for the next time. On the command line, `--include-unknown` chooses
+every file suggested.
+
+In the report, the files suggested have `kept_by_name` in the `match` column, chosen or not, and the others you checked
+have `chosen_by_hand`.
 
 ### What it does not do
 

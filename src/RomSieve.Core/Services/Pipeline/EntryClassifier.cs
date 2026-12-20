@@ -9,7 +9,7 @@ namespace RomSieve.Core.Services;
 /// <summary>
 /// Individual file identification against DAT catalog, parsing, and initial filtering.
 /// </summary>
-public sealed class EntryClassifier
+public sealed partial class EntryClassifier
 {
     private readonly SortConfig _config;
     private readonly DatCatalog? _datCatalog;
@@ -117,13 +117,16 @@ public sealed class EntryClassifier
 
     /// <summary>
     /// CRC32 of a scanned file (<see langword="null"/> without a DAT, empty when it was not computed)
-    /// and size of its copier header, computed before its classification.
+    /// and size of its copier header, computed before its classification. A renamed descriptor has those it has once its
+    /// tracks are named as in the DAT (<see cref="RecognizeRenamedDescriptor"/>), with this size
+    /// (<paramref name="RewrittenSize"/>), and each file of its disc the entry it is (<paramref name="Entry"/>).
     /// </summary>
     internal readonly record struct Fingerprint(
-        string? Crc, int HeaderOffset, string? Sha1 = null, ChdInfo? Chd = null, string? ChdError = null, LocalizedMessage? ArchiveDamage = null)
+        string? Crc, int HeaderOffset, string? Sha1 = null, ChdInfo? Chd = null, string? ChdError = null, LocalizedMessage? ArchiveDamage = null,
+        long? RewrittenSize = null, DatRomEntry? Entry = null)
     {
         /// <summary>Size of the file compared with the DAT: without its copier header.</summary>
-        public long EffectiveSize(ScanEntry entry) => HeaderOffset > 0 ? entry.FileSize - HeaderOffset : entry.FileSize;
+        public long EffectiveSize(ScanEntry entry) => RewrittenSize ?? (HeaderOffset > 0 ? entry.FileSize - HeaderOffset : entry.FileSize);
     }
 
     /// <summary>Fingerprints of a scanned entry and of its companion files.</summary>
@@ -150,19 +153,8 @@ public sealed class EntryClassifier
                 ReportProgress(progress, sw, classifiedCount, totalFiles, classifiedBytes, totalBytes, entry.DisplayName);
             }
 
-            var item = await ClassifySingleAsync(entry, cancellationToken).ConfigureAwait(false);
-
-            if (entry.RelatedEntries.Count > 0)
-            {
-                foreach (var relEntry in entry.RelatedEntries)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var relItem = await ClassifySingleAsync(relEntry, cancellationToken).ConfigureAwait(false);
-                    AddRelatedItem(item, relItem);
-                }
-            }
-
-            items.Add(item);
+            var fingerprints = await ComputeSetFingerprintsAsync(entry, cancellationToken).ConfigureAwait(false);
+            items.Add(ClassifySet(entry, RecognizeRenamedDescriptor(entry, fingerprints)));
 
             classifiedCount++;
             classifiedBytes += entry.FileSize + entry.RelatedEntries.Sum(r => r.FileSize);
@@ -189,16 +181,22 @@ public sealed class EntryClassifier
         for (var index = 0; index < scanEntries.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var entry = scanEntries[index];
-            var item = Classify(entry, fingerprints[index].Main);
-            for (var i = 0; i < entry.RelatedEntries.Count; i++)
-            {
-                AddRelatedItem(item, Classify(entry.RelatedEntries[i], fingerprints[index].Related[i]));
-            }
-            items.Add(item);
+            items.Add(ClassifySet(scanEntries[index], RecognizeRenamedDescriptor(scanEntries[index], fingerprints[index])));
         }
 
         return items;
+    }
+
+    /// <summary>Item of an entry with those of its companion files, from their fingerprints.</summary>
+    internal ProcessItem ClassifySet(ScanEntry entry, EntryFingerprints fingerprints)
+    {
+        var item = Classify(entry, fingerprints.Main);
+        for (var i = 0; i < entry.RelatedEntries.Count; i++)
+        {
+            AddRelatedItem(item, Classify(entry.RelatedEntries[i], fingerprints.Related[i]));
+        }
+
+        return item;
     }
 
     /// <summary>
@@ -232,14 +230,7 @@ public sealed class EntryClassifier
                 }
             }
 
-            var main = await ComputeFingerprintAsync(entry, token).ConfigureAwait(false);
-            var related = new Fingerprint[entry.RelatedEntries.Count];
-            for (var i = 0; i < related.Length; i++)
-            {
-                token.ThrowIfCancellationRequested();
-                related[i] = await ComputeFingerprintAsync(entry.RelatedEntries[i], token).ConfigureAwait(false);
-            }
-            fingerprints[index] = new EntryFingerprints(main, related);
+            fingerprints[index] = await ComputeSetFingerprintsAsync(entry, token).ConfigureAwait(false);
 
             // Counters and reports are serialized so that the reported progress never goes backwards
             lock (progressLock)
@@ -251,6 +242,20 @@ public sealed class EntryClassifier
         }).ConfigureAwait(false);
 
         return fingerprints;
+    }
+
+    /// <summary>Fingerprints of an entry and of its companion files, one after the other.</summary>
+    private async Task<EntryFingerprints> ComputeSetFingerprintsAsync(ScanEntry entry, CancellationToken cancellationToken)
+    {
+        var main = await ComputeFingerprintAsync(entry, cancellationToken).ConfigureAwait(false);
+        var related = new Fingerprint[entry.RelatedEntries.Count];
+        for (var i = 0; i < related.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            related[i] = await ComputeFingerprintAsync(entry.RelatedEntries[i], cancellationToken).ConfigureAwait(false);
+        }
+
+        return new EntryFingerprints(main, related);
     }
 
     /// <summary>Adds a companion file to the item of its set: a damaged track damages the set, a kept set keeps its tracks.</summary>
@@ -365,11 +370,6 @@ public sealed class EntryClassifier
             items.RemoveAll(it => itemsToRemove.Contains(it));
         }
     }
-
-    public async Task<ProcessItem> ClassifySingleAsync(
-        ScanEntry entry,
-        CancellationToken cancellationToken = default) =>
-        Classify(entry, await ComputeFingerprintAsync(entry, cancellationToken).ConfigureAwait(false));
 
     /// <summary>
     /// Reads what the classification of an entry needs from the disk: its CRC32 when a DAT is loaded and its size
@@ -577,7 +577,9 @@ public sealed class EntryClassifier
             var fileCrc = fingerprint.Crc;
             var effectiveSize = fingerprint.EffectiveSize(entry);
             var matches = FindMatches(entry, fingerprint, out var sha1Mismatch);
-            var match = _datCatalog.SelectMatch(matches, Path.GetFileName(displayName));
+            var match = fingerprint.Entry is { } entryOfSet && matches.Contains(entryOfSet)
+                ? entryOfSet
+                : _datCatalog.SelectMatch(matches, Path.GetFileName(displayName));
 
             if (match is not null)
             {
@@ -838,6 +840,16 @@ public sealed class EntryClassifier
         item.Sha1 = rom.Sha1;
         return item;
     }
+
+    /// <summary>
+    /// Item of a file told by its name alone, of a game the DAT does not name so: named and filtered by the convention of
+    /// the DAT, as the files of a collection sorted without DAT. Nothing says that it is a game of the DAT.
+    /// </summary>
+    internal ProcessItem ClassifyName(string filename, long size) => BuildIdentifiedItem(
+        new ScanEntry(filename, size),
+        _romParser.ParseRomFilename(filename, filename, size, ResolveConvention()),
+        null,
+        filename);
 
     // Extension given to the name of a game whose ROM has none, for the parsers, which read a file name; taken away from
     // the result

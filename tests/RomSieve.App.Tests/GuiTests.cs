@@ -113,6 +113,8 @@ public sealed partial class GuiTests : IDisposable
 
         public Task<bool> ShowDatLotAsync(DatLotViewModel lot) => Task.FromResult(false);
 
+        public Task<bool> ShowTorrentUnknownAsync(TorrentUnknownViewModel unknown) => Task.FromResult(false);
+
         public Task ShowPatchesAsync(PatchesViewModel patches) => Task.CompletedTask;
 
         public Task ShowCatalogAuditAsync(CatalogAuditViewModel audit) => Task.CompletedTask;

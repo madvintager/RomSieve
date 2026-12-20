@@ -1042,6 +1042,12 @@ public sealed partial class FileTransferExecutor
                         var (_, rewritten) = await RewriteDescriptorAsync(source.PatchedFrom!, RenamedFromOrigins(item, GetRelatedTargetName), _checksumService, _opticalService, cancellationToken).ConfigureAwait(false);
                         data = new MemoryStream(rewritten);
                     }
+                    else if (ReferenceEquals(source, item) && RenamedTracks(item) is { Count: > 0 } renamedTracks)
+                    {
+                        // The tracks take the names of the DAT in the archive: the descriptor of a renamed disc follows
+                        var (_, rewritten) = await RewriteDescriptorAsync(source, renamedTracks, _checksumService, _opticalService, cancellationToken).ConfigureAwait(false);
+                        data = new MemoryStream(rewritten);
+                    }
                     else
                     {
                         data = WrapSource(OpenSource(source.PatchedFrom ?? source));
@@ -1292,6 +1298,31 @@ public sealed partial class FileTransferExecutor
             CountFailedSet(FileStatus.Valid, stats, countedBytes);
             return;
         }
+    }
+
+    /// <summary>
+    /// The tracks of a descriptor that an archive written by the sort names otherwise than the source; none for any other
+    /// item.
+    /// </summary>
+    private Dictionary<string, string> RenamedTracks(ProcessItem item) =>
+        RenamedFiles(item.IsPatchedVersion || !_opticalService.IsDescriptor(item.DisplayName)
+            ? []
+            : item.RelatedItems.Select(track => (track.DisplayName, GetRelatedTargetName(track))));
+
+    /// <summary>The files written under another name than theirs, by this name, from the names or paths of each.</summary>
+    internal static Dictionary<string, string> RenamedFiles(IEnumerable<(string Source, string Target)> files)
+    {
+        var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (source, target) in files)
+        {
+            var (oldName, newName) = (Path.GetFileName(source), Path.GetFileName(target));
+            if (!string.Equals(oldName, newName, StringComparison.Ordinal))
+            {
+                renamed[oldName] = newName;
+            }
+        }
+
+        return renamed;
     }
 
     /// <summary>Whether a file of a patched version is the descriptor of its game, written again with the new names.</summary>
@@ -1653,9 +1684,19 @@ public sealed partial class FileTransferExecutor
         }
 
         var original = buffer.ToArray();
+        return (original, RewriteDescriptor(original, descriptor.DisplayName, renamedFiles, opticalService));
+    }
+
+    /// <summary>The content of the descriptor <paramref name="name"/>, once its files are named as in <paramref name="renamedFiles"/>.</summary>
+    internal static byte[] RewriteDescriptor(
+        byte[] original,
+        string name,
+        IReadOnlyDictionary<string, string> renamedFiles,
+        IOpticalCompanionService opticalService)
+    {
         var (text, encoding) = OpticalCompanionService.Decode(original);
-        var rewritten = opticalService.RewriteReferencedFiles(text, Path.GetExtension(descriptor.DisplayName), renamedFiles);
-        return (original, [.. encoding.GetPreamble(), .. encoding.GetBytes(rewritten)]);
+        var rewritten = opticalService.RewriteReferencedFiles(text, Path.GetExtension(name), renamedFiles);
+        return [.. encoding.GetPreamble(), .. encoding.GetBytes(rewritten)];
     }
 
     /// <param name="sourcePathOverride">The archive of a preserved one, transferred whole instead of its member.</param>

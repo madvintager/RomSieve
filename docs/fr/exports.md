@@ -184,6 +184,10 @@ choisi à l'étape Collection, sans simulation.
    * **Chemins** : le chemin de chaque fichier dans le torrent, un par ligne, pour les cocher vous-même dans un autre
      logiciel.
 4. Choisissez où l'écrire, puis s'il faut écrire un **rapport** à côté (même nom, en `.csv`).
+5. Si le torrent contient des fichiers qui ne portent le nom d'aucun jeu du DAT, mais que vos réglages garderaient d'après
+   leur nom, une fenêtre vous les propose avant d'écrire la liste : gardez cochés ceux que vous voulez télécharger (voir
+   [Fichiers inconnus du DAT](#fichiers-inconnus-du-dat)), puis **Écrire la liste**. **Annuler** arrête le choix sans
+   rien écrire.
 
 Le message de fin donne le nombre de fichiers à télécharger et leur taille, sur ceux du torrent, puis ce qui mérite un
 coup d'œil : fichiers écartés, fichiers que le DAT ne connaît pas, jeux que le torrent n'a pas. Son texte peut être
@@ -194,17 +198,59 @@ rien écrire ; quand aucun fichier n'est choisi, rien n'est écrit non plus, et 
 
 * Un fichier est celui d'un jeu quand il porte le nom d'une de ses ROMs, quand l'archive ou l'image de disque (`.zip`,
   `.7z`, `.rar`, `.chd`, `.rvz`) porte le nom du jeu, ou quand il est dans un dossier qui porte ce nom. Les majuscules ne
-  comptent pas, mais le nom doit être le même : prenez un DAT d'une date proche de celle du torrent, surtout quand
-  beaucoup de fichiers sont inconnus.
+  comptent pas, mais le nom doit être le même, à ce qui suit près : prenez un DAT d'une date proche de celle du torrent,
+  surtout quand beaucoup de fichiers sont inconnus.
+* Trois changements de noms des DAT sont reconnus, pour un torrent plus ancien que le DAT : `(v1.1)` devenu `(Rev 1)`
+  (et `(v1.0)`, qui n'a plus de mention), `(Europe)` devenu `(Europe, Australia)`, et `(No EDC)`, qui n'a plus de mention.
+  L'orthographe du titre peut aussi changer : ponctuation, accents, place des mots (`Pac-Man World 20th Anniversary` et
+  `Pac-Man World - 20th Anniversary`, `La Cite` et `Cite, La`). Le rapport donne alors `former_name` dans la colonne
+  `match`. Un nom qui peut désigner deux jeux du DAT n'est pas reconnu. Le tri donne ensuite aux fichiers leurs noms actuels, et
+  [corrige le `.cue` d'un disque](naming-conventions-and-dats.md#supports-optiques).
 * Un fichier non compressé doit aussi avoir la taille que donne le DAT, à un en-tête copieur près : une autre taille
   signale une autre version. La taille d'une archive, d'un CHD ou d'un RVZ n'apprend rien : seul son nom compte.
 * Le 1G1R choisit **parmi les versions que contient le torrent**, comme le ferait un tri du torrent entier. Quand le DAT
   en a une meilleure, le fichier est choisi quand même, et le rapport nomme cette version.
 * Un fichier d'accompagnement qui porte le nom d'un jeu (un `.sbi`, par exemple) suit son jeu.
-* Un fichier que le DAT ne connaît pas n'est jamais choisi : le rapport les liste tous.
+* Un fichier que le DAT ne connaît pas n'est choisi que si vous le demandez : le rapport les liste tous.
 * Avec un [lot de DAT](naming-conventions-and-dats.md#plusieurs-dat), un nom que plusieurs DAT connaissent revient à
   celui dont son dossier ou le torrent porte le nom, sinon à celui qui connaît le plus de fichiers de son dossier. Si rien ne
   les départage, le fichier est choisi dès que l'un de ces DAT garde son jeu.
+
+### Fichiers inconnus du DAT
+
+Un jeu dont le **titre** a changé dans le DAT depuis le torrent n'est pas reconnu : `Coupe du Monde FIFA 2002 (France)`
+est devenu `2002 FIFA World Cup (France)`. RomSieve ne devine pas les titres, mais il peut choisir ces fichiers d'après
+leur seul nom :
+
+* vos filtres et le 1G1R s'appliquent aux mentions du nom (pays, langues, démo, révision…), avec les jeux reconnus : une
+  version inconnue moins bonne qu'un jeu déjà choisi est laissée, et un jeu reconnu n'est jamais écarté pour elle ;
+* avec le 1G1R, une version inconnue qui ne diffère d'un jeu déjà choisi que par son numéro n'est pas proposée, même plus
+  récente : `Mortal Kombat Trilogy (Europe) (v1.1)` à côté de la `(v1.0)`. Le DAT la connaît peut-être sous un autre nom,
+  et vous auriez téléchargé les deux. Elle reste parmi les **Autres fichiers inconnus**, où vous pouvez la cocher ;
+* une fois les fichiers reçus, c'est le tri qui les identifie, **par leur contenu** : un jeu du DAT reçoit son nom actuel ;
+* certains seront peut-être de trop : deux versions dont les titres diffèrent ne sont pas départagées, et un jeu absent
+  du DAT restera non conforme ;
+* ne sont jamais proposés : un fichier sans mention entre parenthèses, un CHD ou un RVZ, que le tri n'identifierait pas, et
+  les fichiers d'un dossier que le DAT connaît peu, sans doute d'une autre plateforme.
+
+La fenêtre **Fichiers inconnus du DAT** s'ouvre une fois les autres fichiers choisis, quand il y en a au moins un à
+proposer :
+
+* **Proposés** montre ces fichiers, cochés d'avance : décochez ceux que vous ne voulez pas. **Autres fichiers inconnus**
+  montre ceux que vos réglages écartent, avec la raison (démo, langue, autre version préférée…), pour en reprendre un ;
+  **Cochés** montre ce que vous avez retenu.
+* **Choisis, du même titre** nomme les fichiers déjà choisis qui portent ce titre : le fichier est peut-être de trop.
+* Un disque en plusieurs fichiers tient sur une seule ligne, avec son `.sbi`. Laissez la souris sur un nom pour voir les
+  chemins dans le torrent.
+* **Tout cocher** et **Tout décocher** agissent sur les lignes affichées, donc sur ce que trouve la recherche. La barre
+  d'espace change la case des lignes sélectionnées.
+* En bas, le nombre de fichiers à télécharger et leur taille suivent vos cases.
+
+Vos cases ne valent que pour cette liste : elles ne sont pas gardées pour la fois suivante. En ligne de commande,
+`--include-unknown` choisit tous les fichiers proposés.
+
+Dans le rapport, les fichiers proposés ont `kept_by_name` dans la colonne `match`, choisis ou non, et les autres que vous
+avez cochés ont `chosen_by_hand`.
 
 ### Ce que ce choix ne fait pas
 

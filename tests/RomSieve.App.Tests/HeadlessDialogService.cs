@@ -26,6 +26,9 @@ public sealed class HeadlessDialogService : IDialogService
     /// <summary>Called when a message (information, warning, error) is shown.</summary>
     public Action? OnMessageShown { get; set; }
 
+    /// <summary>Called when a choice is asked.</summary>
+    public Action? OnChoiceShown { get; set; }
+
     public List<(string Level, string Title, string Message)> ShownMessages { get; } = [];
 
     public List<string> OpenedUrls { get; } = [];
@@ -59,6 +62,15 @@ public sealed class HeadlessDialogService : IDialogService
 
     /// <summary>What the user does in the next windows of the audit of the catalog, before closing them.</summary>
     public Func<CatalogAuditViewModel, Task>? OnShowCatalogAudit { get; set; }
+
+    /// <summary>Windows of the files of a torrent unknown to the DAT shown, in order.</summary>
+    public List<TorrentUnknownViewModel> ShownTorrentUnknowns { get; } = [];
+
+    /// <summary>
+    /// What the user does in the next windows of the unknown files: true to write the list, false for Cancel (the list by
+    /// default).
+    /// </summary>
+    public Func<TorrentUnknownViewModel, Task<bool>>? OnShowTorrentUnknown { get; set; }
 
     /// <summary>Windows of a new version shown, in order.</summary>
     public List<UpdateWindowViewModel> ShownUpdates { get; } = [];
@@ -118,6 +130,7 @@ public sealed class HeadlessDialogService : IDialogService
     public Task<int?> ShowChoiceAsync(string title, string message, IReadOnlyList<string> choices)
     {
         ShownMessages.Add(("CHOICE", title, message));
+        OnChoiceShown?.Invoke();
         return Task.FromResult(NextChoiceResults.TryDequeue(out var answer) ? answer : NextChoiceResult);
     }
 
@@ -164,6 +177,12 @@ public sealed class HeadlessDialogService : IDialogService
         {
             await OnShowCatalogAudit(audit);
         }
+    }
+
+    public async Task<bool> ShowTorrentUnknownAsync(TorrentUnknownViewModel unknown)
+    {
+        ShownTorrentUnknowns.Add(unknown);
+        return OnShowTorrentUnknown is null || await OnShowTorrentUnknown(unknown);
     }
 
     public async Task ShowUpdateAsync(UpdateWindowViewModel update)

@@ -82,7 +82,15 @@ public sealed record TorrentSelectionOutput(string TorrentPath, string ListPath,
 /// <param name="BetterVersion">
 /// For a file chosen, the ROM the same selection would keep in its place if the torrent held every game of the DAT.
 /// </param>
-/// <param name="SortIssue">For a file chosen, why the next sort will not identify it.</param>
+/// <param name="SortIssue">Why the next sort will not identify the file, when it is chosen.</param>
+/// <param name="IsFormerName">
+/// Whether the file has a name that the DAT has renamed since, such as <c>(v1.1)</c> for <c>(Rev 1)</c>, or another
+/// spelling of its title.
+/// </param>
+/// <param name="IsKeptByName">
+/// Whether the options would keep the file from its name alone, though no game of the DAT is named as it: it is unknown,
+/// unless the user wants it too (<see cref="TorrentSelectionResult.WithUnknownFiles"/>).
+/// </param>
 public sealed record TorrentFileChoice(
     TorrentFile File,
     TorrentFileStatus Status,
@@ -92,7 +100,9 @@ public sealed record TorrentFileChoice(
     IReadOnlyList<string>? OtherDats = null,
     LocalizedMessage? Reason = null,
     string? BetterVersion = null,
-    TorrentSortIssue SortIssue = TorrentSortIssue.None)
+    TorrentSortIssue SortIssue = TorrentSortIssue.None,
+    bool IsFormerName = false,
+    bool IsKeptByName = false)
 {
     public IReadOnlyList<string> OtherDats { get; init; } = OtherDats ?? [];
 
@@ -106,18 +116,40 @@ public sealed record TorrentFileChoice(
 /// </summary>
 public sealed record TorrentMissingGame(string Dat, string Game, long Size);
 
+/// <summary>
+/// A release of the torrent that no game of the DAT is named as: an archive, or the files of a disc with those that go
+/// with them (<c>.sbi</c>). The user takes it or leaves it whole.
+/// </summary>
+/// <param name="Name">Its name: without extension nor track number, unless it is a single file.</param>
+/// <param name="Files">Its files, in the order of the torrent.</param>
+/// <param name="IsProposed">Whether the options would keep it from its name alone.</param>
+/// <param name="Reason">Why it is not proposed, as a sort says it when the options leave it out.</param>
+/// <param name="ChosenOfTitle">
+/// The files already chosen whose title is the same, the companion files excepted: the release may be too many.
+/// </param>
+public sealed record TorrentUnknownRelease(
+    string Name,
+    IReadOnlyList<TorrentFile> Files,
+    bool IsProposed,
+    LocalizedMessage? Reason = null,
+    IReadOnlyList<TorrentFile>? ChosenOfTitle = null)
+{
+    public IReadOnlyList<TorrentFile> ChosenOfTitle { get; init; } = ChosenOfTitle ?? [];
+
+    /// <summary>Size of its files, in bytes.</summary>
+    public long Size { get; } = Files.Sum(f => f.Size);
+}
+
 /// <summary>The files of a torrent to download, chosen on the DAT alone by the filters and the 1G1R.</summary>
 /// <param name="Torrent">The torrent read.</param>
 /// <param name="Files">What is decided of each file, in the order of the torrent, without the padding files.</param>
 /// <param name="MissingGames">The games kept of the DATs the torrent holds a game of, absent from it.</param>
-/// <param name="UnknownTitles">
-/// The unknown files named as a release (tags in parentheses) whose title has no file chosen: the games that may be lost.
-/// </param>
+/// <param name="UnknownReleases">The releases of the files that no game of the DAT is named as, chosen since or not.</param>
 public sealed record TorrentSelectionResult(
     TorrentFileList Torrent,
     IReadOnlyList<TorrentFileChoice> Files,
     IReadOnlyList<TorrentMissingGame> MissingGames,
-    int UnknownTitles)
+    IReadOnlyList<TorrentUnknownRelease> UnknownReleases)
 {
     // An unknown file out of twenty already says that the torrent follows another version of the DAT
     private const int NotableShare = 20;
@@ -132,6 +164,43 @@ public sealed record TorrentSelectionResult(
     public int SizeDiffersCount { get; } = Files.Count(f => f.Status == TorrentFileStatus.SizeDiffers);
 
     public int UnknownCount { get; } = Files.Count(f => f.Status == TorrentFileStatus.Unknown);
+
+    /// <summary>
+    /// The unknown files named as a release (tags in parentheses) whose title has no file chosen: the games that may be lost.
+    /// </summary>
+    public int UnknownTitles { get; } = CountUnknownTitles(Files);
+
+    /// <summary>
+    /// Unknown files that the options would keep from their name alone (<see cref="TorrentFileChoice.IsKeptByName"/>),
+    /// chosen or not.
+    /// </summary>
+    public IReadOnlyList<TorrentFileChoice> KeptByName { get; } = [.. Files.Where(f => f.IsKeptByName)];
+
+    /// <summary>Size of <see cref="KeptByName"/>, in bytes.</summary>
+    public long KeptByNameSize => KeptByName.Sum(f => f.File.Size);
+
+    /// <summary>Files chosen though no game of the DAT is named as them.</summary>
+    public int UnknownChosenCount { get; } = Files.Count(f => f is { Game: null, Status: TorrentFileStatus.Chosen });
+
+    /// <summary>The releases of <see cref="UnknownReleases"/> that the options would keep, whose files are <see cref="KeptByName"/>.</summary>
+    public IReadOnlyList<TorrentUnknownRelease> ProposedReleases { get; } = [.. UnknownReleases.Where(r => r.IsProposed)];
+
+    /// <summary>
+    /// The same selection with the files of <paramref name="releases"/> chosen too, which only the sort that follows the
+    /// download identifies, by their content.
+    /// </summary>
+    public TorrentSelectionResult WithUnknownFiles(IEnumerable<TorrentUnknownRelease> releases)
+    {
+        var numbers = releases.SelectMany(r => r.Files).Select(f => f.Number).ToHashSet();
+        return new TorrentSelectionResult(
+            Torrent,
+            [.. Files.Select(f => f.Status == TorrentFileStatus.Unknown && numbers.Contains(f.File.Number) ? f with { Status = TorrentFileStatus.Chosen } : f)],
+            MissingGames,
+            UnknownReleases);
+    }
+
+    /// <summary>Files chosen under a former name of their game, their companion files excepted.</summary>
+    public int FormerNameCount { get; } = Files.Count(f => f is { IsFormerName: true, Status: TorrentFileStatus.Chosen } && f.Rule != TorrentMatchRule.Companion);
 
     public int AmbiguousCount { get; } = Files.Count(f => f.IsAmbiguous);
 
@@ -148,7 +217,7 @@ public sealed record TorrentSelectionResult(
     public bool HasManyUnknownFiles => !RecognizesNothing && (long)UnknownCount * NotableShare >= Files.Count;
 
     /// <summary>Files chosen that the next sort will not identify, for the reason given.</summary>
-    public int CountSortIssues(TorrentSortIssue issue) => Files.Count(f => f.SortIssue == issue);
+    public int CountSortIssues(TorrentSortIssue issue) => Files.Count(f => f.Status == TorrentFileStatus.Chosen && f.SortIssue == issue);
 
     /// <summary>
     /// What to tell of the selection: the files to download first, then, one message each, what is worth a look, only
@@ -179,7 +248,9 @@ public sealed record TorrentSelectionResult(
         var companionCount = CountSortIssues(TorrentSortIssue.Companion);
         AddCount(ExcludedCount, LocalizedMessage.Create("torrent.summary_excluded", ("count", ExcludedCount)));
         AddCount(UnknownCount, LocalizedMessage.Create("torrent.summary_unknown", ("count", UnknownCount), ("titles", UnknownTitles)));
+        AddCount(UnknownChosenCount, LocalizedMessage.Create("torrent.summary_unknown_chosen", ("count", UnknownChosenCount)));
         AddCount(SizeDiffersCount, LocalizedMessage.Create("torrent.summary_size_differs", ("count", SizeDiffersCount)));
+        AddCount(FormerNameCount, LocalizedMessage.Create("torrent.summary_former_names", ("count", FormerNameCount)));
         AddCount(AmbiguousCount, LocalizedMessage.Create("torrent.summary_ambiguous", ("count", AmbiguousCount)));
         AddCount(BetterVersionCount, LocalizedMessage.Create("torrent.summary_better", ("count", BetterVersionCount)));
         AddCount(MissingGames.Count, LocalizedMessage.Create("torrent.summary_missing", ("count", MissingGames.Count)));
@@ -192,6 +263,26 @@ public sealed record TorrentSelectionResult(
         }
 
         return lines;
+    }
+
+    private static int CountUnknownTitles(IReadOnlyList<TorrentFileChoice> files)
+    {
+        var chosenTitles = files
+            .Where(f => f.Status == TorrentFileStatus.Chosen)
+            .Select(f => TitleOf(f.Game ?? f.File.Path[^1]))
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return files.Count(f => f.Status == TorrentFileStatus.Unknown
+            && f.File.HasUsablePath
+            && TitleOf(f.File.Path[^1]) is { } title
+            && !chosenTitles.Contains(title));
+    }
+
+    /// <summary>The title of a name that carries tags: what comes before its first parenthesis.</summary>
+    internal static string? TitleOf(string name)
+    {
+        var tags = name.IndexOf('(', StringComparison.Ordinal);
+        return tags <= 0 ? null : name[..tags].Trim();
     }
 }
 

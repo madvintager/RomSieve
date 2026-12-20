@@ -16,6 +16,7 @@ public sealed partial class CliApplication
     private readonly Option<string?> _torrentOutputOption = new("--output", "-o");
     private readonly Option<string?> _torrentFormatOption = new("--format");
     private readonly Option<string?> _torrentReportOption = new("--report");
+    private readonly Option<bool> _includeUnknownOption = new("--include-unknown");
 
     private Command BuildTorrentCommand()
     {
@@ -27,11 +28,12 @@ public sealed partial class CliApplication
         _torrentFormatOption.AcceptOnlyFromAmong(Aria2FormatName, PathsFormatName);
         _torrentReportOption.Description = Tr("cli.option_torrent_report");
         _torrentReportOption.HelpName = Tr("cli.help_file");
+        _includeUnknownOption.Description = Tr("cli.option_include_unknown");
 
         var torrent = new Command("torrent", Tr("cli.command_torrent"))
         {
             _profileOption, _datOption, _datRecursiveOption, _datOnlyOption, _torrentOption, _torrentOutputOption, _torrentFormatOption,
-            _torrentReportOption
+            _torrentReportOption, _includeUnknownOption
         };
         torrent.SetAction((parseResult, cancellationToken) => SelectTorrentFilesAsync(parseResult, cancellationToken));
         return torrent;
@@ -40,7 +42,9 @@ public sealed partial class CliApplication
     /// <summary>
     /// Says which files of a torrent to download: those of the releases the configuration (or a profile) keeps, chosen on
     /// the DAT alone. With <c>--output</c>, writes their list for aria2 or their paths, and a CSV report with
-    /// <c>--report</c>; without it, only the summary, which is written even with <c>--quiet</c>. Nothing is downloaded.
+    /// <c>--report</c>; without it, only the summary, which is written even with <c>--quiet</c>. The files that no game is
+    /// named as are only chosen with <c>--include-unknown</c>, which the summary says when there are some to choose.
+    /// Nothing is downloaded.
     /// </summary>
     private async Task<int> SelectTorrentFilesAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
@@ -81,6 +85,7 @@ public sealed partial class CliApplication
         });
 
         TorrentSelectionResult result;
+        var includesUnknown = parseResult.GetValue(_includeUnknownOption);
         var output = outputPath is null
             ? null
             : new TorrentSelectionOutput(torrentPath, outputPath, format == PathsFormatName ? TorrentListFormat.Paths : TorrentListFormat.Aria2, reportPath);
@@ -88,7 +93,7 @@ public sealed partial class CliApplication
         {
             var torrent = services.GetRequiredService<ITorrentReader>().Read(torrentPath, cancellationToken);
             result = await services.GetRequiredService<ISortProcessorService>().SelectTorrentFilesAsync(
-                prepared.Config, torrent, output, logProgress: log, cancellationToken: cancellationToken);
+                prepared.Config, torrent, output, found => Task.FromResult(includesUnknown ? found.ProposedReleases : []), logProgress: log, cancellationToken: cancellationToken);
         }
         catch (TorrentReadException ex)
         {
@@ -137,6 +142,12 @@ public sealed partial class CliApplication
         for (var index = 0; index < lines.Count; index++)
         {
             WriteLine((index == 0 ? string.Empty : "  ") + _localization.Format(lines[index]));
+        }
+
+        if (result.KeptByName.Count > 0 && result.UnknownChosenCount == 0)
+        {
+            WriteLine("  " + _localization.Format(LocalizedMessage.Create(
+                "cli.torrent_unknown_hint", ("count", result.KeptByName.Count), ("size", SizeFormatting.ToMessage(result.KeptByNameSize)))));
         }
     }
 }

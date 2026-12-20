@@ -208,6 +208,7 @@ contient, d'après leurs noms et le DAT seul. Rien n'est téléchargé. Les règ
 | `-o`, `--output <fichier>` | Liste des fichiers choisis à écrire (`.txt`, une autre extension est refusée, code 2). Sans elle, seul le bilan est affiché |
 | `--format <forme>` | Forme de la liste : `aria2` (par défaut), à donner à `aria2c --input-file`, ou `paths`, un chemin du torrent par ligne. Demande `--output` |
 | `--report <fichier>` | Rapport à écrire en plus de la liste (`.csv`) : ce qui est décidé de chaque fichier du torrent. Demande `--output` |
+| `--include-unknown` | Choisit aussi les [fichiers inconnus du DAT](exports.md#fichiers-inconnus-du-dat) que les filtres et le 1G1R garderaient d'après leur nom. Sans elle, le bilan en donne le nombre |
 | `-p`, `--profile <nom>` | Utilise un profil enregistré au lieu des réglages de l'interface |
 | `--dat <fichier>` | Fichier DAT du torrent, ou dossier ou archive (ZIP, 7z, RAR) de DAT : un lot No-Intro, Redump ou TOSEC. Un DAT MAME et les listes de logiciels sont refusés (code 3) |
 | `--dat-recursive` | Lit aussi les DAT des sous-dossiers du dossier de DAT ; une archive est toujours lue entière |
@@ -226,7 +227,7 @@ n'a pas :
 |---|---|
 | `number`, `path`, `size_bytes` | Le numéro du fichier dans le torrent, à partir de 1, son chemin et sa taille ; pour un jeu absent, seulement la taille de ses ROMs |
 | `status` | `chosen` (choisi), `excluded` (écarté par un filtre ou par le 1G1R), `size_differs` (d'une autre taille que celle du DAT), `unknown` (aucun jeu de ce nom dans le DAT) ou `missing` (jeu que le torrent n'a pas) |
-| `match` | Ce qui désigne le jeu du fichier : `rom_name` (nom d'une ROM), `game_name` (nom de l'archive ou de l'image de disque), `folder` (dossier) ou `companion` (fichier au nom du jeu, que le DAT ne liste pas) |
+| `match` | Ce qui désigne le jeu du fichier : `rom_name` (nom d'une ROM), `game_name` (nom de l'archive ou de l'image de disque), `former_name` (ancien nom du jeu, que le DAT a changé depuis, ou autre orthographe de son titre), `folder` (dossier) ou `companion` (fichier au nom du jeu, que le DAT ne liste pas) ; `kept_by_name` pour un fichier inconnu du DAT que les options garderaient d'après son nom, choisi seulement avec `--include-unknown` (l'interface peut aussi écrire `chosen_by_hand`, pour un autre fichier inconnu que vous avez coché) |
 | `game`, `dat`, `other_dats` | Le jeu et son DAT ; les autres DAT du lot qui connaissent ce nom, quand rien ne les départage |
 | `reason`, `reason_key` | Pourquoi la version est gardée ou écartée, dans la langue de `--lang`, et la clé de cette raison, la même dans toutes les langues |
 | `better_version` | Pour un fichier choisi, la meilleure version du DAT que le torrent n'a pas |

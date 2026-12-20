@@ -340,6 +340,17 @@ public sealed class AvaloniaDialogService(Func<Window?> ownerProvider) : IDialog
         await new CatalogAuditWindow { DataContext = audit }.ShowDialog(owner);
     }
 
+    public async Task<bool> ShowTorrentUnknownAsync(TorrentUnknownViewModel unknown)
+    {
+        var owner = ownerProvider();
+        if (owner is null || !owner.IsVisible)
+        {
+            return false;
+        }
+
+        return await new TorrentUnknownWindow { DataContext = unknown }.ShowDialog<bool>(owner);
+    }
+
     public async Task ShowUpdateAsync(UpdateWindowViewModel update)
     {
         // The manual check is in the preferences window

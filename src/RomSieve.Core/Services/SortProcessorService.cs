@@ -1183,7 +1183,8 @@ public sealed partial class SortProcessorService : ISortProcessorService
 
     /// <summary>
     /// The games of one DAT of a lot, chosen on the catalog alone: all of them, or only those of
-    /// <paramref name="present"/> (the files of a torrent, <see cref="KeepPresentGames"/>).
+    /// <paramref name="present"/> (the files of a torrent, <see cref="KeepPresentGames"/>), with the items that
+    /// <paramref name="addItems"/> adds.
     /// </summary>
     private List<ProcessItem> SelectLotDat(
         SortConfig config,
@@ -1192,7 +1193,8 @@ public sealed partial class SortProcessorService : ISortProcessorService
         IReadOnlyDictionary<string, HashSet<string>?>? present,
         RetroAchievementsMatcher? retroAchievements,
         Action<LogLevel, LocalizedMessage> log,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<List<ProcessItem>>? addItems = null)
     {
         var matched = new Dictionary<string, IReadOnlyDictionary<string, HashSet<string>>>(StringComparer.OrdinalIgnoreCase);
         var items = ClassifyLotCatalog(config, [dat], matched, cancellationToken, tagsDats: lot.Dats!.Count >= 2);
@@ -1202,6 +1204,7 @@ public sealed partial class SortProcessorService : ISortProcessorService
         }
 
         retroAchievements?.MatchCatalog(items, dat.Name);
+        addItems?.Invoke(items);
         SelectReleases(config, items, lot, new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase), null, log, matched.GetValueOrDefault);
         return items;
     }

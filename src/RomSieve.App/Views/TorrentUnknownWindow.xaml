@@ -1,0 +1,227 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RomSieve.App.ViewModels"
+        x:Class="RomSieve.App.Views.TorrentUnknownWindow"
+        x:DataType="vm:TorrentUnknownViewModel"
+        Title="{Binding I18n[torrent_unknown.window_title]}"
+        Width="1080"
+        Height="640"
+        MinWidth="700"
+        MinHeight="400"
+        ShowInTaskbar="False"
+        Icon="avares://RomSieve.App/Assets/icon.png"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontSize="11"
+        WindowStartupLocation="CenterOwner">
+
+  <Window.Styles>
+    <!-- Same compact controls as the main window and the window of the audit of the catalog -->
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource HintForegroundBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="10,2" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+    </Style>
+    <!-- Cross at the end of the search, as in the fields of the main window -->
+    <Style Selector="Button.field-clear">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Content" Value="✕" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource HintForegroundBrush}" />
+    </Style>
+    <!-- A name may be longer than its column: whole in the tooltip, under its line as in the table of the results -->
+    <Style Selector="TextBlock.cell">
+      <Setter Property="Margin" Value="11,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="ToolTip.Placement" Value="BottomEdgeAlignedLeft" />
+      <Setter Property="ToolTip.VerticalOffset" Value="0" />
+      <Setter Property="ToolTip.ShowDelay" Value="300" />
+      <Setter Property="ToolTip.BetweenShowDelay" Value="0" />
+    </Style>
+    <!-- A game already chosen has this title: the file may be too many -->
+    <Style Selector="TextBlock.same-title">
+      <Setter Property="Foreground" Value="{DynamicResource PatternWarningForegroundBrush}" />
+    </Style>
+    <Style Selector="DataGrid#GridTorrentUnknown DataGridCell">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="22" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16,14">
+    <!-- Footer: what the list will hold, updated with each box, then the actions; Cancel, Escape and the close button
+         write nothing -->
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+      <StackPanel VerticalAlignment="Center" Spacing="2">
+        <TextBlock x:Name="LblTorrentUnknownTotal"
+                   FontWeight="SemiBold"
+                   TextWrapping="Wrap"
+                   Text="{Binding TotalText}" />
+        <TextBlock x:Name="LblTorrentUnknownChecked" Classes="hint" Text="{Binding CheckedText}" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+        <Button x:Name="BtnTorrentUnknownWrite"
+                MinWidth="85"
+                Content="{Binding I18n[torrent_unknown.btn_write]}"
+                ToolTip.Tip="{Binding I18n[torrent_unknown.tooltip_write]}"
+                Click="OnWriteClick" />
+        <Button x:Name="BtnTorrentUnknownCancel"
+                MinWidth="85"
+                IsCancel="True"
+                Content="{Binding I18n[dialog.btn_cancel]}"
+                ToolTip.Tip="{Binding I18n[torrent_unknown.tooltip_cancel]}"
+                Click="OnCancelClick" />
+      </StackPanel>
+    </Grid>
+
+    <TextBlock x:Name="LblTorrentUnknownHint"
+               DockPanel.Dock="Top"
+               Classes="hint"
+               Margin="0,0,0,8"
+               Text="{Binding I18n[torrent_unknown.hint]}" />
+
+    <!-- The search and what to show, then how many lines are shown and the buttons that act on them -->
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+      <ComboBox x:Name="ComboTorrentUnknownShown"
+                DockPanel.Dock="Right"
+                Margin="8,0,0,0"
+                MinWidth="190"
+                ToolTip.Tip="{Binding I18n[torrent_unknown.tooltip_shown]}"
+                ItemsSource="{Binding ShownOptions}"
+                SelectedValueBinding="{Binding Value}"
+                DisplayMemberBinding="{Binding Label}"
+                SelectedValue="{Binding Shown, Mode=TwoWay}" />
+      <TextBox x:Name="EditTorrentUnknownSearch"
+               Watermark="{Binding I18n[torrent_unknown.search]}"
+               ToolTip.Tip="{Binding I18n[torrent_unknown.tooltip_search]}"
+               Text="{Binding SearchText, Mode=TwoWay}">
+        <TextBox.InnerRightContent>
+          <Button x:Name="BtnClearTorrentUnknownSearch"
+                  Classes="field-clear"
+                  ToolTip.Tip="{Binding I18n[audit.tooltip_clear_search]}"
+                  AutomationProperties.Name="{Binding I18n[audit.tooltip_clear_search]}"
+                  IsVisible="{Binding HasSearchText}"
+                  Command="{Binding ClearSearchCommand}" />
+        </TextBox.InnerRightContent>
+      </TextBox>
+    </DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+        <Button x:Name="BtnTorrentUnknownCheckShown"
+                Content="{Binding I18n[torrent_unknown.btn_check_all]}"
+                ToolTip.Tip="{Binding I18n[torrent_unknown.tooltip_check_all]}"
+                Command="{Binding CheckShownCommand}" />
+        <Button x:Name="BtnTorrentUnknownUncheckShown"
+                Content="{Binding I18n[torrent_unknown.btn_uncheck_all]}"
+                ToolTip.Tip="{Binding I18n[torrent_unknown.tooltip_uncheck_all]}"
+                Command="{Binding UncheckShownCommand}" />
+      </StackPanel>
+      <TextBlock x:Name="LblTorrentUnknownShownCount"
+                 Classes="hint"
+                 VerticalAlignment="Center"
+                 Text="{Binding ShownCountText}" />
+    </DockPanel>
+
+    <!-- A line per release; Space changes the boxes of the lines selected. The box is scaled down, as in the table of the
+         results: its template is taller than a line -->
+    <DataGrid x:Name="GridTorrentUnknown"
+              ItemsSource="{Binding Rows}"
+              SelectionMode="Extended"
+              IsReadOnly="True"
+              CanUserResizeColumns="True"
+              CanUserSortColumns="False"
+              CanUserReorderColumns="False"
+              GridLinesVisibility="All"
+              HorizontalGridLinesBrush="{DynamicResource GridLineBrush}"
+              VerticalGridLinesBrush="{DynamicResource GridLineBrush}"
+              Background="{DynamicResource SurfaceBrush}"
+              RowBackground="{DynamicResource SurfaceBrush}"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource ControlBorderBrush}">
+      <DataGrid.Columns>
+        <DataGridTemplateColumn Width="30" CanUserResize="False">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate x:DataType="vm:TorrentUnknownRowViewModel">
+              <LayoutTransformControl HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      LayoutTransform="scale(0.7, 0.7)">
+                <CheckBox x:Name="ChkTorrentUnknown"
+                          MinWidth="0"
+                          Padding="0"
+                          Focusable="False"
+                          AutomationProperties.Name="{Binding Name}"
+                          IsChecked="{Binding IsChecked, Mode=TwoWay}" />
+              </LayoutTransformControl>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="{Binding I18n[torrent_unknown.col_name]}" Width="3*">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate x:DataType="vm:TorrentUnknownRowViewModel">
+              <TextBlock Classes="cell" Text="{Binding Name}" ToolTip.Tip="{Binding PathsText}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="{Binding I18n[torrent_unknown.col_size]}" Width="95">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate x:DataType="vm:TorrentUnknownRowViewModel">
+              <TextBlock Classes="cell" Text="{Binding SizeText}" ToolTip.Tip="{Binding SizeText}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="{Binding I18n[torrent_unknown.col_same_title]}" Width="3*">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate x:DataType="vm:TorrentUnknownRowViewModel">
+              <TextBlock Classes="cell same-title" Text="{Binding SameTitleText}" ToolTip.Tip="{Binding SameTitleTooltip}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="{Binding I18n[torrent_unknown.col_reason]}" Width="3*">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate x:DataType="vm:TorrentUnknownRowViewModel">
+              <TextBlock Classes="cell" Text="{Binding ReasonText}" ToolTip.Tip="{Binding ReasonText}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</Window>

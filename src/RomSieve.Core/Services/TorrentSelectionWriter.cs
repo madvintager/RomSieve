@@ -136,14 +136,14 @@ internal static class TorrentSelectionWriter
                 choice.File.FullPath,
                 choice.File.Size.ToString(CultureInfo.InvariantCulture),
                 ValueOf(choice.Status),
-                ValueOf(choice.Rule),
+                MatchOf(choice),
                 choice.Game ?? string.Empty,
                 choice.Dat ?? string.Empty,
                 string.Join(ListSeparator, choice.OtherDats),
                 choice.Reason is null ? string.Empty : i18n.Format(choice.Reason),
                 choice.Reason?.Key ?? string.Empty,
                 choice.BetterVersion ?? string.Empty,
-                ValueOf(choice.SortIssue)).ConfigureAwait(false);
+                ValueOf(choice.Status == TorrentFileStatus.Chosen ? choice.SortIssue : TorrentSortIssue.None)).ConfigureAwait(false);
         }
 
         foreach (var game in result.MissingGames)
@@ -174,6 +174,11 @@ internal static class TorrentSelectionWriter
         TorrentFileStatus.SizeDiffers => "size_differs",
         _ => "unknown"
     };
+
+    private static string MatchOf(TorrentFileChoice choice) =>
+        choice.IsKeptByName ? "kept_by_name"
+        : choice is { Game: null, Status: TorrentFileStatus.Chosen } ? "chosen_by_hand"
+        : choice.IsFormerName && choice.Rule != TorrentMatchRule.Companion ? "former_name" : ValueOf(choice.Rule);
 
     private static string ValueOf(TorrentMatchRule rule) => rule switch
     {

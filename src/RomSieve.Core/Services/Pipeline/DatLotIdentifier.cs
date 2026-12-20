@@ -202,8 +202,9 @@ public sealed class DatLotIdentifier
     /// Item of a scanned entry and of its companion files: classified by the DAT of the first file of the set that a DAT
     /// knows, the ROMs of the other DATs that know a file of the set marked present.
     /// </summary>
-    private ProcessItem Identify(ScanEntry entry, EntryClassifier.EntryFingerprints fingerprints, bool tagsDats)
+    private ProcessItem Identify(ScanEntry entry, EntryClassifier.EntryFingerprints computed, bool tagsDats)
     {
+        var fingerprints = RecognizeRenamedDescriptor(entry, computed);
         var files = new List<(ScanEntry Entry, EntryClassifier.Fingerprint Fingerprint)>(entry.RelatedEntries.Count + 1)
         {
             (entry, fingerprints.Main)
@@ -218,12 +219,7 @@ public sealed class DatLotIdentifier
                   ?? files.Select(file => DatNamingChd(file.Entry, file.Fingerprint)).FirstOrDefault(name => name is not null);
 
         var classifier = dat is null ? _lotClassifier : ClassifierOf(_lot.DatMemberFor(dat)!);
-        var item = classifier.Classify(entry, fingerprints.Main);
-        for (var i = 0; i < entry.RelatedEntries.Count; i++)
-        {
-            EntryClassifier.AddRelatedItem(item, classifier.Classify(entry.RelatedEntries[i], fingerprints.Related[i]));
-        }
-
+        var item = classifier.ClassifySet(entry, fingerprints);
         if (dat is null)
         {
             return item;
@@ -253,6 +249,22 @@ public sealed class DatLotIdentifier
         }
 
         return item;
+    }
+
+    /// <summary>
+    /// The disc of a descriptor no DAT of the lot knows, renamed since: the first DAT, in the order of the lot, with a game
+    /// of these tracks and this descriptor (<see cref="EntryClassifier.RecognizeRenamedDescriptor"/>).
+    /// </summary>
+    private EntryClassifier.EntryFingerprints RecognizeRenamedDescriptor(ScanEntry entry, EntryClassifier.EntryFingerprints fingerprints)
+    {
+        if (entry.RelatedEntries.Count == 0 || KnownBy(entry, fingerprints.Main).Verified.Count > 0)
+        {
+            return fingerprints;
+        }
+
+        return KnownBy(entry.RelatedEntries[0], fingerprints.Related[0]).Verified
+            .Select(dat => ClassifierOf(_lot.DatMemberFor(dat)!).RecognizeRenamedDescriptor(entry, fingerprints))
+            .FirstOrDefault(recognized => !ReferenceEquals(recognized, fingerprints)) ?? fingerprints;
     }
 
     /// <summary>

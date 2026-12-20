@@ -403,6 +403,7 @@ public sealed class SourceScanner
 
                         var claimedZipMembers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                         var descZipCompanions = new Dictionary<string, List<ArchiveMember>>(StringComparer.OrdinalIgnoreCase);
+                        var descContents = new Dictionary<string, byte[]>(StringComparer.Ordinal);
                         var descMembers = members.Where(m => _opticalService.IsDescriptor(m.MemberName)).ToList();
 
                         if (descMembers.Count > 0)
@@ -421,9 +422,26 @@ public sealed class SourceScanner
                                 var resolved = _opticalService.ResolveCompanionArchiveMembers(
                                     dm.MemberName,
                                     members.Select(m => m.MemberName),
-                                    entryName => memberNames.Contains(entryName)
-                                        ? _checksumService.OpenArchiveMember(fp, entryName)
-                                        : Stream.Null);
+                                    entryName =>
+                                    {
+                                        if (!memberNames.Contains(entryName))
+                                        {
+                                            return Stream.Null;
+                                        }
+
+                                        var member = _checksumService.OpenArchiveMember(fp, entryName);
+                                        if (dm.Size > OpticalCompanionService.MaxDescriptorSize)
+                                        {
+                                            return member;
+                                        }
+
+                                        using (member)
+                                        {
+                                            using var content = new MemoryStream();
+                                            member.CopyTo(content);
+                                            return new MemoryStream(descContents[entryName] = content.ToArray());
+                                        }
+                                    });
 
                                 if (resolved.Count > 0)
                                 {
@@ -472,7 +490,10 @@ public sealed class SourceScanner
                                 PrecomputedCrc: m.Crc32,
                                 RelatedEntries: related,
                                 ArchiveTotalMemberCount: members.Count,
-                                ArchiveFileSize: archiveSize));
+                                ArchiveFileSize: archiveSize)
+                            {
+                                DescriptorContent = descContents.GetValueOrDefault(m.MemberName)
+                            });
                         }
                         continue;
                     }

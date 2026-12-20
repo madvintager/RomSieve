@@ -22,6 +22,12 @@ public sealed record ScanEntry(
         : Path.GetFileName(SourcePath);
 
     public IReadOnlyList<ScanEntry> RelatedEntries { get; init; } = RelatedEntries ?? [];
+
+    /// <summary>
+    /// Content of an optical descriptor read in an archive to link its tracks, kept for its identification: in a solid
+    /// archive, reading it again would decompress the disc before it. <c>null</c> for any other file.
+    /// </summary>
+    public byte[]? DescriptorContent { get; init; }
 }
 
 /// <summary>

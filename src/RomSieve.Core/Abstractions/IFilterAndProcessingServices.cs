@@ -231,15 +231,19 @@ public interface ISortProcessorService
     /// Says which files of a torrent to download, on the DAT of <paramref name="config"/> alone: each file is matched by
     /// its name with a game of the DAT, then the releases the torrent holds are selected as a sort of the whole torrent
     /// would select them (filters, 1G1R, complete sets). The content of no file is read, nothing is downloaded, and
-    /// nothing is written at a path of the torrent. With <paramref name="output"/>, the list of the files chosen and the
-    /// report are written, whole or not at all; nothing is written when no file is chosen. MAME sets and software lists
-    /// are refused by a <see cref="TorrentCatalogException"/>, an output that would replace the torrent, the DAT or the
-    /// other output by an <see cref="InvalidOperationException"/>.
+    /// nothing is written at a path of the torrent. When the options would keep files that no game is named as, from their
+    /// name alone (<see cref="TorrentSelectionResult.ProposedReleases"/>), <paramref name="chooseUnknown"/> gives, on the
+    /// thread of the selection, the ones to choose too among all the unknown releases
+    /// (<see cref="TorrentSelectionResult.UnknownReleases"/>); none is without it. With <paramref name="output"/>, the list
+    /// of the files chosen and the report are written, whole or not at all; nothing is written when no file is chosen. MAME
+    /// sets and software lists are refused by a <see cref="TorrentCatalogException"/>, an output that would replace the
+    /// torrent, the DAT or the other output by an <see cref="InvalidOperationException"/>.
     /// </summary>
     Task<TorrentSelectionResult> SelectTorrentFilesAsync(
         SortConfig config,
         TorrentFileList torrent,
         TorrentSelectionOutput? output = null,
+        Func<TorrentSelectionResult, Task<IReadOnlyList<TorrentUnknownRelease>>>? chooseUnknown = null,
         IProgress<SortProgress>? progress = null,
         IProgress<LogMessage>? logProgress = null,
         CancellationToken cancellationToken = default);

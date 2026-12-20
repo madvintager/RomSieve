@@ -92,6 +92,12 @@ A descriptor (`.cue`, `.gdi`, `.ccd`) and its tracks (`.bin`, `.img`, `.sub`...)
 renamed and transferred together, on disk as well as inside archives. When a set has to be renamed to avoid a conflict,
 the descriptor is rewritten to point to the renamed tracks.
 
+A `.cue` or a `.gdi` names its tracks: the one of a disc renamed, by you or by the DAT since (`(v1.1)` now `(Rev 1)`, for
+instance), no longer has the CRC32 of the DAT. RomSieve still recognises this disc: when all its tracks are those of a
+game of the DAT, it replaces their names in the descriptor with those of the DAT, and compares the size and the CRC32 of
+the result with those of the DAT. If they are the same, the disc is identified, and the sort writes this corrected
+descriptor; otherwise, it stays non-conforming.
+
 ## DAT files
 
 A DAT file lists the ROMs of a collection with their name, size and checksums (CRC32, often MD5 and SHA-1). RomSieve
