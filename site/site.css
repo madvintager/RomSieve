@@ -295,6 +295,11 @@ h3 {
   margin-top: 4.5rem;
 }
 
+/* The screenshot keeps the wide column on the left too */
+.feature.flip {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
 .feature.flip .feature-text {
   order: 2;
 }
@@ -547,7 +552,8 @@ footer nav {
     font-size: 16px;
   }
 
-  .feature {
+  .feature,
+  .feature.flip {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
   }

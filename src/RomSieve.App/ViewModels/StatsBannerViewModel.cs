@@ -57,6 +57,9 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
     private ProcessStats _lastStats = new();
     private TransferMode _lastTransferMode = TransferMode.Copy;
     private bool _preserveArchives;
+
+    /// <summary>The statistics are those of a torrent: what is kept is downloaded, and known by its name only.</summary>
+    private bool _isTorrent;
     private IReadOnlyList<OversizedOutputFile> _oversizedFiles = [];
 
     /// <summary>
@@ -315,14 +318,17 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
 
     /// <summary>
     /// Updates counters, volume and DAT completion rate from a <see cref="ProcessStats"/>. The transfer mode is the
-    /// one of the run: the volume written by a ZIP sort is only an upper bound, and links take almost no space.
+    /// one of the run: the volume written by a ZIP sort is only an upper bound, and links take almost no space. With
+    /// <paramref name="isTorrent"/>, nothing is written: the volume is that of the files to download.
     /// </summary>
     public void UpdateStats(
         ProcessStats stats,
         TransferMode transferMode = TransferMode.Copy,
         IReadOnlyList<OversizedOutputFile>? oversizedFiles = null,
-        bool preserveArchives = false)
+        bool preserveArchives = false,
+        bool isTorrent = false)
     {
+        _isTorrent = isTorrent;
         _lastStats = stats ?? new ProcessStats();
         _lastTransferMode = transferMode;
         _preserveArchives = preserveArchives;
@@ -361,6 +367,7 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
         _lastStats = new ProcessStats();
         _lastTransferMode = TransferMode.Copy;
         _preserveArchives = false;
+        _isTorrent = false;
         _oversizedFiles = [];
         _selectionItems = null;
         _activeFilters.Clear();
@@ -383,7 +390,6 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
         UnmatchedChip.Tooltip = _localization.Tr("stats.tooltip_filter_status");
         DuplicateChip.Tooltip = _localization.Tr("stats.tooltip_filter_status");
         ChangedChip.Tooltip = _localization.Tr("stats.tooltip_filter_changed");
-        SelectionChip.Tooltip = _localization.Tr("stats.tooltip_filter_selection");
         PatchedChip.Tooltip = _localization.Tr("stats.tooltip_filter_patched");
         RefreshLabelsFromLastStats();
     }
@@ -410,7 +416,9 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
 
         var isZip = _lastTransferMode == TransferMode.Zip;
         var isSelection = _selectionItems is not null;
-        var output = _selectionItems?.Sum(it => it.FileSize + it.RelatedItems.Sum(r => r.FileSize)) ?? _lastStats.OutputBytes;
+        var output = _selectionItems is null ? _lastStats.OutputBytes
+            : _isTorrent ? TorrentRelease.FilesOf(_selectionItems).Sum(f => f.Size)
+            : _selectionItems.Sum(it => it.FileSize + it.RelatedItems.Sum(r => r.FileSize));
         var key = (isSelection, isZip) switch
         {
             (true, true) => "stats.volume_output_selection_max",
@@ -424,7 +432,7 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
             ("output", FormatSize(output)));
 
         var tooltip = _localization.Tr(
-            isSelection ? "stats.tooltip_volume_selection" : "stats.tooltip_volume_output",
+            ForTorrent(isSelection ? "stats.tooltip_volume_selection" : "stats.tooltip_volume_output"),
             ("bytes", FormatExactBytes(output)));
         var modeNote = _lastTransferMode switch
         {
@@ -435,13 +443,16 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
         VolumeTooltip = modeNote is null ? tooltip : tooltip + Environment.NewLine + modeNote;
     }
 
+    /// <summary>The text of a torrent, whose files are downloaded, in place of the one that says they are sorted.</summary>
+    private string ForTorrent(string key) => _isTorrent ? key + "_torrent" : key;
+
     /// <summary>
     /// FAT32 warning: number of written files of 4 GB or more, and in the tooltip the limit, the largest files and,
     /// in ZIP mode, the reminder that the archives are measured before compression.
     /// </summary>
     private void RefreshFat32Warning()
     {
-        var oversizedFiles = _selectionItems is null
+        var oversizedFiles = _selectionItems is null || _isTorrent
             ? _oversizedFiles
             : Fat32Limit.FindOversizedOutputFiles(_selectionItems, _lastTransferMode, _preserveArchives);
         var count = oversizedFiles.Count;
@@ -564,6 +575,7 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
         DuplicateChip.Text = _localization.Tr("stats.duplicates", ("count", _lastStats.DuplicateCount));
         ChangedChip.Text = _localization.Tr("stats.changed", ("count", _changedRowCount ?? 0));
         SelectionChip.Text = _localization.Tr("stats.selection", ("count", _selectedUnitCount ?? 0));
+        SelectionChip.Tooltip = _localization.Tr(ForTorrent("stats.tooltip_filter_selection"));
         PatchedChip.Text = _localization.Tr("stats.patched", ("count", _lastStats.PatchedCount));
         IsPatchedChipVisible = _lastStats.PatchedCount > 0;
         RefreshVolume();
@@ -583,7 +595,7 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
             var pct = _lastStats.DatCompletionPct.ToString("F1", CultureInfo.InvariantCulture);
             DatStatsText = _lastStats.DatNameMatchedCount > 0
                 ? _localization.Tr(
-                    "stats.dat_completion_with_names",
+                    _isTorrent ? "stats.dat_completion_by_name" : "stats.dat_completion_with_names",
                     ("pct", pct),
                     ("matched", _lastStats.DatMatchedCount + _lastStats.DatNameMatchedCount),
                     ("total", _lastStats.DatTotalRoms),
@@ -608,7 +620,7 @@ public sealed partial class StatsBannerViewModel : ViewModelBase
     // What the completion means, then, for a lot, a line per DAT with a game found and the number of the others
     private string DescribeDats(IReadOnlyList<DatLotStats>? perDat)
     {
-        var tooltip = _localization.Tr("panel4.tooltip_dat_stats");
+        var tooltip = _localization.Tr(ForTorrent("panel4.tooltip_dat_stats"));
         if (perDat is null)
         {
             return tooltip;

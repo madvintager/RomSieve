@@ -722,7 +722,7 @@ public sealed partial class GuiTests
                 Settle(window);
                 AssertCenteredOnTheirLines(window, "ChkRecursive");
                 window.FindControl<CheckBox>("ChkRecursive")!.FindAncestorOfType<WrapPanel>()!.Children
-                    .Select(c => c.Name).Should().Equal("ChkRecursive", "BtnAdvancedDirectories", "BtnAddSource");
+                    .Select(c => c.Name).Should().Equal("ChkRecursive", "BtnAdvancedDirectories", "BtnAddSource", "BtnOpenTorrent");
             }
             finally
             {

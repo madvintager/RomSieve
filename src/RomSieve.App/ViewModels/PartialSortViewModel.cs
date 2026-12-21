@@ -20,12 +20,15 @@ namespace RomSieve.App.ViewModels;
 /// ordinary full sort (which may purge); as soon as one is unchecked, it is a partial sort. The games unchecked by the
 /// user are kept by their selection key (<see cref="PreviewItemViewModel.SelectionUnitKey"/>), so they survive a
 /// differential simulation, whose new games arrive checked, and they are never saved: a selection is not an option.
+/// While a torrent is open, its games are chosen the same way, but nothing is sorted: the same button and the same menu
+/// download their files (<see cref="StartAsync"/>), and only what the table shows, never an outdated simulation.
 /// </summary>
 public sealed partial class PartialSortViewModel : ViewModelBase
 {
     private readonly ILocalizationService _localization;
     private readonly ExecutionViewModel _execution;
     private readonly PreviewTableViewModel _table;
+    private readonly Func<SortSelection?, Task> _downloadTorrentFiles;
 
     /// <summary>Selection units unchecked by the user: every other unit the sort writes is checked.</summary>
     private readonly HashSet<string> _uncheckedUnits = new(StringComparer.Ordinal);
@@ -57,8 +60,13 @@ public sealed partial class PartialSortViewModel : ViewModelBase
     private PartialSortRequest? _displayedRequest;
     private PartialSortRequest? _checkedRequest;
 
-    public PartialSortViewModel(ILocalizationService localization, ExecutionViewModel execution, PreviewTableViewModel table)
+    /// <param name="downloadTorrentFiles">
+    /// Downloads the files of the games given of the torrent shown, or of every game kept when it is given <c>null</c>.
+    /// </param>
+    public PartialSortViewModel(
+        ILocalizationService localization, ExecutionViewModel execution, PreviewTableViewModel table, Func<SortSelection?, Task> downloadTorrentFiles)
     {
+        _downloadTorrentFiles = downloadTorrentFiles;
         _localization = localization;
         _execution = execution;
         _table = table;
@@ -226,13 +234,16 @@ public sealed partial class PartialSortViewModel : ViewModelBase
                 ? requiredBy.Count == 1
                     ? LocalizedMessage.Create("preview.selection_required", ("set", requiredBy[0]))
                     : LocalizedMessage.Create("preview.selection_required_many", ("names", MameSetDependencies.FormatNames(requiredBy)))
-                : LocalizedMessage.Create(row.IsSortChecked ? "preview.selection_checked" : "preview.selection_unchecked"));
+                : LocalizedMessage.Create(ForTorrent(row.IsSortChecked ? "preview.selection_checked" : "preview.selection_unchecked")));
     }
+
+    /// <summary>The text of a torrent, whose files are downloaded, in place of the one that says they are sorted.</summary>
+    private string ForTorrent(string key) => _execution.IsTorrentOpen ? key + "_torrent" : key;
 
     /// <summary>Tooltip of a check box: how to choose the game, or the checked games that need its set.</summary>
     private string RequiredTooltip(IReadOnlyList<string>? requiredBy) => requiredBy switch
     {
-        null => _localization.Tr("panel4.tooltip_row_check"),
+        null => _localization.Tr(ForTorrent("panel4.tooltip_row_check")),
         [var set] => _localization.Tr("panel4.tooltip_row_required", ("set", set)),
         _ => _localization.Format(LocalizedMessage.Create(
             "panel4.tooltip_row_required_many",
@@ -283,7 +294,7 @@ public sealed partial class PartialSortViewModel : ViewModelBase
             header.CanBeSortChecked = !_execution.IsRunning && requiredBy.Any(r => r is null);
             header.IsSortChecked = checkable.Count > 0 && checkable.All(f => IsSortedUnit(f.SelectionUnitKey));
             header.SortCheckTooltip = requiredBy.Count == 0 || requiredBy.Any(r => r is null)
-                ? _localization.Tr("panel4.tooltip_row_check")
+                ? RequiredTooltip(null)
                 : RequiredTooltip(requiredBy[0]);
         }
     }
@@ -317,9 +328,7 @@ public sealed partial class PartialSortViewModel : ViewModelBase
     private void RefreshChecked()
     {
         // The MAME sets the checked games need are sorted with them: their rows are checked and locked
-        var checkedSelection = IsPartialSelection
-            ? CreateSelection(_checkedUnits.SelectMany(u => _rowsByUnit.GetValueOrDefault(u) ?? []).Select(r => r.Item).ToList())
-            : default;
+        var checkedSelection = IsPartialSelection ? CreateSelection(CheckedItems()) : default;
         var previousRequired = _requiredUnits;
         _requiredUnits = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var unit in checkedSelection.Selection?.Units ?? [])
@@ -381,7 +390,7 @@ public sealed partial class PartialSortViewModel : ViewModelBase
                 : _localization.Tr("panel4.checked_plus_required", ("selected", CheckedCountText), ("count", requiredNames.Count));
         }
         CheckedCountTooltip = requiredNames.Count == 0
-            ? _localization.Tr("panel4.tooltip_checked_count")
+            ? _localization.Tr(ForTorrent("panel4.tooltip_checked_count"))
             : _localization.Tr("panel4.tooltip_checked_count") + Environment.NewLine +
               _localization.Tr("panel4.tooltip_checked_required", ("names", string.Join(", ", requiredNames)));
 
@@ -427,8 +436,7 @@ public sealed partial class PartialSortViewModel : ViewModelBase
             return;
         }
 
-        var chosen = _checkedUnits.SelectMany(u => _rowsByUnit[u]).Select(r => r.Item).ToList();
-        _checkedRequest = BuildRequest(chosen);
+        _checkedRequest = BuildRequest(CheckedItems());
         if (_checkedRequest is null)
         {
             SetCheckedUnavailable("panel4.partial_needs_simulation");
@@ -511,13 +519,38 @@ public sealed partial class PartialSortViewModel : ViewModelBase
     // Sort button of the footer: the checked games when there are some, otherwise the whole simulation
     // =========================================================================
 
-    /// <summary>Label of the sort button: "Sort Selection" while some games are unchecked, "Start Sorting" otherwise.</summary>
-    public string StartButtonText => _localization.Tr(IsPartialSelection ? "panel4.btn_sort_checked" : "panel4.btn_start");
+    /// <summary>
+    /// Label of the sort button: "Sort Selection" while some games are unchecked, "Start Sorting" otherwise; "Download…"
+    /// for a torrent.
+    /// </summary>
+    public string StartButtonText => _localization.Tr(
+        _execution.IsTorrentOpen ? "panel4.btn_download"
+        : IsPartialSelection ? "panel4.btn_sort_checked"
+        : "panel4.btn_start");
 
+    /// <summary>What the button does, or why it cannot.</summary>
     public string StartButtonTooltip => _localization.Tr(
         _execution.IsReadingDatFolder ? "panel4.tooltip_wait_dat_folder"
+        : _execution.IsTorrentOpen
+            ? !_execution.IsRunning && !_execution.IsSimulationCurrent ? "panel4.tooltip_download_outdated"
+            : IsPartialSelection && _checkedUnits.Count == 0 ? "panel4.partial_nothing_checked"
+            : "panel4.tooltip_download"
         : IsPartialSelection ? "panel4.tooltip_start_checked"
         : "panel4.tooltip_start");
+
+    /// <summary>The entries of the menu of the sort button.</summary>
+    public string MenuTooltip => _localization.Tr(
+        _execution.IsTorrentOpen && !_execution.IsRunning && !_execution.IsSimulationCurrent
+            ? "panel4.tooltip_download_outdated"
+            : ForTorrent("panel4.tooltip_partial_sort_menu"));
+
+    public string SortAllText => _localization.Tr(ForTorrent("panel4.menu_sort_all"));
+
+    public string SortAllTooltip => _localization.Tr(ForTorrent("panel4.tooltip_menu_sort_all"));
+
+    public string SortDisplayedText => _localization.Tr(ForTorrent("panel4.menu_sort_displayed"));
+
+    public string SortDisplayedTooltip => _localization.Tr(ForTorrent("panel4.tooltip_menu_sort_displayed"));
 
     /// <summary>Whether the sort button is put forward: after a simulation of the current options that it can sort.</summary>
     public bool IsStartPutForward => _execution.IsSimulationCurrent && (!IsPartialSelection || CanSortChecked);
@@ -533,17 +566,36 @@ public sealed partial class PartialSortViewModel : ViewModelBase
         : _execution.IsSortSummaryVisible;
 
     public string FooterSummaryTooltip => IsPartialSelection
-        ? $"{CheckedSummaryText}{Environment.NewLine}{_localization.Tr("panel4.tooltip_start_checked")}"
+        ? $"{CheckedSummaryText}{Environment.NewLine}{_localization.Tr(_execution.IsTorrentOpen ? "panel4.tooltip_torrent_summary" : "panel4.tooltip_start_checked")}"
         : _execution.SortSummaryTooltip;
 
-    private bool CanStart() => _execution.CanStartOperation && (!IsPartialSelection || CanSortChecked);
+    /// <summary>
+    /// Whether the whole simulation can be sorted, or downloaded: the files of a torrent are only those the table shows,
+    /// while a sort chooses its own again.
+    /// </summary>
+    public bool CanSortAll => _execution.IsTorrentOpen
+        ? _execution.CanStartOperation && _execution.IsSimulationCurrent
+        : _execution.CanStartSort;
+
+    private bool CanStart() => CanSortAll && (!IsPartialSelection || CanSortChecked);
 
     /// <summary>
     /// Sort button of the footer: sorts the checked games while some are unchecked, otherwise the whole simulation
-    /// (the ordinary sort, which may purge the destination).
+    /// (the ordinary sort, which may purge the destination). With a torrent, downloads their files.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
-    public Task StartAsync() => IsPartialSelection ? SortCheckedAsync() : _execution.StartSortAsync();
+    public Task StartAsync() => IsPartialSelection ? SortCheckedAsync() : SortAllAsync();
+
+    /// <summary>Sorts the whole simulation, or downloads it, whatever games are checked.</summary>
+    [RelayCommand(CanExecute = nameof(CanSortAll))]
+    public Task SortAllAsync() =>
+        !_execution.IsTorrentOpen ? _execution.StartSortAsync()
+        : CanSortAll ? _downloadTorrentFiles(null)
+        : Task.CompletedTask;
+
+    private Task StartPartAsync(PartialSortRequest request) => _execution.IsTorrentOpen
+        ? _downloadTorrentFiles(request.Selection)
+        : _execution.StartPartialSortAsync(request);
 
     private void NotifyFooterChanged()
     {
@@ -553,7 +605,14 @@ public sealed partial class PartialSortViewModel : ViewModelBase
         OnPropertyChanged(nameof(FooterSummaryText));
         OnPropertyChanged(nameof(IsFooterSummaryVisible));
         OnPropertyChanged(nameof(FooterSummaryTooltip));
+        OnPropertyChanged(nameof(MenuTooltip));
+        OnPropertyChanged(nameof(SortAllText));
+        OnPropertyChanged(nameof(SortAllTooltip));
+        OnPropertyChanged(nameof(SortDisplayedText));
+        OnPropertyChanged(nameof(SortDisplayedTooltip));
+        OnPropertyChanged(nameof(CanSortAll));
         StartCommand.NotifyCanExecuteChanged();
+        SortAllCommand.NotifyCanExecuteChanged();
     }
 
     // =========================================================================
@@ -736,7 +795,7 @@ public sealed partial class PartialSortViewModel : ViewModelBase
     public Task SortDisplayedAsync()
     {
         Refresh();
-        return _displayedRequest is { } request ? _execution.StartPartialSortAsync(request) : Task.CompletedTask;
+        return _displayedRequest is { } request ? StartPartAsync(request) : Task.CompletedTask;
     }
 
     /// <summary>Sorts the checked games, after a confirmation that describes them.</summary>
@@ -744,8 +803,18 @@ public sealed partial class PartialSortViewModel : ViewModelBase
     public Task SortCheckedAsync()
     {
         Refresh();
-        return _checkedRequest is { } request ? _execution.StartPartialSortAsync(request) : Task.CompletedTask;
+        return _checkedRequest is { } request ? StartPartAsync(request) : Task.CompletedTask;
     }
+
+    /// <summary>
+    /// The checked games, maybe none, whether or not the simulation still matches the options; <c>null</c> while every game
+    /// is checked.
+    /// </summary>
+    public SortSelection? GetPartialSelection() => IsPartialSelection ? CreateSelection(CheckedItems()).Selection : null;
+
+    /// <summary>The files of the checked games.</summary>
+    private List<ProcessItem> CheckedItems() =>
+        _checkedUnits.SelectMany(u => _rowsByUnit.GetValueOrDefault(u) ?? []).Select(r => r.Item).ToList();
 
     /// <summary>The selection the next sort of the rows shown would transfer, for the tests.</summary>
     internal SortSelection? DisplayedSelection => _displayedRequest?.Selection;

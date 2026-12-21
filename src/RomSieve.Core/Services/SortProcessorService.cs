@@ -1855,6 +1855,12 @@ public sealed partial class SortProcessorService : ISortProcessorService
                 continue;
             }
 
+            // The files of a torrent that no game of the DAT is named as stay out of the games
+            if (it is { Torrent: not null, IdentificationFailure: IdentificationFailure.NotInDat })
+            {
+                continue;
+            }
+
             // Set aside by the identification (not in the DAT, damaged...): its name, which may give the key of an
             // identified game, does not make it a release of that game, as in the simulation. A file missing from the
             // DAT only follows the rule of the option that filters it by its name
@@ -1882,7 +1888,12 @@ public sealed partial class SortProcessorService : ISortProcessorService
 
             // The files of a game are the item and those attached to it (the tracks of a descriptor), as the
             // identification counted them
-            if (datCatalog is not null)
+            if (it is { Torrent.Roms: { } held, DatGameName: { } torrentGame })
+            {
+                // Its item has every ROM of the DAT, of which the torrent may only hold some
+                gameMatchedRoms[torrentGame] = new HashSet<string>(held, StringComparer.OrdinalIgnoreCase);
+            }
+            else if (datCatalog is not null)
             {
                 foreach (var file in it.RelatedItems.Prepend(it))
                 {
@@ -1924,7 +1935,8 @@ public sealed partial class SortProcessorService : ISortProcessorService
         IReadOnlyCollection<ProcessItem> items,
         ProcessStats? baseStats = null)
     {
-        var totalBytes = items.Sum(it => it.FileSize + it.RelatedItems.Sum(r => r.FileSize));
+        var sizeOf = SizesOf(items);
+        var totalBytes = items.Sum(sizeOf);
         var stats = new ProcessStats
         {
             TotalScanned = items.Count,
@@ -1943,7 +1955,7 @@ public sealed partial class SortProcessorService : ISortProcessorService
 
         foreach (var it in items)
         {
-            var itemTotalBytes = it.FileSize + it.RelatedItems.Sum(r => r.FileSize);
+            var itemTotalBytes = sizeOf(it);
             switch (it.Status)
             {
                 case FileStatus.Valid:
@@ -1966,7 +1978,9 @@ public sealed partial class SortProcessorService : ISortProcessorService
                 case FileStatus.Unmatched:
                     stats.UnmatchedCount++;
                     stats.UnmatchedBytes += itemTotalBytes;
-                    if (it.IsNotIsolated)
+
+                    // A file of a torrent that no DAT knows is left there
+                    if (it.IsNotIsolated || it.Torrent is not null)
                     {
                         stats.NotIsolatedCount++;
                         stats.NotIsolatedBytes += itemTotalBytes;

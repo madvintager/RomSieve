@@ -151,6 +151,21 @@ public sealed record TorrentSelectionResult(
     IReadOnlyList<TorrentMissingGame> MissingGames,
     IReadOnlyList<TorrentUnknownRelease> UnknownReleases)
 {
+    // Versions forced by hand that the summary names, the others being counted
+    private const int NamedForcedVersions = 5;
+
+    /// <summary>
+    /// Versions forced by hand (their game in the DAT) that a sort of the files downloaded would leave out with the same
+    /// options, unless they are forced there too (<see cref="Abstractions.ITorrentChoiceService"/> proposes it).
+    /// </summary>
+    public IReadOnlyList<string> ForcedLeftOutBySort { get; init; } = [];
+
+    /// <summary>Versions forced by hand among those of the files chosen, to propose them again to the sort of these files.</summary>
+    public IReadOnlyList<TorrentForcedVersion> ForcedVersions { get; init; } = [];
+
+    /// <summary>Keys of the games of the DATs that a version is chosen of, forced or not.</summary>
+    public IReadOnlySet<string> ChosenGameKeys { get; init; } = new HashSet<string>();
+
     // An unknown file out of twenty already says that the torrent follows another version of the DAT
     private const int NotableShare = 20;
 
@@ -196,7 +211,12 @@ public sealed record TorrentSelectionResult(
             Torrent,
             [.. Files.Select(f => f.Status == TorrentFileStatus.Unknown && numbers.Contains(f.File.Number) ? f with { Status = TorrentFileStatus.Chosen } : f)],
             MissingGames,
-            UnknownReleases);
+            UnknownReleases)
+        {
+            ForcedLeftOutBySort = ForcedLeftOutBySort,
+            ForcedVersions = ForcedVersions,
+            ChosenGameKeys = ChosenGameKeys
+        };
     }
 
     /// <summary>Files chosen under a former name of their game, their companion files excepted.</summary>
@@ -259,12 +279,23 @@ public sealed record TorrentSelectionResult(
         AddCount(chdCount, LocalizedMessage.Create("torrent.summary_chd", ("count", chdCount)));
         AddCount(rvzCount, LocalizedMessage.Create("torrent.summary_rvz", ("count", rvzCount)));
         AddCount(companionCount, LocalizedMessage.Create("torrent.summary_companion", ("count", companionCount)));
+        AddCount(ForcedLeftOutBySort.Count, LocalizedMessage.Create(
+            "torrent.summary_forced_left_out", ("count", ForcedLeftOutBySort.Count), ("names", NameForcedVersions(ForcedLeftOutBySort))));
         if (oneGameOneRom != OneGameOneRomState.Active)
         {
             lines.Add(LocalizedMessage.Create(oneGameOneRom == OneGameOneRomState.Off ? "torrent.summary_1g1r_off" : "torrent.summary_no_1g1r"));
         }
 
         return lines;
+    }
+
+    /// <summary>The names of <paramref name="versions"/>, those of a long list being counted.</summary>
+    internal static LocalizedMessage NameForcedVersions(IReadOnlyList<string> versions)
+    {
+        var names = string.Join(", ", versions.Take(NamedForcedVersions));
+        return versions.Count <= NamedForcedVersions
+            ? LocalizedMessage.Verbatim(names)
+            : LocalizedMessage.Create("torrent_unknown.and_others", ("names", names), ("count", versions.Count - NamedForcedVersions));
     }
 
     private static int CountUnknownTitles(IReadOnlyList<TorrentFileChoice> files)

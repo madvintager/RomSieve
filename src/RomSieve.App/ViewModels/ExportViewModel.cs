@@ -58,13 +58,15 @@ public sealed partial class ExportViewModel : ViewModelBase
         Func<IReadOnlyCollection<ProcessItem>?>? getCheckedItems = null,
         Func<bool>? isFolderDat = null,
         Func<bool>? isDatLot = null,
-        ITorrentReader? torrentReader = null,
-        Func<bool>? isMameCatalog = null,
-        IQbittorrentService? qbittorrent = null)
+        IQbittorrentService? qbittorrent = null,
+        TorrentSessionViewModel? torrentSession = null,
+        Func<TorrentSelectionResult?>? chooseTorrentFiles = null,
+        ITorrentChoiceService? torrentChoices = null)
     {
+        _torrentSession = torrentSession;
+        _chooseTorrentFiles = chooseTorrentFiles ?? (() => null);
         _qbittorrent = qbittorrent;
-        _torrentReader = torrentReader;
-        _isMameCatalog = isMameCatalog ?? (() => false);
+        _torrentChoices = torrentChoices;
         _isFolderDat = isFolderDat ?? (() => false);
         _isDatLot = isDatLot ?? (() => false);
         _buildConfig = buildConfig;
@@ -114,7 +116,11 @@ public sealed partial class ExportViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(IsExporting))]
     private void CancelExport() => _exportCancellation?.Cancel();
 
-    public void RefreshTranslations() => UpdateExportProgressText();
+    public void RefreshTranslations()
+    {
+        UpdateExportProgressText();
+        NotifyExportTexts();
+    }
 
     partial void OnIsExportingChanged(bool value) => NotifyCommandsCanExecuteChanged();
 
@@ -138,7 +144,7 @@ public sealed partial class ExportViewModel : ViewModelBase
             ? string.Empty
             : _exportStep is { } step
                 ? _localization.Tr(
-                    _isSelectingTorrentFiles ? "panel4.export_torrent_progress" : "panel4.export_catalog_dat_progress",
+                    "panel4.export_catalog_dat_progress",
                     ("step", _localization.Format(step)))
                 : _localization.Tr("panel4.export_dat_progress", ("current", _exportCurrent), ("total", _exportTotal));
 
@@ -163,7 +169,6 @@ public sealed partial class ExportViewModel : ViewModelBase
     {
         _exportCancellation = null;
         _exportStep = null;
-        _isSelectingTorrentFiles = false;
         IsExporting = false;
         IsExportProgressIndeterminate = false;
         ExportCurrentFile = string.Empty;
@@ -179,14 +184,13 @@ public sealed partial class ExportViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanExportDat));
         OnPropertyChanged(nameof(CanExportMissList));
         OnPropertyChanged(nameof(CanExportCatalogDat));
-        OnPropertyChanged(nameof(CanSelectTorrentFiles));
         OnPropertyChanged(nameof(CanExportAny));
+        NotifyExportTexts();
         ExportReportCommand.NotifyCanExecuteChanged();
         ExportDatCommand.NotifyCanExecuteChanged();
         ExportMissListCommand.NotifyCanExecuteChanged();
         ExportCatalogDatCommand.NotifyCanExecuteChanged();
         OpenCatalogAuditCommand.NotifyCanExecuteChanged();
-        SelectTorrentFilesCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -202,6 +206,12 @@ public sealed partial class ExportViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanExportReport))]
     public async Task ExportReportAsync()
     {
+        if (_torrentSession is { IsOpen: true } torrent)
+        {
+            await ExportTorrentReportAsync(torrent.FilePath);
+            return;
+        }
+
         // A copy: a simulation started while the export runs clears the list of the last run
         var items = _getItems().ToList();
         var stats = _getStats();

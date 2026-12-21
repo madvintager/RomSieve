@@ -218,7 +218,8 @@ qBittorrent (see [Sending to qBittorrent](#sending-to-qbittorrent)).
 
 The summary, written even with `--quiet`, gives the number of files to download and their size, then, when there are
 some, the files left out, unknown to the DAT or of another size, and the games the torrent lacks. When no file is
-chosen, nothing is written and the exit code is 4.
+chosen, nothing is written and the exit code is 4. The releases forced and the games unchecked in the interface do not count:
+the command only follows your settings.
 
 ### Sending to qBittorrent
 

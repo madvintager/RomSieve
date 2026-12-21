@@ -51,8 +51,9 @@ public sealed class SortSelection
         _units.TryGetValue(unitKey, out unit!);
 
     /// <summary>
-    /// Identity of a file across runs: the source path and, for a file read from an archive, the member name.
+    /// Identity of a file across runs: the source path and, for a file read from an archive, the member name; for an item
+    /// of a torrent, its key in the torrent.
     /// </summary>
     public static string GetItemKey(ProcessItem item) =>
-        string.IsNullOrEmpty(item.ArchiveMember) ? item.SourcePath : $"{item.SourcePath}|{item.ArchiveMember}";
+        item.Torrent is { } release ? release.Key : string.IsNullOrEmpty(item.ArchiveMember) ? item.SourcePath : $"{item.SourcePath}|{item.ArchiveMember}";
 }

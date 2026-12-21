@@ -13,6 +13,11 @@ internal sealed partial class TorrentSelector
     private readonly Dictionary<UnknownRelease, (bool IsKept, LocalizedMessage? Reason)> _unknownVerdicts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, LocalizedMessage> _unselectable = [];
 
+    private readonly Dictionary<int, UnknownSelection> _unknownSelections = [];
+
+    // The choices made by hand that the unknown releases were last selected with
+    private Dictionary<string, string> _judgedChoices;
+
     /// <summary>
     /// A release that no DAT knows by its name, told by the files named after it: an archive, or loose files (a descriptor
     /// and its tracks), with the files that go with them (<c>.sbi</c>).
@@ -22,6 +27,17 @@ internal sealed partial class TorrentSelector
     /// <param name="Size">Size of its files, in bytes.</param>
     /// <param name="Files">Its files in the torrent, and whether each holds a ROM.</param>
     public sealed record UnknownRelease(string Name, string? Extension, long Size, IReadOnlyList<(int Index, bool IsRom)> Files);
+
+    /// <summary>What is left of the selection of the unknown releases of a DAT with the games the torrent holds of it.</summary>
+    /// <param name="Releases">The item of each unknown release, and its key without its version (<see cref="KeyWithoutVersion"/>).</param>
+    /// <param name="Rivals">The games of the DAT that compete with one of them, by the key of their game.</param>
+    /// <param name="Versions">
+    /// The games of the DAT that only differ from one of them by their version, by the key without it, in the order of the DAT.
+    /// </param>
+    private sealed record UnknownSelection(
+        IReadOnlyList<(ProcessItem Item, UnknownRelease Release, string VersionKey)> Releases,
+        ILookup<string, ProcessItem> Rivals,
+        IReadOnlyDictionary<string, List<string>> Versions);
 
     [GeneratedRegex(@" \(Track \d+\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TrackTag();
@@ -33,40 +49,74 @@ internal sealed partial class TorrentSelector
     public IReadOnlyList<UnknownRelease> UnknownReleases(int datIndex) => _unknown.GetValueOrDefault(datIndex) ?? [];
 
     /// <summary>
-    /// Takes what the selection decided of the unknown releases of a DAT, as if their names were those of games of it.
+    /// Takes the selection of the unknown releases of a DAT, as if their names were those of games of it, judged once those
+    /// games are (<see cref="Complete"/>).
+    /// </summary>
+    /// <param name="selected">The releases selected, those of the games of the DAT and those of <paramref name="items"/>.</param>
+    /// <param name="items">The item of each unknown release.</param>
+    public void ApplyUnknown(int datIndex, IReadOnlyList<ProcessItem> selected, IReadOnlyDictionary<ProcessItem, UnknownRelease> items)
+    {
+        // Only the games an unknown release has to do with are kept in memory
+        var keys = items.Keys.Select(it => _gameKeys.SerializeCanonicalGameKey(it.Parsed)).ToHashSet(StringComparer.Ordinal);
+        var releases = items.Select(pair => (Item: pair.Key, Release: pair.Value, VersionKey: KeyWithoutVersion(pair.Key.Parsed))).ToList();
+        var versions = releases.Select(r => r.VersionKey).Distinct(StringComparer.Ordinal).ToDictionary(key => key, _ => new List<string>(), StringComparer.Ordinal);
+        foreach (var item in _keepsOneVersion ? selected : [])
+        {
+            if (item.DatGameName is { } game && versions.TryGetValue(KeyWithoutVersion(item.Parsed), out var games))
+            {
+                games.Add(game);
+            }
+        }
+
+        _unknownSelections[datIndex] = new UnknownSelection(
+            releases,
+            selected
+                .Select(it => (Item: it, Key: _gameKeys.SerializeCanonicalGameKey(it.Parsed)))
+                .Where(it => keys.Contains(it.Key))
+                .ToLookup(it => it.Key, it => it.Item, StringComparer.Ordinal),
+            versions);
+    }
+
+    /// <summary>
+    /// The items of the selection of the unknown releases that a choice made by hand since then changes, to select again.
+    /// </summary>
+    private List<ProcessItem> TakeUnknownToSelectAgain(IReadOnlyDictionary<string, string> choices)
+    {
+        var changed = _judgedChoices.Keys.Union(choices.Keys)
+            .Where(key => _judgedChoices.GetValueOrDefault(key) != choices.GetValueOrDefault(key))
+            .ToList();
+        _judgedChoices = new Dictionary<string, string>(choices, StringComparer.Ordinal);
+        return [.. _unknownSelections.Values.SelectMany(selection => changed.SelectMany(key => selection.Rivals[key]))];
+    }
+
+    /// <summary>
+    /// What is decided of the unknown releases.
     /// <para>
     /// With the 1G1R, one that only differs by its version from a game already chosen is not proposed, even newer: the DAT
     /// may know it under a name without a version (<c>(v1.1)</c> now <c>(Midway Classics)</c>), and the game chosen stays
     /// anyway, so that both were downloaded.
     /// </para>
     /// </summary>
-    /// <param name="selected">The releases selected, those of the games of the DAT and those of <paramref name="items"/>.</param>
-    /// <param name="items">The item of each unknown release.</param>
-    public void JudgeUnknown(int datIndex, IReadOnlyList<ProcessItem> selected, IReadOnlyDictionary<ProcessItem, UnknownRelease> items)
+    private void JudgeUnknown()
     {
-        // The games chosen without the unknown releases, which may have outdone them here
-        var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var item in _keepsOneVersion ? selected : [])
+        foreach (var (datIndex, selection) in _unknownSelections)
         {
-            if (item.DatGameName is { } game && _verdicts.GetValueOrDefault((datIndex, game)) is { IsKept: true })
+            // The games chosen without the unknown releases, which may have outdone them here
+            string? OtherVersionOf(string versionKey) => selection.Versions[versionKey]
+                .Find(game => _verdicts.GetValueOrDefault((datIndex, game)) is { IsKeptOfDat: true });
+
+            // A version left out for one of these is no more to propose than it
+            var outdone = selection.Releases
+                .Where(r => r.Item.Status == FileStatus.Valid && OtherVersionOf(r.VersionKey) is not null)
+                .Select(r => r.Item.WrittenName)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var (item, release, versionKey) in selection.Releases)
             {
-                chosen.TryAdd(KeyWithoutVersion(item.Parsed), game);
+                var isKept = item.Status == FileStatus.Valid;
+                var other = isKept || (item.WinnerReference is { } winner && outdone.Contains(winner)) ? OtherVersionOf(versionKey) : null;
+                _unknownVerdicts[release] = other is not null ? (false, LocalizedMessage.Create("torrent.unknown_other_version", ("game", other)))
+                    : (isKept, isKept ? null : item.StatusReason);
             }
-        }
-
-        string? OtherVersionOf(ProcessItem item) => chosen.GetValueOrDefault(KeyWithoutVersion(item.Parsed));
-
-        // A version left out for one of these is no more to propose than it
-        var outdone = items.Keys
-            .Where(it => it.Status == FileStatus.Valid && OtherVersionOf(it) is not null)
-            .Select(it => it.WrittenName)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var (item, release) in items)
-        {
-            var isKept = item.Status == FileStatus.Valid;
-            var other = isKept || (item.WinnerReference is { } winner && outdone.Contains(winner)) ? OtherVersionOf(item) : null;
-            _unknownVerdicts[release] = other is not null ? (false, LocalizedMessage.Create("torrent.unknown_other_version", ("game", other)))
-                : (isKept, isKept ? null : item.StatusReason);
         }
     }
 

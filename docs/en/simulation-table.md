@@ -193,6 +193,9 @@ The table and the counters are updated at once, without analyzing the files agai
 offers **Restore automatic 1G1R choice for this game**. Your choices are kept for the next
 simulations and used by the real sort; they are forgotten when you choose another source folder.
 
+[The games of a torrent](exports.md#the-games-of-the-torrent-in-the-table) are chosen the same way, before you download them:
+**Open a torrent…**, at the Collection step, shows them in this table, and **Download…** takes the place of the sort button.
+
 With MAME, a set kept only because a kept set needs it to run (its BIOS, a *device*), whereas a filter or 1G1R excluded
 it, shows the **Required** badge next to its status, and so does the header of its game in the grouped view; its reason
 names the kept sets that need it (the first three, then their number: *the sets 2020bb, 3countb, aof and 149 others

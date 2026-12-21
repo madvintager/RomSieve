@@ -24,18 +24,10 @@ public sealed partial class SortProcessorService
             RefuseTorrentOutputs(output);
         }
 
-        var catalog = await LoadCatalogOnlyAsync(config, Log, progress, cancellationToken).ConfigureAwait(false);
-        if (SortsMameSets(config, catalog))
-        {
-            throw new TorrentCatalogException(_i18n.Tr("torrent.mame_not_supported"));
-        }
-
+        var catalog = await LoadTorrentCatalogAsync(config, Log, progress, cancellationToken).ConfigureAwait(false);
         if (output is not null)
         {
-            foreach (var path in new[] { output.ListPath, output.ReportPath }.OfType<string>())
-            {
-                RefuseSourceOverwrite(path, catalog);
-            }
+            RefuseSourceOverwrite(output, catalog);
         }
 
         var result = await Task.Run(() => SelectTorrentFiles(config, catalog, torrent, progress, Log, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -46,35 +38,83 @@ public sealed partial class SortProcessorService
             result = result.WithUnknownFiles(releases);
         }
 
-        Log(LogLevel.Ok, LocalizedMessage.Create(
+        LogTorrentSelection(result, Log);
+        if (output is not null && result.ChosenCount > 0)
+        {
+            ReportStep(progress, LocalizedMessage.Create("progress.writing_torrent_selection", ("name", Path.GetFileName(output.ListPath))));
+            await WriteTorrentOutputAsync(result, output, Log, cancellationToken).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    public async Task WriteTorrentSelectionAsync(
+        TorrentSelectionResult result,
+        TorrentSelectionOutput output,
+        DatCatalog? catalog = null,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        void Log(LogLevel level, LocalizedMessage msg) => logProgress?.Report(new LogMessage(level, msg));
+
+        RefuseTorrentOutputs(output);
+        RefuseSourceOverwrite(output, catalog);
+        LogTorrentSelection(result, Log);
+        if (result.ChosenCount > 0)
+        {
+            await WriteTorrentOutputAsync(result, output, Log, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task WriteTorrentOutputAsync(
+        TorrentSelectionResult result, TorrentSelectionOutput output, Action<LogLevel, LocalizedMessage> log, CancellationToken cancellationToken)
+    {
+        await TorrentSelectionWriter.WriteAsync(result, output, _i18n, cancellationToken).ConfigureAwait(false);
+        log(LogLevel.Ok, LocalizedMessage.Create("log.torrent_selection_written", ("path", output.ListPath)));
+        if (output.ReportPath is { } reportPath)
+        {
+            log(LogLevel.Ok, LocalizedMessage.Create("log.torrent_report_written", ("path", reportPath)));
+        }
+    }
+
+    // The DAT read is never replaced by what is written from it
+    private void RefuseSourceOverwrite(TorrentSelectionOutput output, DatCatalog? catalog)
+    {
+        foreach (var path in new[] { output.ListPath, output.ReportPath }.OfType<string>())
+        {
+            RefuseSourceOverwrite(path, catalog);
+        }
+    }
+
+    /// <summary>The DAT whose games a torrent is compared with; MAME sets and software lists are refused.</summary>
+    private async Task<DatCatalog> LoadTorrentCatalogAsync(
+        SortConfig config,
+        Action<LogLevel, LocalizedMessage> log,
+        IProgress<SortProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var catalog = await LoadCatalogOnlyAsync(config, log, progress, cancellationToken).ConfigureAwait(false);
+        return SortsMameSets(config, catalog)
+            ? throw new TorrentCatalogException(_i18n.Tr("torrent.mame_not_supported"))
+            : catalog;
+    }
+
+    private static void LogTorrentSelection(TorrentSelectionResult result, Action<LogLevel, LocalizedMessage> log)
+    {
+        log(LogLevel.Ok, LocalizedMessage.Create(
             "log.torrent_selection_summary",
             ("chosen", result.ChosenCount),
             ("total", result.Files.Count),
             ("chosen_size", SizeFormatting.ToMessage(result.ChosenSize)),
-            ("total_size", SizeFormatting.ToMessage(torrent.TotalSize))));
+            ("total_size", SizeFormatting.ToMessage(result.Torrent.TotalSize))));
         if (result.ChosenCount == 0)
         {
-            Log(LogLevel.Warn, LocalizedMessage.Create(result.RecognizesNothing ? "log.torrent_nothing_recognized" : "log.torrent_nothing_chosen"));
-            return result;
+            log(LogLevel.Warn, LocalizedMessage.Create(result.RecognizesNothing ? "log.torrent_nothing_recognized" : "log.torrent_nothing_chosen"));
         }
-
-        if (result.HasManyUnknownFiles)
+        else if (result.HasManyUnknownFiles)
         {
-            Log(LogLevel.Warn, LocalizedMessage.Create("log.torrent_many_unknown", ("unknown", result.UnknownCount), ("total", result.Files.Count)));
+            log(LogLevel.Warn, LocalizedMessage.Create("log.torrent_many_unknown", ("unknown", result.UnknownCount), ("total", result.Files.Count)));
         }
-
-        if (output is not null)
-        {
-            ReportStep(progress, LocalizedMessage.Create("progress.writing_torrent_selection", ("name", Path.GetFileName(output.ListPath))));
-            await TorrentSelectionWriter.WriteAsync(result, output, _i18n, cancellationToken).ConfigureAwait(false);
-            Log(LogLevel.Ok, LocalizedMessage.Create("log.torrent_selection_written", ("path", output.ListPath)));
-            if (output.ReportPath is { } reportPath)
-            {
-                Log(LogLevel.Ok, LocalizedMessage.Create("log.torrent_report_written", ("path", reportPath)));
-            }
-        }
-
-        return result;
     }
 
     /// <summary>
@@ -82,6 +122,8 @@ public sealed partial class SortProcessorService
     /// torrent holds a game of, DAT by DAT: among the games it holds, and among all those of the DAT, to tell the better
     /// versions it lacks. The files that no DAT knows by their name are then selected with the games it holds, to tell
     /// those the options would keep. The DATs of a lot are read and forgotten one at a time, twice when a file is theirs.
+    /// The games selected are forgotten too, unless a simulation shows them (<paramref name="games"/>) or the DATs of a
+    /// platform share theirs (<see cref="PlatformReleaseSelector"/>).
     /// </summary>
     private TorrentSelectionResult SelectTorrentFiles(
         SortConfig config,
@@ -89,16 +131,21 @@ public sealed partial class SortProcessorService
         TorrentFileList torrent,
         IProgress<SortProgress>? progress,
         Action<LogLevel, LocalizedMessage> log,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TorrentGames? games = null)
     {
         ReportStep(progress, LocalizedMessage.Create("progress.reading_catalog_games"));
-        var selector = new TorrentSelector(torrent, config, _opticalService, _filterService);
+        var platforms = PlatformReleaseSelector.Applies(config, catalog)
+            ? new PlatformReleaseSelector(config, _filterService, _i18n, _frontends, catalog)
+            : null;
+        var selections = new List<(int Dat, List<ProcessItem> Items)>();
+        var selector = new TorrentSelector(torrent, config, _opticalService, _filterService, platforms);
         var count = catalog.Dats?.Count ?? 1;
+        string NameOf(int index) => catalog.Dats is { } dats ? dats[index].Name : catalog.SingleDatName(config.DatFile) ?? string.Empty;
         for (var index = 0; index < count; index++)
         {
-            var name = catalog.Dats is { } dats ? dats[index].Name : catalog.SingleDatName(config.DatFile) ?? string.Empty;
             progress?.Report(new SortProgress(index, count, 0, 0, 0.0, LocalizedMessage.Create("progress.torrent_matching", ("current", index + 1), ("total", count))));
-            WithDat(catalog, index, cancellationToken, dat => selector.Match(index, name, dat, cancellationToken));
+            WithDat(catalog, index, cancellationToken, dat => selector.Match(index, NameOf(index), dat, cancellationToken));
         }
 
         selector.Decide();
@@ -108,12 +155,25 @@ public sealed partial class SortProcessorService
         {
         }
 
+        // What the options would keep of the whole DAT: a version forced by hand says nothing of it
+        var automatic = config.WithoutManualChoices();
         var retroAchievements = RetroAchievementsMatcherFor(config, sortsMameSets: false, log);
         var silentRetroAchievements = RetroAchievementsMatcherFor(config, sortsMameSets: false, Silent);
         for (var index = 0; index < count; index++)
         {
             if (selector.PresentGames(index) is not { } present)
             {
+                // A DAT of a lot none of whose games is in the torrent is only counted, without reading it again
+                if (catalog.Dats is { } dats)
+                {
+                    var summary = dats[index].Summary;
+                    games?.Dats.Add(new DatLotStats(dats[index].Name, summary.Convention, summary.RomCount, 0, 0, summary.RomCount, 0));
+                }
+                else
+                {
+                    games?.Dats.Add(new DatLotStats(NameOf(index), NamingConvention.Auto, catalog.Entries.Count, 0, 0, catalog.Entries.Count, 0));
+                }
+
                 continue;
             }
 
@@ -121,10 +181,17 @@ public sealed partial class SortProcessorService
             progress?.Report(new SortProgress(index, count, 0, 0, 0.0, LocalizedMessage.Create("progress.torrent_selecting", ("current", index + 1), ("total", count))));
             WithDat(catalog, index, cancellationToken, dat =>
             {
+                var chosen = SelectDatGames(config, catalog, index, present, retroAchievements, log, cancellationToken);
                 selector.Apply(
                     index,
-                    SelectDatGames(config, catalog, index, present, retroAchievements, log, cancellationToken),
-                    SelectDatGames(config, catalog, index, null, silentRetroAchievements, Silent, cancellationToken));
+                    chosen,
+                    SelectDatGames(automatic, catalog, index, null, silentRetroAchievements, Silent, cancellationToken));
+                if (games is not null || platforms is not null)
+                {
+                    selections.Add((index, chosen));
+                }
+
+                games?.Dats.Add(DescribeTorrentDat(NameOf(index), catalog.Dats?[index].Summary.Convention ?? NamingConvention.Auto, dat, present));
                 if (selector.UnknownReleases(index) is not { Count: > 0 } unknown)
                 {
                     return;
@@ -132,13 +199,34 @@ public sealed partial class SortProcessorService
 
                 // A game of the DAT is never left out for an unknown file: this selection only decides the latter
                 var items = new Dictionary<ProcessItem, TorrentSelector.UnknownRelease>(ReferenceEqualityComparer.Instance);
-                var games = SelectDatGames(config, catalog, index, present, silentRetroAchievements, Silent, cancellationToken, selected =>
+                var withUnknown = SelectDatGames(config, catalog, index, present, silentRetroAchievements, Silent, cancellationToken, selected =>
                     AddUnknownReleases(config, catalog, dat, index, unknown, selected, items));
-                selector.JudgeUnknown(index, games, items);
+                selector.ApplyUnknown(index, withUnknown, items);
             });
         }
 
         retroAchievements?.LogDataDate();
+        if (platforms is not null)
+        {
+            selector.ApplyPlatforms(selections);
+        }
+
+        if (games is not null)
+        {
+            foreach (var (_, items) in selections)
+            {
+                if (catalog.Dats is null)
+                {
+                    NameSingleDat(config, catalog, items);
+                }
+
+                games.Items.AddRange(items);
+            }
+
+            selector.DescribeGames(selections);
+            games.Selector = selector;
+        }
+
         return selector.Complete();
     }
 
@@ -249,15 +337,7 @@ public sealed partial class SortProcessorService
 
     private void RefuseTorrentOutputs(TorrentSelectionOutput output)
     {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        bool IsSame(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), comparison);
-        foreach (var path in new[] { output.ListPath, output.ReportPath }.OfType<string>())
-        {
-            if (IsSame(path, output.TorrentPath))
-            {
-                throw new InvalidOperationException(_i18n.Tr("torrent.output_overwrites_torrent", ("path", path)));
-            }
-        }
+        RefuseTorrentOutputs(output.TorrentPath, [.. new[] { output.ListPath, output.ReportPath }.OfType<string>()]);
 
         // A line of the list for aria2 is a file, and the next ones its options: a file name must not add any
         if (output.Format == TorrentListFormat.Aria2 && output.TorrentPath.AsSpan().IndexOfAny("\r\n\t") >= 0)
@@ -265,9 +345,23 @@ public sealed partial class SortProcessorService
             throw new InvalidOperationException(_i18n.Tr("torrent.path_unfit_for_aria2"));
         }
 
-        if (output.ReportPath is { } reportPath && IsSame(reportPath, output.ListPath))
+        if (output.ReportPath is { } reportPath && IsSameFile(reportPath, output.ListPath))
         {
             throw new InvalidOperationException(_i18n.Tr("torrent.same_outputs", ("path", reportPath)));
         }
     }
+
+    // The torrent read is never replaced by what is told of it
+    private void RefuseTorrentOutputs(string torrentPath, params string[] outputs)
+    {
+        if (outputs.FirstOrDefault(path => IsSameFile(path, torrentPath)) is { } same)
+        {
+            throw new InvalidOperationException(_i18n.Tr("torrent.output_overwrites_torrent", ("path", same)));
+        }
+    }
+
+    private static bool IsSameFile(string a, string b) => string.Equals(
+        Path.GetFullPath(a),
+        Path.GetFullPath(b),
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 }

@@ -946,7 +946,7 @@
                     ToolTip.ShowOnDisabled="True"
                     FontSize="11"
                     Command="{Binding Execution.PrimaryActionCommand}" />
-            <!-- The sort button and its menu of partial sorts form one split button -->
+            <!-- The sort button and its menu of partial sorts form one split button; with a torrent open, both download its files -->
             <StackPanel Orientation="Horizontal">
               <!-- Sorts the checked games while there are some, otherwise the whole simulation -->
               <Button x:Name="BtnStart"
@@ -965,18 +965,19 @@
                               MinHeight="24"
                               Padding="2,2"
                               VerticalAlignment="Stretch"
-                              ToolTip.Tip="{Binding I18n[panel4.tooltip_partial_sort_menu]}"
-                              IsEnabled="{Binding Execution.CanStartOperation}">
+                              ToolTip.Tip="{Binding PartialSort.MenuTooltip}"
+                              ToolTip.ShowOnDisabled="True"
+                              IsEnabled="{Binding PartialSort.CanSortAll}">
                 <DropDownButton.Flyout>
                   <MenuFlyout Placement="TopEdgeAlignedLeft">
                     <!-- While some games are unchecked, the sort button sorts the checked ones: the whole simulation is sorted from here -->
                     <MenuItem x:Name="MenuSortAll"
                               IsVisible="{Binding PartialSort.IsPartialSelection}"
-                              ToolTip.Tip="{Binding I18n[panel4.tooltip_menu_sort_all]}"
-                              Command="{Binding Execution.StartSortCommand}">
+                              ToolTip.Tip="{Binding PartialSort.SortAllTooltip}"
+                              Command="{Binding PartialSort.SortAllCommand}">
                       <MenuItem.Header>
                         <StackPanel Spacing="1" MaxWidth="460">
-                          <TextBlock Text="{Binding I18n[panel4.menu_sort_all]}" />
+                          <TextBlock Text="{Binding PartialSort.SortAllText}" />
                           <TextBlock x:Name="LblSortAllSummary"
                                      Classes="menu-detail"
                                      TextWrapping="Wrap"
@@ -986,11 +987,11 @@
                       </MenuItem.Header>
                     </MenuItem>
                     <MenuItem x:Name="MenuSortDisplayed"
-                              ToolTip.Tip="{Binding I18n[panel4.tooltip_menu_sort_displayed]}"
+                              ToolTip.Tip="{Binding PartialSort.SortDisplayedTooltip}"
                               Command="{Binding PartialSort.SortDisplayedCommand}">
                       <MenuItem.Header>
                         <StackPanel Spacing="1" MaxWidth="460">
-                          <TextBlock Text="{Binding I18n[panel4.menu_sort_displayed]}" />
+                          <TextBlock Text="{Binding PartialSort.SortDisplayedText}" />
                           <TextBlock x:Name="LblSortDisplayedSummary"
                                      Classes="menu-detail"
                                      TextWrapping="Wrap"
@@ -1023,16 +1024,18 @@
             <DropDownButton.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem x:Name="MenuExportReport"
-                          Header="{Binding I18n[panel4.btn_export]}"
-                          ToolTip.Tip="{Binding I18n[panel4.tooltip_export_report]}"
+                          Header="{Binding Export.ReportLabel}"
+                          ToolTip.Tip="{Binding Export.ReportTooltip}"
                           Command="{Binding ExportReportCommand}" />
                 <MenuItem x:Name="MenuExportDat"
                           Header="{Binding I18n[panel4.btn_export_dat]}"
-                          ToolTip.Tip="{Binding I18n[panel4.tooltip_export_dat]}"
+                          ToolTip.Tip="{Binding Export.DatTooltip}"
+                          ToolTip.ShowOnDisabled="True"
                           Command="{Binding ExportDatCommand}" />
                 <MenuItem x:Name="MenuExportMissList"
                           Header="{Binding I18n[panel4.btn_export_miss_list]}"
-                          ToolTip.Tip="{Binding I18n[panel4.tooltip_export_miss_list]}"
+                          ToolTip.Tip="{Binding Export.MissListTooltip}"
+                          ToolTip.ShowOnDisabled="True"
                           Command="{Binding ExportMissListCommand}" />
                 <!-- Above, the results of the last run; below, the DAT alone, without a run -->
                 <Separator />
@@ -1046,11 +1049,6 @@
                           ToolTip.Tip="{Binding I18n[panel4.tooltip_catalog_audit]}"
                           ToolTip.ShowOnDisabled="True"
                           Command="{Binding Export.OpenCatalogAuditCommand}" />
-                <MenuItem x:Name="MenuExportTorrent"
-                          Header="{Binding I18n[panel4.btn_export_torrent]}"
-                          ToolTip.Tip="{Binding I18n[panel4.tooltip_export_torrent]}"
-                          ToolTip.ShowOnDisabled="True"
-                          Command="{Binding Export.SelectTorrentFilesCommand}" />
               </MenuFlyout>
             </DropDownButton.Flyout>
           </DropDownButton>
@@ -1282,7 +1280,7 @@
                       </DropDownButton.Flyout>
                     </DropDownButton>
                     <Button x:Name="BtnAddSource"
-                            Margin="10,0,0,0"
+                            Margin="10,0,6,0"
                             MinHeight="24"
                             Padding="10,2"
                             FontSize="11"
@@ -1290,6 +1288,16 @@
                             Content="{Binding I18n[tab1.btn_add_source]}"
                             ToolTip.Tip="{Binding I18n[tab1.tooltip_add_source]}"
                             Command="{Binding Directories.AddSourceCommand}" />
+                    <!-- Shows the games of a torrent in the table, in place of those of the source -->
+                    <Button x:Name="BtnOpenTorrent"
+                            MinHeight="24"
+                            Padding="10,2"
+                            FontSize="11"
+                            VerticalAlignment="Center"
+                            Content="{Binding I18n[tab1.btn_open_torrent]}"
+                            ToolTip.Tip="{Binding I18n[tab1.tooltip_open_torrent]}"
+                            ToolTip.ShowOnDisabled="True"
+                            Command="{Binding Torrent.OpenCommand}" />
                   </WrapPanel>
                 </Grid>
               </StackPanel>
@@ -3774,6 +3782,49 @@
           </Border>
         </DockPanel>
 
+        <!-- The torrent open in place of the source: its files are known by their names only -->
+        <Border x:Name="PanelTorrent"
+                DockPanel.Dock="Top"
+                Background="{DynamicResource StatsBannerBackgroundBrush}"
+                BorderBrush="{DynamicResource StatsBannerBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="8,2"
+                Margin="0,0,0,4"
+                IsVisible="{Binding Torrent.IsOpen}">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock x:Name="LblTorrentName"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       ToolTip.Tip="{Binding Torrent.FilePath}"
+                       Text="{Binding Torrent.Title}" />
+            <TextBlock x:Name="LblTorrentNote"
+                       Grid.Column="1"
+                       Margin="12,0,0,0"
+                       FontSize="11"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource HintForegroundBrush}"
+                       ToolTip.Tip="{Binding I18n[torrent.tooltip_banner_note]}"
+                       Text="{Binding I18n[torrent.banner_note]}" />
+            <Button x:Name="BtnCloseTorrent"
+                    Grid.Column="2"
+                    Margin="12,0,0,0"
+                    MinHeight="22"
+                    Height="22"
+                    Padding="8,0"
+                    FontSize="11"
+                    VerticalAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    Content="{Binding I18n[torrent.btn_close]}"
+                    ToolTip.Tip="{Binding I18n[torrent.tooltip_close]}"
+                    ToolTip.ShowOnDisabled="True"
+                    Command="{Binding Torrent.CloseCommand}" />
+          </Grid>
+        </Border>
+
         <!-- Simulation preview (10 columns) and operations log -->
         <TabControl x:Name="BottomTabs"
                     SelectedIndex="{Binding ActiveBottomTabIndex, Mode=TwoWay}">
@@ -3974,7 +4025,7 @@
                   <Grid x:Name="GridDetail"
                         IsVisible="{Binding PreviewTable.SelectedPreviewItem, Converter={x:Static ObjectConverters.IsNotNull}}"
                         ColumnDefinitions="Auto,8,*,16,Auto,8,Auto"
-                        RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                        RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                     <!-- The same gap under every line, carried by its texts rather than by spacer rows: a hidden line (no
                          CHD, no MAME set...) then leaves no gap of its own, and the lines stay evenly spaced -->
                     <Grid.Styles>
@@ -3991,9 +4042,12 @@
                     <SelectableTextBlock x:Name="LblDetailCrc" Grid.Row="0" Grid.Column="6" FontSize="11" FontFamily="Monospace"
                                          Text="{Binding PreviewTable.SelectedPreviewItem.DetailChecksumText}"
                                          IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailChecksumText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <TextBlock Grid.Row="1" Grid.Column="0" FontSize="11" FontWeight="SemiBold" Text="{Binding I18n[panel4.detail_source_path]}" />
-                    <SelectableTextBlock x:Name="LblDetailSourcePath" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap" Text="{Binding PreviewTable.SelectedPreviewItem.SourcePathDisplay}" />
-                    <TextBlock Grid.Row="2" Grid.Column="0" FontSize="11" FontWeight="SemiBold" Text="{Binding I18n[panel4.detail_target_path]}" />
+                    <!-- The source file; for a torrent, the game of the DAT, hidden for files that are of none -->
+                    <TextBlock x:Name="LblDetailSourceLabel" Grid.Row="1" Grid.Column="0" FontSize="11" FontWeight="SemiBold" Text="{Binding PreviewTable.DetailSourceLabel}"
+                               IsVisible="{Binding PreviewTable.SelectedPreviewItem.SourcePathDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <SelectableTextBlock x:Name="LblDetailSourcePath" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap" Text="{Binding PreviewTable.SelectedPreviewItem.SourcePathDisplay}"
+                                         IsVisible="{Binding PreviewTable.SelectedPreviewItem.SourcePathDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock x:Name="LblDetailTargetLabel" Grid.Row="2" Grid.Column="0" FontSize="11" FontWeight="SemiBold" Text="{Binding PreviewTable.DetailTargetLabel}" />
                     <SelectableTextBlock x:Name="LblDetailTarget" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap" Text="{Binding PreviewTable.SelectedPreviewItem.FullTargetPath}" />
                     <TextBlock Grid.Row="3" Grid.Column="0" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Top" Text="{Binding I18n[panel4.detail_status]}" />
                     <DockPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="5">
@@ -4041,6 +4095,13 @@
                     <SelectableTextBlock x:Name="LblDetailRetroAchievements" Grid.Row="11" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
                                          Text="{Binding PreviewTable.SelectedPreviewItem.DetailRetroAchievementsText}"
                                          IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailRetroAchievementsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                    <!-- The version that would be kept in place of this one if the torrent held it -->
+                    <TextBlock Grid.Row="12" Grid.Column="0" FontSize="11" FontWeight="SemiBold"
+                               Text="{Binding I18n[panel4.detail_better_version]}"
+                               IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailBetterVersionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                    <SelectableTextBlock x:Name="LblDetailBetterVersion" Grid.Row="12" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
+                                         Text="{Binding PreviewTable.SelectedPreviewItem.DetailBetterVersionText}"
+                                         IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailBetterVersionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
                     <!-- What the MAME set holds compared with its machine -->
                     <TextBlock Grid.Row="4" Grid.Column="0" FontSize="11" FontWeight="SemiBold"
                                Text="{Binding I18n[panel4.detail_mame_set]}"

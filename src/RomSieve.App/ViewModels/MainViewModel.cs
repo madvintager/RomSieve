@@ -40,6 +40,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private readonly ILocalizationService _localization;
     private readonly IDialogService _dialogService;
     private readonly IOperationJournalService _journalService;
+    private readonly ITorrentChoiceService _torrentChoices;
 
     private string? _configFilePath;
 
@@ -48,6 +49,9 @@ public sealed partial class MainViewModel : ViewModelBase
 
     // The running real sort is that of the simulation shown: the table and the banner keep showing it until it ends
     private bool _isShowingTheSortedSimulation;
+
+    // Versions forced in a torrent the user already answered about for the source of the moment
+    private readonly HashSet<(string InfoHash, string Game)> _answeredTorrentChoices = [];
 
     public MainViewModel(
         ISortProcessorService processorService,
@@ -67,6 +71,7 @@ public sealed partial class MainViewModel : ViewModelBase
         IRetroAchievementsService retroAchievements,
         ITorrentReader torrentReader,
         IQbittorrentService qbittorrent,
+        ITorrentChoiceService torrentChoices,
         string? configFilePath = null)
     {
         _processorService = processorService ?? throw new ArgumentNullException(nameof(processorService));
@@ -77,6 +82,7 @@ public sealed partial class MainViewModel : ViewModelBase
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _journalService = journalService ?? throw new ArgumentNullException(nameof(journalService));
         _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
+        _torrentChoices = torrentChoices ?? throw new ArgumentNullException(nameof(torrentChoices));
         _configFilePath = configFilePath;
 
         _windowTitle = _localization.Tr("app.window_title", ("version", ProductVersion.Current));
@@ -130,6 +136,14 @@ public sealed partial class MainViewModel : ViewModelBase
         };
         I18n = new UiStringsIndexer(_localization);
 
+        Torrent = new TorrentSessionViewModel(
+            torrentReader,
+            _dialogService,
+            _localization,
+            CanChooseTorrentFiles,
+            () => Execution!.IsRunning, // created just after
+            () => Execution!.SimulateAsync());
+
         Execution = new ExecutionViewModel(
             _processorService,
             _journalService,
@@ -141,7 +155,9 @@ public sealed partial class MainViewModel : ViewModelBase
             CaptureSettings,
             () => SaveConfigurationAsync(_configFilePath),
             ShowResults,
-            RunLogFile.GetLogDirectory(_configFilePath ?? _configService.GetDefaultConfigPath()));
+            RunLogFile.GetLogDirectory(_configFilePath ?? _configService.GetDefaultConfigPath()),
+            () => Torrent.Torrent,
+            ProposeTorrentChoicesAsync);
 
         PreviewTable = new PreviewTableViewModel(
             _localization,
@@ -196,7 +212,11 @@ public sealed partial class MainViewModel : ViewModelBase
             }
         };
 
-        PartialSort = new PartialSortViewModel(_localization, Execution, PreviewTable);
+        PartialSort = new PartialSortViewModel(
+            _localization,
+            Execution,
+            PreviewTable,
+            selection => ChooseTorrentFiles(selection) is { } chosen ? Export!.DownloadTorrentFilesAsync(chosen) : Task.CompletedTask);
 
         Patches = new PatchesViewModel(
             _localization,
@@ -219,13 +239,13 @@ public sealed partial class MainViewModel : ViewModelBase
             () => Execution.LastDatCatalog,
             () => Execution.LastMissingRoms,
             () => !Execution.IsRunning && AllPreviewItems.Count > 0,
-            () => !Execution.IsRunning && AllPreviewItems.Any(r => r.Item.Status == FileStatus.Valid),
+            () => !Execution.IsRunning && !Torrent.IsOpen && AllPreviewItems.Any(r => r.Item.Status == FileStatus.Valid),
             () => !Execution.IsRunning && Execution.LastMissingRoms.Count > 0 && Execution.LastDatCatalog is not null,
             Log.Append,
 
             // The manual 1G1R choices name files of the table: they do not apply to the games of the catalog
             () => SortSettingsSerializer.ToSortConfig(CaptureSettings()),
-            () => !Execution.IsRunning && !Directories.IsReadingDatFolder && !string.IsNullOrWhiteSpace(Directories.DatFilePath),
+            IsCatalogReady,
 
             // While some games are unchecked, the DAT of the collection describes what the sort of the selection writes
             () => PartialSort.CheckedWrittenItems,
@@ -234,9 +254,10 @@ public sealed partial class MainViewModel : ViewModelBase
             // software lists is a lot
             () => Directories.EffectiveConvention == NamingConvention.MameSoftwareList || Directories.HoldsSeveralDats,
             () => Directories.EffectiveConvention != NamingConvention.MameSoftwareList && Directories.HoldsSeveralDats,
-            torrentReader ?? throw new ArgumentNullException(nameof(torrentReader)),
-            () => Directories.EffectiveConvention.IsMameSets(),
-            qbittorrent ?? throw new ArgumentNullException(nameof(qbittorrent)));
+            qbittorrent ?? throw new ArgumentNullException(nameof(qbittorrent)),
+            Torrent,
+            () => ChooseTorrentFiles(PartialSort.GetPartialSelection()),
+            _torrentChoices);
 
         Profiles = new ProfilesViewModel(
             _configService,
@@ -268,7 +289,9 @@ public sealed partial class MainViewModel : ViewModelBase
             _localization,
             Directories,
             Execution,
-            () => PreviewTable.AllPreviewItems.Count);
+            () => PreviewTable.AllPreviewItems.Count,
+            () => Torrent.Torrent?.Name);
+        Torrent.Changed += (_, _) => ShowTorrentOrSource();
         Preferences.PropertyChanged += OnPreferencesPropertyChanged;
 
         Execution.PropertyChanged += (_, e) =>
@@ -354,7 +377,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
         // A new source invalidates the manual 1G1R choices of the previous one, and its next simulation
         // starts from scratch instead of being compared with the rows of the previous source
-        Directories.SourceDirChangedByUser += (_, _) => ResetPreviewForNewSource();
+        Directories.SourceDirChangedByUser += (_, _) => OnSourceChanged();
 
         PreviewTable.RebuildColumnHeaders();
         Directories.RefreshConventionState();
@@ -390,6 +413,9 @@ public sealed partial class MainViewModel : ViewModelBase
     public ExportViewModel Export { get; }
     public PreviewTableViewModel PreviewTable { get; }
     public ExecutionViewModel Execution { get; }
+
+    /// <summary>The torrent open in place of the source, whose games the table then shows.</summary>
+    public TorrentSessionViewModel Torrent { get; }
 
     /// <summary>Partial sort of the rows shown in the table (and, later, of the games chosen in it).</summary>
     public PartialSortViewModel PartialSort { get; }
@@ -636,6 +662,88 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Whether a DAT is chosen and known, for what is made with the DAT alone.</summary>
+    private bool IsCatalogReady() =>
+        !Execution.IsRunning && !Directories.IsReadingDatFolder && !string.IsNullOrWhiteSpace(Directories.DatFilePath);
+
+    /// <summary>Whether the files of a torrent can be compared with the DAT: neither a MAME DAT nor software lists.</summary>
+    private bool CanChooseTorrentFiles() => IsCatalogReady() && !Directories.EffectiveConvention.IsMameSets();
+
+    /// <summary>
+    /// The files to download as the table shows them, with the versions forced there: those of the games of
+    /// <paramref name="selection"/>, or of every game kept when it is <c>null</c>. <c>null</c> without a simulation of a torrent.
+    /// </summary>
+    private TorrentSelectionResult? ChooseTorrentFiles(SortSelection? selection) => Execution.LastTorrentSimulation is { } simulation
+        ? _processorService.ChooseTorrentFiles(simulation, BuildConfigUnchecked(), selection)
+        : null;
+
+    /// <summary>
+    /// The source just simulated may hold versions forced in the table of a torrent, which its sort would leave out: asks,
+    /// a torrent at a time, whether to force them here too. Nothing is ever forced without asking.
+    /// </summary>
+    private async Task ProposeTorrentChoicesAsync()
+    {
+        while (!Execution.IsRunning
+            && _torrentChoices.Propose(BuildConfigUnchecked(), Execution.LastItems, _answeredTorrentChoices, Log.Append) is { } proposal)
+        {
+            var answer = await _dialogService.ShowChoiceAsync(
+                _localization.Tr("dialog.torrent_choices_title"),
+                _localization.Format(LocalizedMessage.Create(
+                    proposal.LeftOut.Count == 1 ? "dialog.torrent_choices_question_one" : "dialog.torrent_choices_question",
+                    ("torrent", proposal.Torrent),
+                    ("left_out", proposal.LeftOut.Count),
+                    ("names", proposal.LeftOutNames))),
+                [_localization.Tr("dialog.torrent_choices_take"), _localization.Tr("dialog.torrent_choices_leave")]);
+            if (answer is null)
+            {
+                // Asked again at the next simulation
+                return;
+            }
+
+            _answeredTorrentChoices.UnionWith(proposal.Games.Select(game => (proposal.InfoHash, game)));
+            if (answer == 0)
+            {
+                PreviewTable.Force1G1RWinners(proposal.Winners);
+                Log.Append(LogLevel.Info, LocalizedMessage.Create("log.torrent_choices_taken", ("count", proposal.Winners.Count), ("torrent", proposal.Torrent)));
+            }
+            else
+            {
+                _torrentChoices.Decline(proposal, BuildConfigUnchecked(), Log.Append);
+                Log.Append(LogLevel.Info, LocalizedMessage.Create("log.torrent_choices_left", ("torrent", proposal.Torrent)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A torrent was opened, replaced or closed: the table is emptied of what it showed, and forgets what was chosen there,
+    /// as for another source.
+    /// </summary>
+    private void ShowTorrentOrSource()
+    {
+        Execution.ForgetResults();
+        PreviewTable.Clear();
+        PreviewTable.ShowsTorrent = Torrent.IsOpen;
+        StatsBanner.Reset();
+        ResetPreviewForNewSource();
+        Patches.Refresh();
+        RefreshTiebreakDecisions();
+        NotifyExportCommandsCanExecuteChanged();
+        Navigation.RefreshIndicators();
+    }
+
+    /// <summary>Another source is chosen: it is what the next run reads, not the torrent open.</summary>
+    private void OnSourceChanged()
+    {
+        if (Torrent.IsOpen)
+        {
+            Torrent.Close();
+        }
+        else
+        {
+            ResetPreviewForNewSource();
+        }
+    }
+
     /// <summary>The manual 1G1R choices and the reference simulation belong to the previous source.</summary>
     private void ResetPreviewForNewSource()
     {
@@ -644,6 +752,7 @@ public sealed partial class MainViewModel : ViewModelBase
             PreviewTable.ClearAll1G1ROverrides();
         }
 
+        _answeredTorrentChoices.Clear();
         PreviewTable.ForgetPreviousSimulation();
 
         // The games checked in the rows of another source are not chosen in this one
@@ -720,7 +829,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Directories.RefreshConventionState();
         if (sourceChanged)
         {
-            ResetPreviewForNewSource();
+            OnSourceChanged();
         }
     }
 
@@ -890,7 +999,7 @@ public sealed partial class MainViewModel : ViewModelBase
         // A new simulation of the same source is compared with the rows of the previous one;
         // any other run (real sort, other source, nothing to compare with) starts from an empty table
         var config = Execution.LastExecutedConfig;
-        if (Execution.IsDryRunOperation && config is not null && PreviewTable.CanCompareWithPreviousSimulation(config.SourceDirs))
+        if (Execution.IsDryRunOperation && config is not null && PreviewTable.CanCompareWithPreviousSimulation(config.SourceDirs, Torrent.Torrent))
         {
             PreviewTable.BeginDifferentialRun();
             return;
@@ -952,7 +1061,7 @@ public sealed partial class MainViewModel : ViewModelBase
         }
 
         // Only a simulation can be the reference of the next one: a real sort changed the source
-        PreviewTable.CompleteRun(Execution.IsDryRunOperation ? Execution.LastExecutedConfig?.SourceDirs : null);
+        PreviewTable.CompleteRun(Execution.IsDryRunOperation ? Execution.LastExecutedConfig?.SourceDirs : null, Torrent.Torrent);
         UpdateStatsBanner(result.Items, result.Stats);
         StatsBanner.SetChangedRowCount(PreviewTable.HasComparison ? PreviewTable.ChangedRowCount : null);
         Patches.Refresh();
@@ -986,6 +1095,13 @@ public sealed partial class MainViewModel : ViewModelBase
     /// </summary>
     private void UpdateStatsBanner(IReadOnlyCollection<ProcessItem> items, ProcessStats stats)
     {
+        if (Execution.LastTorrentSimulation is not null)
+        {
+            // Nothing is written: neither the transfer mode nor the destination say anything of the files to download
+            StatsBanner.UpdateStats(stats, isTorrent: true);
+            return;
+        }
+
         var config = Execution.LastExecutedConfig;
         var transferMode = config?.TransferMode ?? TransferMode.Copy;
         var preserveArchives = config?.PreserveArchives ?? false;
@@ -1071,6 +1187,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
         // The files of a torrent are not chosen with a MAME DAT or software lists (null while the ViewModels are built)
         Export?.NotifyCommandsCanExecuteChanged();
+        Torrent?.NotifyCommandsCanExecuteChanged();
     }
 
     /// <summary>Shows the results, on the preview table (0) or on the operations log (1).</summary>
@@ -1085,6 +1202,7 @@ public sealed partial class MainViewModel : ViewModelBase
         WindowTitle = _localization.Tr("app.window_title", ("version", ProductVersion.Current));
         Preferences.RefreshTranslations();
         Execution.RefreshTranslations();
+        Torrent.RefreshTranslations();
         PartialSort.RefreshTranslations();
         TosecFilters.RefreshTranslations();
         Filters.RefreshTranslations();
@@ -1116,6 +1234,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private void NotifyExportCommandsCanExecuteChanged()
     {
         Export.NotifyCommandsCanExecuteChanged();
+        Torrent.NotifyCommandsCanExecuteChanged();
         OnPropertyChanged(nameof(CanExportReport));
         OnPropertyChanged(nameof(CanExportDat));
         OnPropertyChanged(nameof(CanExportMissList));

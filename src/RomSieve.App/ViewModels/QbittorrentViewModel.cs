@@ -37,6 +37,7 @@ public sealed partial class QbittorrentViewModel : ViewModelBase
     private QbittorrentConnection? _kept;
     private QbittorrentPreview? _preview;
     private bool _hasSent;
+    private bool _hasSentInPart;
     private CancellationTokenSource? _cancellation;
 
     public QbittorrentViewModel(
@@ -186,6 +187,9 @@ public sealed partial class QbittorrentViewModel : ViewModelBase
     /// <summary>« Close », or « Cancel » while something is under way: it is stopped, and the window stays.</summary>
     [ObservableProperty]
     private string _closeText = string.Empty;
+
+    /// <summary>Whether qBittorrent has the choice, all of it or a part: it was sent, or was there already.</summary>
+    public bool HasChoiceThere => _hasSent || _hasSentInPart || _preview?.HasChanges(KeepsChecked) == false;
 
     /// <summary>
     /// Whether closing loses boxes the user changed among the files unknown to the DAT: they are kept nowhere, and
@@ -388,6 +392,7 @@ public sealed partial class QbittorrentViewModel : ViewModelBase
                 IsOutcomeError = true;
                 if (ex.Outcome != QbittorrentOutcome.Unchanged)
                 {
+                    _hasSentInPart = true;
                     _log(LogLevel.Warn, ex.Consequence);
                 }
             }

@@ -11,11 +11,15 @@ namespace RomSieve.Core.Services;
 /// (<see cref="ParsedRomName.DatKey"/>), is the same; the game a DAT kept, all its files, is then compared with the
 /// games the others kept (<see cref="OneGameOneRomResolver.RankGamesOfDats"/>), and only the best one is written. A game
 /// with a winner chosen by hand wins. DATs of different conventions sharing a folder (a No-Intro and a TOSEC DAT of a
-/// system) keep their games: their names and criteria do not compare well. Only for a sort, its simulation and the
-/// recalculation of a game: the filtered DAT of the catalog and its audit describe each DAT for itself.
+/// system) keep their games: their names and criteria do not compare well. Only for a sort, its simulation, the
+/// recalculation of a game and the choice of the files of a torrent, which a sort follows: the filtered DAT of the
+/// catalog and its audit describe each DAT for itself.
 /// </summary>
 internal sealed class PlatformReleaseSelector
 {
+    /// <summary>Key of the reason of a game its DAT kept, and that another DAT of its platform gives.</summary>
+    public const string OtherDatReason = "reason.1g1r_other_dat";
+
     private const char Separator = '\u001F';
 
     private readonly SortConfig _config;
@@ -134,7 +138,7 @@ internal sealed class PlatformReleaseSelector
                     item.EliminationDetail = detail;
                     item.EliminatedBy = criterion;
                     item.StatusReason = LocalizedMessage.Create(
-                        "reason.1g1r_other_dat",
+                        OtherDatReason,
                         ("winner", winnerName),
                         ("dat", kept[0].DatName ?? string.Empty),
                         ("reason", detail));

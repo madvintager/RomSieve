@@ -130,17 +130,21 @@ public sealed partial class NavigationViewModel : ViewModelBase
     private readonly DirectoriesViewModel _directories;
     private readonly ExecutionViewModel _execution;
     private readonly Func<int> _resultCount;
+    private readonly Func<string?> _getTorrentName;
 
+    /// <param name="getTorrentName">Name of the torrent open in place of the source, if any.</param>
     public NavigationViewModel(
         ILocalizationService localization,
         DirectoriesViewModel directories,
         ExecutionViewModel execution,
-        Func<int> resultCount)
+        Func<int> resultCount,
+        Func<string?> getTorrentName)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
         _directories = directories ?? throw new ArgumentNullException(nameof(directories));
         _execution = execution ?? throw new ArgumentNullException(nameof(execution));
         _resultCount = resultCount ?? throw new ArgumentNullException(nameof(resultCount));
+        _getTorrentName = getTorrentName ?? throw new ArgumentNullException(nameof(getTorrentName));
 
         CollectionEntry = Entry(WorkflowStep.Collection, "1", "nav.collection", "nav.tooltip_collection");
         SelectionEntry = new NavigationStepViewModel(
@@ -267,6 +271,16 @@ public sealed partial class NavigationViewModel : ViewModelBase
         var source = sources.Count > 0 ? sources[0] : string.Empty;
         var dat = _directories.DatFilePath?.Trim() ?? string.Empty;
         string? key = null;
+        if (_getTorrentName() is { } torrentName && (File.Exists(dat) || Directory.Exists(dat)))
+        {
+            // The torrent is what is simulated: the source may be missing
+            CollectionEntry.SetIndicator(
+                StepIndicatorTone.Info,
+                _localization.Tr("nav.state_torrent_open"),
+                _localization.Tr("torrent.banner_title", ("name", torrentName)));
+            return;
+        }
+
         if (source.Length == 0 && dat.Length > 0 && (File.Exists(dat) || Directory.Exists(dat)))
         {
             // A DAT alone is enough for the filtered DAT of the catalog: nothing is missing for it, only for a run
@@ -310,6 +324,13 @@ public sealed partial class NavigationViewModel : ViewModelBase
 
     private void RefreshOutputIndicator()
     {
+        if (_getTorrentName() is not null)
+        {
+            // Nothing is written while a torrent is open: its destination may be missing
+            OutputEntry.SetIndicator(StepIndicatorTone.None, string.Empty);
+            return;
+        }
+
         var sources = _directories.Sources;
         var destination = _directories.DestinationDir?.Trim() ?? string.Empty;
         string? key = null;
@@ -379,7 +400,15 @@ public sealed partial class NavigationViewModel : ViewModelBase
         var isOutdated = _execution.IsDryRunOperation && !_execution.IsSimulationCurrent;
         ResultsEntry.SetIndicator(
             isOutdated ? StepIndicatorTone.Warning : StepIndicatorTone.Info,
-            _localization.Tr(isOutdated ? "nav.state_results_outdated" : "nav.state_results", ("count", count)));
+            _localization.Tr(
+                (_getTorrentName() is not null, isOutdated) switch
+                {
+                    (true, true) => "nav.state_results_outdated_torrent",
+                    (true, false) => "nav.state_results_torrent",
+                    (false, true) => "nav.state_results_outdated",
+                    _ => "nav.state_results"
+                },
+                ("count", count)));
     }
 
     private void UpdateCurrentEntries()

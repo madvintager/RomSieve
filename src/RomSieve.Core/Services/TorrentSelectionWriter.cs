@@ -24,7 +24,8 @@ internal static class TorrentSelectionWriter
     private const string ListSeparator = " | ";
     private static readonly UTF8Encoding Utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    public static async Task WriteAsync(TorrentSelectionResult result, TorrentSelectionOutput output, ILocalizationService i18n, CancellationToken cancellationToken)
+    /// <summary>Writes the list, and the report when one is asked.</summary>
+    public static Task WriteAsync(TorrentSelectionResult result, TorrentSelectionOutput output, ILocalizationService i18n, CancellationToken cancellationToken)
     {
         var contents = new List<(string Target, Func<StreamWriter, Task> Write, Encoding Encoding)>
         {
@@ -32,9 +33,23 @@ internal static class TorrentSelectionWriter
         };
         if (output.ReportPath is { } reportPath)
         {
-            contents.Add((reportPath, writer => WriteReportAsync(writer, result, i18n, cancellationToken), Encoding.UTF8));
+            contents.Add(ReportOf(result, reportPath, i18n, cancellationToken));
         }
 
+        return WriteAsync(contents, cancellationToken);
+    }
+
+    /// <summary>Writes the report alone.</summary>
+    public static Task WriteReportAsync(TorrentSelectionResult result, string reportPath, ILocalizationService i18n, CancellationToken cancellationToken) =>
+        WriteAsync([ReportOf(result, reportPath, i18n, cancellationToken)], cancellationToken);
+
+    private static (string Target, Func<StreamWriter, Task> Write, Encoding Encoding) ReportOf(
+        TorrentSelectionResult result, string reportPath, ILocalizationService i18n, CancellationToken cancellationToken) =>
+        (reportPath, writer => WriteReportAsync(writer, result, i18n, cancellationToken), Encoding.UTF8);
+
+    private static async Task WriteAsync(
+        IReadOnlyList<(string Target, Func<StreamWriter, Task> Write, Encoding Encoding)> contents, CancellationToken cancellationToken)
+    {
         var written = new List<(string Temporary, string Target)>();
         try
         {

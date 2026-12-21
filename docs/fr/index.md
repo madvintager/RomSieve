@@ -34,8 +34,8 @@ Sous une étape, une courte ligne signale ce qui manque ou ce qui a changé : *S
 *DAT introuvable*, *Destination à choisir*, *Chevauche la source* ; pour **Résultats**, le nombre de fichiers de la
 dernière exécution (« 22 fichiers »), *En cours…* pendant une exécution, ou « 22 fichiers, périmés » quand un réglage a
 changé depuis la simulation. Avec un DAT mais sans source, **Collection** affiche *DAT seul, sans source*, une simple
-information : le DAT suffit pour exporter le DAT filtré du catalogue (menu **Exporter**), mais simuler ou trier demande
-une source.
+information : le DAT suffit pour exporter le DAT filtré du catalogue (menu **Exporter**) ou choisir les fichiers d'un torrent
+(**Ouvrir un torrent…**), mais simuler ou trier demande une source.
 
 Les boutons **Simuler (Dry-Run)**, **Démarrer le tri**, **Annuler le dernier tri** et **Exporter**, avec la phrase qui
 résume le prochain tri et la progression d'une exécution, restent en bas de la fenêtre, quelle que soit l'étape

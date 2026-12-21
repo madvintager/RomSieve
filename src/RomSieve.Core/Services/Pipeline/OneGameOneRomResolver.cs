@@ -11,6 +11,9 @@ namespace RomSieve.Core.Services;
 /// </summary>
 public sealed partial class OneGameOneRomResolver
 {
+    /// <summary>Key of the reason of the files kept because the user forced their release.</summary>
+    public const string ManualWinnerReason = "reason.1g1r_winner_manual";
+
     private readonly SortConfig _config;
     private readonly IRomFilterService _filterService;
     private readonly ILocalizationService _i18n;
@@ -819,7 +822,7 @@ public sealed partial class OneGameOneRomResolver
             kept.Is1G1RWinner = true;
             kept.Status = FileStatus.Valid;
             kept.StatusReason = isManualOverride
-                ? LocalizedMessage.Create("reason.1g1r_winner_manual")
+                ? LocalizedMessage.Create(ManualWinnerReason)
                 : LocalizedMessage.Create("reason.1g1r_winner");
             keptItems.Add(kept);
         }

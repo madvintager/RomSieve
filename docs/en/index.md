@@ -33,7 +33,8 @@ Under a step, a short line tells what is missing or what changed: *No source cho
 *DAT not found*, *No destination chosen*, *Overlaps the source*; for **Results**, the number of files of the last run
 ("22 files"), *Running…* during a run, or "22 files, out of date" when a setting changed since the simulation. With a
 DAT but no source, **Collection** shows *DAT only, no source*, a mere information: the DAT is enough to export the
-filtered DAT of the catalog (**Export** menu), but simulating or sorting needs a source.
+filtered DAT of the catalog (**Export** menu) or to choose the files of a torrent (**Open a torrent…**), but simulating or
+sorting needs a source.
 
 The **Simulate (Dry-Run)**, **Start Sorting**, **Undo Last Sort** and **Export** buttons, with the sentence that sums up
 the next sort and the progress of a run, stay at the bottom of the window, whatever the step shown. Starting a

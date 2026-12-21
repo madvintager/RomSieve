@@ -202,6 +202,9 @@ la pastille **Forcé** à côté de son statut, et, dans la vue groupée, l'en-t
 en-tête propose **Rétablir le choix 1G1R automatique pour ce jeu**. Vos choix sont conservés pour les
 simulations suivantes et utilisés par le tri réel ; ils sont oubliés quand vous choisissez un autre dossier source.
 
+[Les jeux d'un torrent](exports.md#les-jeux-du-torrent-dans-le-tableau) se choisissent de la même façon, avant de les télécharger :
+**Ouvrir un torrent…**, à l'étape Collection, les montre dans ce tableau, et **Télécharger…** prend la place du bouton de tri.
+
 Avec MAME, un set gardé seulement parce qu'un set retenu en a besoin pour fonctionner (son BIOS, un *device*), alors
 qu'un filtre ou le 1G1R l'excluait, porte la pastille **Requis** à côté de son statut, et, dans la vue groupée, l'en-tête
 de son jeu aussi ; sa raison nomme les sets retenus qui en ont besoin (les trois premiers, puis leur nombre : *les sets

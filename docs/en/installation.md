@@ -77,6 +77,7 @@ sudo pacman -S libx11 libice libsm fontconfig icu openssl
 | Settings (`config.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` (or `$XDG_CONFIG_HOME/RomSieve/`) |
 | Named profiles (`profiles/*.json`) | `%APPDATA%\RomSieve\profiles\` | `~/.config/RomSieve/profiles/` |
 | Your choices for the patches (`patch_links.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
+| Releases forced in your torrents (`torrent_choices.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
 | RetroAchievements API key (`retroachievements.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
 | Connection to qBittorrent (`qbittorrent.json`) | `%APPDATA%\RomSieve\` | `~/.config/RomSieve/` |
 | Journals of the sorts (`journals/`) | `%APPDATA%\RomSieve\journals\` | `~/.config/RomSieve/journals/` |

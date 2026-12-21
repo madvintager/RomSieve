@@ -339,7 +339,7 @@ public sealed partial class GuiTests
                 start.Classes.Should().Contain("primary");
                 window.FindControl<TextBlock>("LblSortSummary")!.Text.Should().StartWith("Copier 2 jeux (2 fichiers)");
                 sortAll.IsVisible.Should().BeTrue("the whole simulation is still sorted from the menu");
-                sortAll.Command.Should().BeSameAs(vm.Execution.StartSortCommand);
+                sortAll.Command.Should().BeSameAs(vm.PartialSort.SortAllCommand);
                 window.FindControl<TextBlock>("LblSortAllSummary")!.Text.Should().StartWith("Copier 3 fichiers");
                 menuButton.Flyout.Hide();
             }

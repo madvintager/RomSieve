@@ -48,6 +48,19 @@ public sealed class SortConfig
     public bool OneGameOneRomPerPlatform { get; set; }
 
     public FilterConfig Filters { get; set; } = new();
+
+    /// <summary>The same options without the 1G1R winners forced by hand: what they decide by themselves.</summary>
+    internal SortConfig WithoutManualChoices()
+    {
+        if (Filters.Manual1G1RWinners.Count == 0)
+        {
+            return this;
+        }
+
+        var copy = (SortConfig)MemberwiseClone();
+        copy.Filters = Filters.WithoutManualChoices();
+        return copy;
+    }
     public bool PurgeDestination { get; set; } = false;
     public bool AppendToDestination { get; set; } = false;
     public string? DatFile { get; set; }

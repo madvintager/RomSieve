@@ -330,6 +330,16 @@ public sealed class ProcessItem
     /// </summary>
     public bool IsReplacedByPatch { get; set; }
 
+    /// <summary>
+    /// What a torrent holds of the item, when the item is of a torrent (<see cref="TorrentSimulation"/>) and not of the
+    /// disk: <see cref="SourcePath"/> is then a name, not a path, and nothing can be sorted. <see langword="null"/> for any
+    /// other item.
+    /// </summary>
+    public TorrentRelease? Torrent { get; set; }
+
+    /// <summary>The same item, to select it again without changing this one, which the interface may show.</summary>
+    internal ProcessItem CopyForSelection() => (ProcessItem)MemberwiseClone();
+
     public string DisplayName => !string.IsNullOrEmpty(ArchiveMember)
         ? ArchiveMember
         : Path.GetFileName(SourcePath);

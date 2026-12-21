@@ -53,11 +53,15 @@ convention, filters, 1G1R and folder in the destination. Only the DATs the sourc
 ROM, RomSieve can audit a DAT or a whole pack, in a window or from the command line: what your settings keep of each
 game and why, and which games several DATs of the pack share.
 
-**Choose before you download.** Give RomSieve a `.torrent` file and its DAT: from the names alone, it applies your filters
-and 1G1R to the releases the torrent holds, and tells the files to download, with their size out of the whole torrent. It
-checks them in your [qBittorrent](https://www.qbittorrent.org), on this computer or on a NAS, after showing what would
-change there, or writes their list, for aria2 or as plain paths. It downloads nothing itself: the torrent stays stopped until
-you start it, and a sort leaves out the files still being downloaded.
+**Choose before you download.** Give RomSieve a `.torrent` file and its DAT: from the names alone, it applies your
+filters and 1G1R to the releases the torrent holds, and shows its games in the simulation table, before you download
+anything. See why a release is kept, right-click another one to prefer it, uncheck the games you do not want, and the
+total to download follows. RomSieve then checks these files in your [qBittorrent](https://www.qbittorrent.org), on this
+computer or on a NAS, after showing what would change there, or writes their list, for aria2 or as plain paths. It
+downloads nothing itself: the torrent stays stopped until you start it, and a sort leaves out the files still being
+downloaded.
+
+![The games of a torrent in the simulation table](docs/images/torrent_table.png)
 
 **Several sources in one sort.** A collection spread over several disks, a NAS and a folder of recent downloads is
 sorted in one pass: add each folder as a source, and 1G1R, multi-disk sets, MAME sets and the exports cover them all, as

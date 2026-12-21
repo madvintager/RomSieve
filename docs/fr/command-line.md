@@ -219,7 +219,8 @@ contient, d'après leurs noms et le DAT seul. Rien n'est téléchargé. Les règ
 
 Le bilan, écrit même avec `--quiet`, donne le nombre de fichiers à télécharger et leur taille, puis, quand il y en a, les
 fichiers écartés, inconnus du DAT ou d'une autre taille, et les jeux que le torrent n'a pas. Quand aucun fichier n'est
-choisi, rien n'est écrit et le code de sortie est 4.
+choisi, rien n'est écrit et le code de sortie est 4. Les versions forcées et les jeux décochés dans l'interface ne comptent pas :
+la commande ne suit que vos réglages.
 
 ### Envoi vers qBittorrent
 

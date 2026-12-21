@@ -108,7 +108,8 @@ public sealed class ConfigurationService : IConfigurationService
     /// <summary>
     /// Copies a file that cannot be read next to itself (<c>name.unreadable-yyyyMMdd-HHmmss.ext</c>), never over an
     /// earlier copy. Returns the path of the copy; <see langword="null"/> when it could not be made. Shared by
-    /// <c>config.json</c> and <c>patch_links.json</c> (<see cref="PatchLinkService"/>).
+    /// <c>config.json</c>, <c>patch_links.json</c> (<see cref="PatchLinkService"/>) and <c>torrent_choices.json</c>
+    /// (<see cref="TorrentChoiceService"/>).
     /// </summary>
     internal static string? PreserveUnreadableFile(string path)
     {

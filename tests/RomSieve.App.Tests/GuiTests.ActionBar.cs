@@ -81,7 +81,7 @@ public sealed partial class GuiTests
 
                 // The results of the last run first, then, apart, the DAT alone
                 ((MenuFlyout)menuButton.Flyout).Items.Select(i => i is MenuItem m ? m.Name : i?.GetType().Name)
-                    .Should().Equal("MenuExportReport", "MenuExportDat", "MenuExportMissList", nameof(Separator), "MenuExportCatalogDat", "MenuExportCatalogAudit", "MenuExportTorrent");
+                    .Should().Equal("MenuExportReport", "MenuExportDat", "MenuExportMissList", nameof(Separator), "MenuExportCatalogDat", "MenuExportCatalogAudit");
                 ToolTip.GetTip(catalogDat).Should().Be(vm.Localization.Tr("panel4.tooltip_export_catalog_dat"));
                 catalogDat.Command.Should().BeSameAs(vm.ExportCatalogDatCommand);
                 catalogDat.IsEffectivelyEnabled.Should().BeFalse("no DAT is chosen");
@@ -92,14 +92,6 @@ public sealed partial class GuiTests
                 ToolTip.GetShowOnDisabled(catalogAudit).Should().BeTrue();
                 catalogAudit.Command.Should().BeSameAs(vm.Export.OpenCatalogAuditCommand);
                 catalogAudit.IsEffectivelyEnabled.Should().BeFalse("no DAT is chosen");
-
-                // The files of a torrent to download, also from the DAT alone
-                var torrent = window.FindControl<MenuItem>("MenuExportTorrent")!;
-                torrent.Header.Should().Be("Fichiers à télécharger d'un torrent (sans source)...");
-                ToolTip.GetTip(torrent).Should().Be(vm.Localization.Tr("panel4.tooltip_export_torrent"));
-                ToolTip.GetShowOnDisabled(torrent).Should().BeTrue();
-                torrent.Command.Should().BeSameAs(vm.Export.SelectTorrentFilesCommand);
-                torrent.IsEffectivelyEnabled.Should().BeFalse("no DAT is chosen");
                 missList.Header.Should().Be("Miss List (TXT, CSV, fixdat)...");
                 ToolTip.GetTip(report).Should().Be(vm.Localization.Tr("panel4.tooltip_export_report"));
                 ToolTip.GetTip(dat).Should().Be(vm.Localization.Tr("panel4.tooltip_export_dat"));
@@ -147,7 +139,7 @@ public sealed partial class GuiTests
                 menuButton.Flyout!.ShowAt(menuButton);
                 Settle(window);
                 window.FindControl<MenuItem>("MenuExportCatalogDat")!.IsEffectivelyEnabled.Should().BeTrue();
-                window.FindControl<MenuItem>("MenuExportTorrent")!.IsEffectivelyEnabled.Should().BeTrue();
+                window.FindControl<MenuItem>("MenuExportCatalogAudit")!.IsEffectivelyEnabled.Should().BeTrue();
                 window.FindControl<MenuItem>("MenuExportReport")!.IsEffectivelyEnabled.Should().BeFalse();
                 window.FindControl<MenuItem>("MenuExportDat")!.IsEffectivelyEnabled.Should().BeFalse();
                 window.FindControl<MenuItem>("MenuExportMissList")!.IsEffectivelyEnabled.Should().BeFalse();

@@ -14,7 +14,9 @@ restent accessibles depuis chacune.
   Les dossiers et fichiers du système (corbeilles, `System Volume Information`, `Thumbs.db`...) sont ignorés, comme les
   dossiers illisibles et les liens vers un dossier, que le journal signale, et les
   [fichiers en cours de téléchargement](exports.md#trier-les-fichiers-recus). Pour trier plusieurs dossiers ensemble, voir
-  [Plusieurs sources](#plusieurs-sources).
+  [Plusieurs sources](#plusieurs-sources). Des fichiers que vous n'avez pas encore téléchargés ? Avec un DAT, **Ouvrir un
+  torrent…** montre d'abord les jeux d'un torrent, pour ne télécharger que ceux que vous garderez : voir
+  [Choix dans un torrent](exports.md#choix-dans-un-torrent-sans-source).
 * Dans l'étape **Sortie**, cadre **Destination** : le dossier où l'arborescence triée sera construite. Préférez un dossier
   **vide** pour un premier essai.
 

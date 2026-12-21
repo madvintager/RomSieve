@@ -112,6 +112,9 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
                 => before.Reason is { } reason
                     ? LocalizedMessage.Create("preview.change_reason", ("reason", reason))
                     : LocalizedMessage.Create("preview.change_reason_added"),
+            // Neither a file left out nor one of a torrent has a target
+            PreviewRowChange.Modified when previous is { Target: null or "" } before =>
+                LocalizedMessage.Create("preview.change_status", ("status", LocalizedMessage.Create(GetStatusLabelKey(before.Status)))),
             PreviewRowChange.Modified when previous is { } before => LocalizedMessage.Create(
                 "preview.change_modified",
                 ("status", LocalizedMessage.Create(GetStatusLabelKey(before.Status))),
@@ -197,11 +200,21 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     [ObservableProperty]
     private string _statusReasonText;
 
-    /// <summary>Full path of the source file, followed by the member name for a file read from an archive.</summary>
+    /// <summary>
+    /// The version that would be kept in place of the row of a torrent if the torrent held it
+    /// (<see cref="TorrentRelease.BetterVersionOf"/>), for the detail panel; empty for any other row.
+    /// </summary>
+    [ObservableProperty]
+    private string _detailBetterVersionText = string.Empty;
+
+    /// <summary>
+    /// Full path of the source file, followed by the member name for a file read from an archive; for a row of a torrent, the
+    /// game of the DAT, empty for files that are of none.
+    /// </summary>
     [ObservableProperty]
     private string _sourcePathDisplay;
 
-    /// <summary>Full target path (the table shows it relative to the destination).</summary>
+    /// <summary>Full target path (the table shows it relative to the destination), or the path in the torrent.</summary>
     [ObservableProperty]
     private string _fullTargetPath;
 
@@ -238,7 +251,7 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     public (int DiscNum, int DiscTotal, string RawLabel) DiskSortKey { get; private set; }
 
     /// <summary>Number of files transferred with the file of the row: the sort key of the column of related files.</summary>
-    public int RelatedCount => Item.RelatedItems.Count;
+    public int RelatedCount => Item.Torrent is { } release ? release.Files.Count - 1 : Item.RelatedItems.Count;
 
     private IReadOnlyList<PreviewRelatedFile>? _relatedFiles;
 
@@ -288,11 +301,10 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
         _searchCategory = null;
         _searchDat = null;
 
-        SourceName = !string.IsNullOrEmpty(Item.ArchiveMember)
-            ? Item.ArchiveMember
-            : Path.GetFileName(Item.SourcePath);
+        SourceName = SourceNameOf(Item);
 
-        Crc32Text = !string.IsNullOrEmpty(Item.Crc32) ? Item.Crc32.ToUpperInvariant() : "-";
+        // The CRC32 of the DAT is not one of the file of a torrent, which nothing has read
+        Crc32Text = Item.Torrent is null && !string.IsNullOrEmpty(Item.Crc32) ? Item.Crc32.ToUpperInvariant() : "-";
         (DetailChecksumLabel, DetailChecksumText) = GetDetailChecksum(Item);
         MameSetText = Item.MameSet is { } mameSet ? FormatMameSet(mameSet, parsed.Machine, _localization) : string.Empty;
         DetailChdText = Item.Chd is { } chd ? FormatChd(chd, _localization) : string.Empty;
@@ -316,9 +328,9 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
         LanguagesDisplay = FormatItemLanguages(parsed);
         CountriesDisplay = FormatItemCountries(parsed);
 
-        TargetPathDisplay = FormatTarget(Item.FinalTargetPath ?? Item.TargetPath);
+        TargetPathDisplay = Item.Torrent is { } release ? release.MainFile.FullPath : FormatTarget(Item.FinalTargetPath ?? Item.TargetPath);
 
-        RelatedCountText = Item.RelatedItems.Count > 0 ? Item.RelatedItems.Count.ToString(CultureInfo.InvariantCulture) : string.Empty;
+        RelatedCountText = RelatedCount > 0 ? RelatedCount.ToString(CultureInfo.InvariantCulture) : string.Empty;
         DatDisplay = Item.DatName ?? string.Empty;
         DetailDatText = Item.DatName is not { } datName
             ? string.Empty
@@ -341,8 +353,11 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
             : statusLabel;
         StatusLabel = statusLabel;
         StatusReasonText = reason;
-        SourcePathDisplay = FormatDetailSourcePath(Item);
-        FullTargetPath = Item.FinalTargetPath ?? Item.TargetPath ?? string.Empty;
+        SourcePathDisplay = Item.Torrent is null ? FormatDetailSourcePath(Item) : Item.DatGameName ?? string.Empty;
+        FullTargetPath = Item.Torrent is null ? Item.FinalTargetPath ?? Item.TargetPath ?? string.Empty : TargetPathDisplay;
+        DetailBetterVersionText = TorrentRelease.BetterVersionOf(Item) is { } better
+            ? _localization.Tr("panel4.detail_better_version_text", ("name", better))
+            : string.Empty;
 
         Status = Item.Status;
         ChangeDescription = _localization.Format(_changeMessage);
@@ -525,6 +540,17 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     /// </summary>
     public static string FormatRelatedFilesBadge(ProcessItem item, ILocalizationService localization)
     {
+        if (item.Torrent is { } release)
+        {
+            // Files, not tracks: some of them may only go with the disc
+            return release.Files.Count switch
+            {
+                1 => string.Empty,
+                2 => localization.Tr("preview.related_badge", ("parts", localization.Tr("preview.related_files_one"))),
+                var count => localization.Tr("preview.related_badge", ("parts", localization.Tr("preview.related_files", ("count", count - 1))))
+            };
+        }
+
         if (item.RelatedItems.Count == 0)
         {
             return string.Empty;
@@ -557,12 +583,17 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
 
     private IReadOnlyList<PreviewRelatedFile> BuildRelatedFiles()
     {
-        if (Item.RelatedItems.Count == 0)
+        if (RelatedCount == 0)
         {
             return [];
         }
 
         var isEn = !string.Equals(_localization.CurrentLocale, "fr", StringComparison.OrdinalIgnoreCase);
+        if (Item.Torrent is { } release)
+        {
+            return release.OtherFiles.Select(f => new PreviewRelatedFile(f.Path[^1], FormatBytes(f.Size, isEn), f.FullPath, string.Empty)).ToList();
+        }
+
         return Item.RelatedItems
             .Select(rel => new PreviewRelatedFile(
                 rel.DisplayName,
@@ -727,6 +758,11 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     /// </summary>
     public static (string Label, string Text) GetDetailChecksum(ProcessItem item)
     {
+        if (item.Torrent is not null)
+        {
+            return (string.Empty, string.Empty);
+        }
+
         if (item.Chd is { Sha1.Length: > 0 } chd)
         {
             return ("SHA-1", chd.Sha1.ToLowerInvariant());
@@ -866,57 +902,47 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
         return chd.IsDifferential ? $"{line}{Environment.NewLine}{localization.Tr("preview.tooltip_chd_differential")}" : line;
     }
 
+    /// <summary>Name of a file as its source gives it: the member of an archive, never the archive; for a game of a torrent, its file.</summary>
+    private static string SourceNameOf(ProcessItem item) =>
+        item.Torrent is { } release ? release.MainFile.Path[^1]
+        : !string.IsNullOrEmpty(item.ArchiveMember) ? item.ArchiveMember
+        : Path.GetFileName(item.SourcePath);
+
     public static string BuildItemTooltip(ProcessItem item, ILocalizationService localization)
     {
         // French writes sizes in octets (o, Ko, Mo, Go); the other languages in bytes (B, KB, MB, GB)
         var isEn = !string.Equals(localization.CurrentLocale, "fr", StringComparison.OrdinalIgnoreCase);
-        var lines = new List<string>(8)
-        {
-            !string.IsNullOrEmpty(item.ArchiveMember)
-                ? item.ArchiveMember
-                : Path.GetFileName(item.SourcePath)
-        };
+        var lines = new List<string>(8) { SourceNameOf(item) };
+        List<(string Name, long Size)> related = item.Torrent is { } release
+            ? [.. release.OtherFiles.Select(f => (f.Path[^1], f.Size))]
+            : [.. item.RelatedItems.Select(rel => (SourceNameOf(rel), rel.FileSize))];
 
-        var totalBytes = item.FileSize + item.RelatedItems.Sum(r => r.FileSize);
+        var totalBytes = item.Torrent?.Size ?? item.FileSize + related.Sum(r => r.Size);
         if (totalBytes > 0)
         {
             lines.Add(localization.Tr("preview.tooltip_size", ("size", FormatBytes(totalBytes, isEn))));
         }
 
-        if (!string.IsNullOrEmpty(item.Crc32))
+        if (item.Torrent is null && !string.IsNullOrEmpty(item.Crc32))
         {
             lines.Add($"CRC32 : {item.Crc32.ToUpperInvariant()}");
         }
 
-        if (item.RelatedItems.Count > 0)
+        if (related.Count > 0)
         {
-            var compMsg = item.RelatedItems.Count == 1
+            lines.Add(related.Count == 1
                 ? localization.Tr("preview.companion_file_single")
-                : localization.Tr("preview.companion_files_count", ("count", item.RelatedItems.Count));
-            lines.Add(compMsg);
+                : localization.Tr("preview.companion_files_count", ("count", related.Count)));
 
-            if (item.RelatedItems.Count <= 10)
+            var shown = related.Count <= 10 ? related.Count : 8;
+            foreach (var (name, size) in related.Take(shown))
             {
-                foreach (var rel in item.RelatedItems)
-                {
-                    var relName = !string.IsNullOrEmpty(rel.ArchiveMember)
-                        ? rel.ArchiveMember
-                        : Path.GetFileName(rel.SourcePath);
-                    var relSize = rel.FileSize > 0 ? $" ({FormatBytes(rel.FileSize, isEn)})" : string.Empty;
-                    lines.Add($"  • {relName}{relSize}");
-                }
+                lines.Add($"  • {name}{(size > 0 ? $" ({FormatBytes(size, isEn)})" : string.Empty)}");
             }
-            else
+
+            if (shown < related.Count)
             {
-                foreach (var rel in item.RelatedItems.Take(8))
-                {
-                    var relName = !string.IsNullOrEmpty(rel.ArchiveMember)
-                        ? rel.ArchiveMember
-                        : Path.GetFileName(rel.SourcePath);
-                    var relSize = rel.FileSize > 0 ? $" ({FormatBytes(rel.FileSize, isEn)})" : string.Empty;
-                    lines.Add($"  • {relName}{relSize}");
-                }
-                lines.Add($"  ... (+ {item.RelatedItems.Count - 8})");
+                lines.Add($"  ... (+ {related.Count - shown})");
             }
         }
 
@@ -949,7 +975,12 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
             lines.Add(localization.Tr("preview.tooltip_identified_by_name", ("game", item.DatGameName ?? string.Empty)));
         }
 
-        var target = item.FinalTargetPath ?? item.TargetPath;
+        if (TorrentRelease.BetterVersionOf(item) is { } better)
+        {
+            lines.Add(localization.Tr("preview.tooltip_better_version", ("name", better)));
+        }
+
+        var target = item.Torrent?.MainFile.FullPath ?? item.FinalTargetPath ?? item.TargetPath;
         if (!string.IsNullOrEmpty(target))
         {
             lines.Add(target);

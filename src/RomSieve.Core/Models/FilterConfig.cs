@@ -207,6 +207,13 @@ public sealed class FilterConfig
     public bool ScanArchives { get; set; } = true;
     public bool DetectCopierHeaders { get; set; } = true;
 
+    internal FilterConfig WithoutManualChoices()
+    {
+        var copy = (FilterConfig)MemberwiseClone();
+        copy.Manual1G1RWinners = new Dictionary<string, string>(StringComparer.Ordinal);
+        return copy;
+    }
+
     /// <summary>The 1G1R deduplication relies on the language filter: turns it on with the 1G1R.</summary>
     public void NormalizeDefaults()
     {

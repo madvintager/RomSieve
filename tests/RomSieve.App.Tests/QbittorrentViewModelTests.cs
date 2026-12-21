@@ -377,9 +377,11 @@ public sealed class QbittorrentViewModelTests : IDisposable
         await vm.ConnectAsync();
         vm.NeedsChoice.Should().BeFalse();
         vm.NeedsCloseConfirmation.Should().BeTrue();
+        vm.HasChoiceThere.Should().BeFalse();
 
         await vm.SendAsync();
 
+        vm.HasChoiceThere.Should().BeTrue();
         var torrent = fake.Torrents.Should().ContainSingle().Subject;
         torrent.Checked.Should().Equal("Set/Space Quest (France).zip");
         torrent.State.Should().Be("stoppedDL");
@@ -445,6 +447,7 @@ public sealed class QbittorrentViewModelTests : IDisposable
         vm.SendCommand.CanExecute(null).Should().BeFalse("nothing would change");
         vm.ChangesText.Should().Be("Torrent déjà présent, en cours, dans /downloads\nRien à changer : la sélection est déjà la bonne.");
         vm.NeedsCloseConfirmation.Should().BeFalse("qBittorrent already has the choice");
+        vm.HasChoiceThere.Should().BeTrue();
     }
 
     [Theory]
@@ -525,6 +528,7 @@ public sealed class QbittorrentViewModelTests : IDisposable
         _logs.Should().ContainSingle().Which.Level.Should().Be(LogLevel.Warn);
         vm.SendTooltip.Should().Be("Testez d'abord la connexion.");
         vm.NeedsCloseConfirmation.Should().BeTrue();
+        vm.HasChoiceThere.Should().BeTrue("the torrent was added with its files");
 
         fake.Intercept = null;
         await vm.ConnectAsync();

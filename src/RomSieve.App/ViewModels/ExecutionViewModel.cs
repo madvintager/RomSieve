@@ -39,6 +39,8 @@ public sealed partial class ExecutionViewModel : ViewModelBase
     private readonly Func<Task> _saveConfiguration;
     private readonly Action<int> _showResults;
     private readonly string _runLogDirectory;
+    private readonly Func<TorrentFileList?> _getTorrent;
+    private readonly Func<Task> _sourceSimulated;
 
     private CancellationTokenSource? _operationCts;
 
@@ -57,6 +59,13 @@ public sealed partial class ExecutionViewModel : ViewModelBase
     /// <param name="captureSettings">Reads the options of the settings steps, to know whether they changed since the last simulation.</param>
     /// <param name="saveConfiguration">Saves <c>config.json</c> before a real sort.</param>
     /// <param name="showResults">Shows the results, on the preview table (0) or on the log (1).</param>
+    /// <param name="getTorrent">
+    /// The torrent open (<see cref="TorrentSessionViewModel"/>), simulated in place of the source; <c>null</c>, or a function
+    /// that returns it, when there is none.
+    /// </param>
+    /// <param name="sourceSimulated">
+    /// Called once a simulation of the source ended normally and nothing runs any more; <c>null</c> when nothing follows it.
+    /// </param>
     public ExecutionViewModel(
         ISortProcessorService processorService,
         IOperationJournalService journalService,
@@ -68,7 +77,9 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         Func<SortSettings> captureSettings,
         Func<Task> saveConfiguration,
         Action<int> showResults,
-        string runLogDirectory)
+        string runLogDirectory,
+        Func<TorrentFileList?>? getTorrent = null,
+        Func<Task>? sourceSimulated = null)
     {
         _processorService = processorService;
         _journalService = journalService;
@@ -81,6 +92,8 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         _saveConfiguration = saveConfiguration;
         _showResults = showResults;
         _runLogDirectory = runLogDirectory;
+        _getTorrent = getTorrent ?? (() => null);
+        _sourceSimulated = sourceSimulated ?? (() => Task.CompletedTask);
 
         _statusSource = LocalizedMessage.Create("panel4.status_ready");
         _rawStatusMessage = localization.Format(_statusSource);
@@ -95,6 +108,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             {
                 OnPropertyChanged(nameof(IsReadingDatFolder));
                 OnPropertyChanged(nameof(CanStartOperation));
+                OnPropertyChanged(nameof(CanStartSort));
                 OnPropertyChanged(nameof(CanRunPrimaryAction));
                 OnPropertyChanged(nameof(PrimaryActionTooltip));
                 PrimaryActionCommand.NotifyCanExecuteChanged();
@@ -118,6 +132,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartOperation))]
+    [NotifyPropertyChangedFor(nameof(CanStartSort))]
     [NotifyPropertyChangedFor(nameof(CanStopOperation))]
     [NotifyPropertyChangedFor(nameof(CanUndoLastSort))]
     [NotifyPropertyChangedFor(nameof(CanRunPrimaryAction))]
@@ -192,6 +207,13 @@ public sealed partial class ExecutionViewModel : ViewModelBase
     /// (<see cref="DirectoriesViewModel.IsReadingDatFolder"/>), whose DATs to check are not known yet.
     /// </summary>
     public bool CanStartOperation => !IsRunning && !IsReadingDatFolder;
+
+    /// <summary>Whether a sort can start: as a simulation, but never from a torrent, whose files are not on the disk.</summary>
+    public bool CanStartSort => CanStartOperation && !IsTorrentOpen;
+
+    /// <summary>Whether a torrent is open (<see cref="TorrentSessionViewModel"/>): it is what the next run simulates.</summary>
+    public bool IsTorrentOpen => _getTorrent() is not null;
+
     /// <summary>Whether a folder of DATs is being read (<see cref="DirectoriesViewModel.IsReadingDatFolder"/>).</summary>
     public bool IsReadingDatFolder => _directories.IsReadingDatFolder;
 
@@ -208,6 +230,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
     public string PrimaryActionTooltip =>
         _localization.Tr(IsPipelineRunning ? "panel4.tooltip_stop"
             : IsReadingDatFolder ? "panel4.tooltip_wait_dat_folder"
+            : IsTorrentOpen ? "panel4.tooltip_simulate_torrent"
             : "panel4.tooltip_simulate");
 
     /// <summary>The progress bar, the counters and the remaining time are only shown while an operation runs.</summary>
@@ -217,13 +240,16 @@ public sealed partial class ExecutionViewModel : ViewModelBase
 
     /// <summary>The whole summary (the label may be trimmed), and what it stands for.</summary>
     public string SortSummaryTooltip =>
-        $"{SortSummaryText}{Environment.NewLine}{_localization.Tr("panel4.tooltip_sort_summary")}";
+        $"{SortSummaryText}{Environment.NewLine}{_localization.Tr(IsTorrentOpen ? "panel4.tooltip_torrent_summary" : "panel4.tooltip_sort_summary")}";
 
     public ProcessStats? LastStats { get; private set; }
     public DatCatalog? LastDatCatalog { get; private set; }
     public IReadOnlyList<DatRomEntry> LastMissingRoms => _lastMissingRoms;
     public IReadOnlyList<ProcessItem> LastItems => _lastItems;
     public SortConfig? LastExecutedConfig { get; private set; }
+
+    /// <summary>The last finished simulation of the torrent open, whose items are <see cref="LastItems"/>; <c>null</c> without one.</summary>
+    public TorrentSimulation? LastTorrentSimulation { get; private set; }
 
     /// <summary>
     /// Whether the running operation (or the last one) is a real sort of the simulation that was current at its start,
@@ -300,6 +326,26 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         RefreshSimulationState();
     }
 
+    /// <summary>
+    /// A torrent was opened or closed: the results of the last run are not those of what the next one simulates.
+    /// </summary>
+    public void ForgetResults()
+    {
+        _lastItems = [];
+        _lastMissingRoms = [];
+        LastStats = null;
+        LastDatCatalog = null;
+        LastTorrentSimulation = null;
+        LastExecutedConfig = null;
+        IsDryRunOperation = true;
+        ForgetSimulation();
+        SetStatusMessage(LocalizedMessage.Create("panel4.status_ready"));
+        OnPropertyChanged(nameof(IsTorrentOpen));
+        OnPropertyChanged(nameof(CanStartSort));
+        OnPropertyChanged(nameof(PrimaryActionTooltip));
+        StartSortCommand.NotifyCanExecuteChanged();
+    }
+
     // =========================================================================
     // Last simulation as the reference of the sort
     // =========================================================================
@@ -329,11 +375,26 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         UpdateSortSummary();
     }
 
+    /// <summary>
+    /// Options that change nothing in the choice of the files of a torrent, which no source holds and no sort writes: its
+    /// simulation stays current when they change.
+    /// </summary>
+    private static readonly string[] OptionsWithoutEffectOnATorrent =
+        ["source_dir", "extra_source_dirs", "destination_dir", "transfer_mode", "collision_mode", "pattern"];
+
     /// <summary>The options of the settings steps, serialized as in <c>config.json</c>: two equal fingerprints give the same run.</summary>
     private string SettingsFingerprint()
     {
         var data = new SortedDictionary<string, object?>(StringComparer.Ordinal);
         SortSettingsSerializer.Write(_captureSettings(), data);
+        if (IsTorrentOpen)
+        {
+            foreach (var key in OptionsWithoutEffectOnATorrent)
+            {
+                data.Remove(key);
+            }
+        }
+
         return JsonSerializer.Serialize(data);
     }
 
@@ -350,7 +411,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             return;
         }
 
-        SortSummaryText = BuildSummary(config, stats);
+        SortSummaryText = LastTorrentSimulation is null ? BuildSummary(config, stats) : BuildTorrentSummary(_lastItems);
         OnPropertyChanged(nameof(IsSortSummaryVisible));
     }
 
@@ -368,6 +429,11 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             return null;
         }
 
+        if (LastTorrentSimulation is not null)
+        {
+            return BuildTorrentSummary(written, gameCount);
+        }
+
         var stats = _processorService.RecomputeStats(written);
         var summary = BuildSummary(config, stats, gameCount, requiredSets, isPartOfSimulation);
         var oversized = Fat32Limit.FindOversizedOutputFiles(written, config).Count;
@@ -380,6 +446,30 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             ? _localization.Tr("panel4.summary_partial_space", ("summary", summary), ("available", SizeFormatting.Format(_localization, shortfall.AvailableBytes)))
             : summary;
     }
+
+    /// <summary>
+    /// The files to download of the torrent open: those of the games <paramref name="items"/> keep, each counted once, with
+    /// the number of games when some are unchecked (<paramref name="partialGameCount"/>).
+    /// </summary>
+    private string BuildTorrentSummary(IEnumerable<ProcessItem> items, int? partialGameCount = null)
+    {
+        var files = TorrentRelease.FilesOf(items.Where(it => it.Status == FileStatus.Valid)).ToList();
+        if (files.Count == 0)
+        {
+            return _localization.Tr("panel4.summary_torrent_nothing");
+        }
+
+        var text = CountText("panel4.summary_one_file", "panel4.summary_files", files.Count);
+        if (partialGameCount is { } gameCount)
+        {
+            text = _localization.Tr("panel4.summary_games_files", ("games", CountText("panel4.summary_one_game", "panel4.summary_games", gameCount)), ("files", text));
+        }
+
+        return _localization.Tr("panel4.summary_torrent", ("files", text), ("size", SizeFormatting.Format(_localization, files.Sum(f => f.Size))));
+    }
+
+    private string CountText(string oneKey, string manyKey, int count) =>
+        count == 1 ? _localization.Tr(oneKey) : _localization.Tr(manyKey, ("count", count));
 
     /// <summary>Test hook replacing the room left on the volume of the destination (<see cref="DestinationSpace.GetAvailableBytes"/>).</summary>
     internal Func<string, long?>? AvailableBytesOf { get; set; }
@@ -422,9 +512,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             return _localization.Tr("panel4.summary_nothing", ("dest", destination));
         }
 
-        var files = stats.ValidCount == 1
-            ? _localization.Tr("panel4.summary_one_file")
-            : _localization.Tr("panel4.summary_files", ("count", stats.ValidCount));
+        var files = CountText("panel4.summary_one_file", "panel4.summary_files", stats.ValidCount);
         if (unmatched > 0)
         {
             files = unmatched == 1
@@ -443,9 +531,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         };
         if (partialGameCount is > 0 and var gameCount)
         {
-            var games = gameCount == 1
-                ? _localization.Tr("panel4.summary_one_game")
-                : _localization.Tr("panel4.summary_games", ("count", gameCount));
+            var games = CountText("panel4.summary_one_game", "panel4.summary_games", gameCount);
             if (requiredSets is { Count: > 0 })
             {
                 games = _localization.Tr("panel4.summary_games_and_required", ("games", games), ("required", DescribeRequiredSets(requiredSets)));
@@ -479,7 +565,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanStartOperation))]
     public Task SimulateAsync() => ExecuteOperationAsync(isDryRun: true);
 
-    [RelayCommand(CanExecute = nameof(CanStartOperation))]
+    [RelayCommand(CanExecute = nameof(CanStartSort))]
     public Task StartSortAsync() => ExecuteOperationAsync(isDryRun: false);
 
     /// <summary>
@@ -545,18 +631,46 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             return null;
         }
 
+        return await WarnOfMissingDatAsync(_directories.DatFilePath?.Trim() ?? string.Empty) ? null : _buildConfig();
+    }
+
+    /// <summary>
+    /// Builds the configuration of the simulation of a torrent, which needs neither a source nor a destination, but a DAT
+    /// that names its games. Returns <c>null</c> and shows a warning without one, or for a MAME DAT and software lists.
+    /// </summary>
+    private async Task<SortConfig?> TryBuildTorrentConfigAsync()
+    {
         var datText = _directories.DatFilePath?.Trim() ?? string.Empty;
-        if (!string.IsNullOrEmpty(datText) && !File.Exists(datText) && !Directory.Exists(datText))
+        var error = datText.Length == 0 ? "torrent.dat_needed"
+            : _directories.EffectiveConvention.IsMameSets() ? "torrent.mame_not_supported"
+            : null;
+        if (error is not null)
         {
-            await _dialogService.ShowWarningAsync(
-                _localization.Tr("dialog.error_title"),
-                _localization.Tr("dialog.error_dat_not_found", ("path", datText)));
+            await _dialogService.ShowWarningAsync(_localization.Tr("dialog.error_title"), _localization.Tr(error));
             return null;
         }
 
-        return _buildConfig();
+        return await WarnOfMissingDatAsync(datText) ? null : _buildConfig();
     }
 
+    /// <summary>Tells that the DAT chosen is not there any more, if so.</summary>
+    private async Task<bool> WarnOfMissingDatAsync(string datText)
+    {
+        if (string.IsNullOrEmpty(datText) || File.Exists(datText) || Directory.Exists(datText))
+        {
+            return false;
+        }
+
+        await _dialogService.ShowWarningAsync(
+            _localization.Tr("dialog.error_title"),
+            _localization.Tr("dialog.error_dat_not_found", ("path", datText)));
+        return true;
+    }
+
+    /// <summary>
+    /// Simulates or sorts the source; while a torrent is open, simulates it, and refuses to sort whoever asks: a sort would
+    /// read the source, which is not what the table shows.
+    /// </summary>
     public async Task ExecuteOperationAsync(bool isDryRun, PartialSortRequest? partial = null)
     {
         // A partial sort chooses among the rows of the last simulation: they must still be what the sort would do
@@ -575,13 +689,20 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             return;
         }
 
-        var config = await TryBuildConfigAsync();
+        var torrent = _getTorrent();
+        if (torrent is not null && !isDryRun)
+        {
+            await _dialogService.ShowWarningAsync(_localization.Tr("dialog.error_title"), _localization.Tr("panel4.tooltip_torrent_no_sort"));
+            return;
+        }
+
+        var config = await (torrent is null ? TryBuildConfigAsync() : TryBuildTorrentConfigAsync());
         if (config is null)
         {
             return;
         }
 
-        if (SortConfigValidator.FindMissingSource(config) is { } missingSource)
+        if (torrent is null && SortConfigValidator.FindMissingSource(config) is { } missingSource)
         {
             await _dialogService.ShowWarningAsync(
                 _localization.Tr("dialog.error_title"),
@@ -590,7 +711,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         }
 
         // The CHD folder only matters to a MAME run: the effective convention says so (that of the DAT, read at its choice)
-        if (SortConfigValidator.GetError(config, isMameRun: _directories.IsMameConvention) is { } folderError)
+        if (torrent is null && SortConfigValidator.GetError(config, isMameRun: _directories.IsMameConvention) is { } folderError)
         {
             await _dialogService.ShowWarningAsync(
                 _localization.Tr("dialog.error_title"),
@@ -627,10 +748,16 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         _lastMissingRoms.Clear();
         LastDatCatalog = null;
         LastStats = null;
+        LastTorrentSimulation = null;
         // Each simulation or sort starts on an empty log panel, so that its lines never mix with those of the run before
         // (the file of each run keeps them all)
         _log.Clear();
         BeginRunLog(LocalizedMessage.Create(isDryRun ? "action.dry_run" : "action.sort_execution"));
+        if (torrent is not null)
+        {
+            _log.Append(LogLevel.Info, LocalizedMessage.Create("torrent.banner_title", ("name", torrent.Name)));
+        }
+
         RunStarting?.Invoke(this, EventArgs.Empty);
 
         ProgressPercentage = 0;
@@ -727,20 +854,13 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             processedItemsSoFar.Enqueue(item);
         });
 
-        try
+        var isSourceSimulated = false;
+        TorrentSimulation? torrentSimulation = null;
+        async Task<SortExecutionResult> RunAsync()
         {
-            var result = useUiDispatcher
-                ? await Task.Run(
-                    () => _processorService.ExecuteAsync(
-                        config,
-                        isDryRun: isDryRun,
-                        progress: progressReporter,
-                        logProgress: logReporter,
-                        itemProcessed: itemReporter,
-                        cancellationToken: token,
-                        selection: partial?.Selection),
-                    token)
-                : await _processorService.ExecuteAsync(
+            if (torrent is null)
+            {
+                return await _processorService.ExecuteAsync(
                     config,
                     isDryRun: isDryRun,
                     progress: progressReporter,
@@ -748,6 +868,17 @@ public sealed partial class ExecutionViewModel : ViewModelBase
                     itemProcessed: itemReporter,
                     cancellationToken: token,
                     selection: partial?.Selection);
+            }
+
+            torrentSimulation = await _processorService.SimulateTorrentAsync(config, torrent, progressReporter, logReporter, token);
+
+            // The ROMs the torrent lacks are not those the collection lacks: they make no Miss List
+            return new SortExecutionResult(torrentSimulation.Stats, torrentSimulation.Items, [], torrentSimulation.DatCatalog);
+        }
+
+        try
+        {
+            var result = useUiDispatcher ? await Task.Run(RunAsync, token) : await RunAsync();
 
             if (useUiDispatcher)
             {
@@ -762,7 +893,9 @@ public sealed partial class ExecutionViewModel : ViewModelBase
                 return;
             }
 
+            LastTorrentSimulation = torrentSimulation;
             OnOperationFinished(result);
+            isSourceSimulated = isDryRun && torrent is null;
 
             // A sort that stopped before its end (full destination, journal that cannot be written) says why at once:
             // the log alone could go unnoticed
@@ -799,6 +932,12 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             IsPipelineRunning = false;
             IsStopRequested = false;
             RefreshSimulationState();
+        }
+
+        // Once nothing runs any more: the answer of the user may change the rows of the table
+        if (isSourceSimulated)
+        {
+            await _sourceSimulated();
         }
     }
 
@@ -971,8 +1110,12 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             return;
         }
 
-        // The undo puts files back in the source: the last simulation no longer describes it
-        ForgetSimulation();
+        // The undo puts files back in the source: the last simulation no longer describes it, unless it is that of a torrent
+        if (!IsTorrentOpen)
+        {
+            ForgetSimulation();
+        }
+
         _showResults(1);
         BeginRunLog(LocalizedMessage.Create("undo.title"));
         IsRunning = true;

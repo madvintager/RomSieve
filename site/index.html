@@ -46,7 +46,7 @@
     "featureList": [
       "ROMs sorted against TOSEC, No-Intro, Redump and MAME DATs",
       "One release per game (1G1R), in your languages",
-      "The files of a torrent chosen before the download, and checked in qBittorrent",
+      "The games of a torrent shown and chosen before the download, and checked in qBittorrent",
       "IPS, UPS, BPS, xdelta and PPF patches applied",
       "ROM folders for Batocera, RetroPie, ES-DE, Recalbox and MiSTer",
       "The releases RetroAchievements recognizes"
@@ -107,8 +107,8 @@
         <ol class="steps">
           <li><strong>A torrent and its DAT</strong>The <code>.torrent</code> file of a set, with its No-Intro, Redump
             or TOSEC DAT, or a whole pack of DATs.</li>
-          <li><strong>Your choice, before the download</strong>Your filters, languages and 1G1R applied to the names of
-            its files.</li>
+          <li><strong>Your choice, before the download</strong>Your filters, languages and 1G1R applied to its games,
+            then your own choices in the table.</li>
           <li><strong>Checked in qBittorrent</strong>Only these files, the torrent left stopped for you to start. Or a
             list for aria2.</li>
           <li><strong>Sorted once complete</strong>Files still downloading wait; the others are identified by their
@@ -141,6 +141,26 @@
 
         <div class="feature flip">
           <div class="feature-text">
+            <h3>Every game shown, every choice yours</h3>
+            <p>The games of the torrent fill the same table as your own collection, before you download anything.</p>
+            <ul>
+              <li>Each release with its status, and the filter or the 1G1R criterion that decided it.</li>
+              <li>Another release you like better? A right click keeps it in place of the winner.</li>
+              <li>A game you do not want? Uncheck it, or only download what a search shows.</li>
+              <li>A setting changed? Simulate again: your choices stay.</li>
+              <li>The files to download and their size, updated at each choice.</li>
+            </ul>
+            <p class="more"><a href="guide/en/exports.html#the-games-of-the-torrent-in-the-table">The games of the torrent in the table</a></p>
+          </div>
+          <picture class="screenshot">
+            <source type="image/webp" srcset="images/torrent_table_dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/torrent_table.webp" width="1200" height="750" loading="lazy"
+              alt="The games of a torrent in the simulation table: a release forced, a game unchecked, and the Download button">
+          </picture>
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
             <h3>Checked in qBittorrent for you</h3>
             <p>One click gives the choice to qBittorrent 5.0 or later, through its web interface: on this computer, on a
               NAS or in Docker. You see what will change there before anything does.</p>
@@ -163,7 +183,7 @@
           </picture>
         </div>
 
-        <div class="feature">
+        <div class="feature flip">
           <div class="feature-text">
             <h3>Games renamed since the torrent</h3>
             <p>A DAT moves on after a torrent is made, and a game whose title has changed is unknown to it. RomSieve
@@ -186,7 +206,7 @@
 <span class="added">2002 FIFA World Cup (France).zip</span>               <span class="dat">← its name of today</span></pre>
         </div>
 
-        <div class="feature flip">
+        <div class="feature">
           <div class="feature-text">
             <h3>From the download to the collection</h3>
             <p>Once the files are there, add their folder as a source and sort as usual, while the download goes on.</p>

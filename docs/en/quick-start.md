@@ -14,7 +14,9 @@ The column on the left of the window follows the steps of this page: **Collectio
   system (recycle bins, `System Volume Information`, `Thumbs.db`...) are skipped; so are the folders that cannot be read
   and the links to a folder, which the log reports, and the [files still being
   downloaded](exports.md#sorting-what-was-downloaded). To sort several folders together, see
-  [Several sources](#several-sources).
+  [Several sources](#several-sources). Files you have not downloaded yet? With a DAT, **Open a torrent…** first shows the
+  games of a torrent, to only download those you will keep: see
+  [Files to download from a torrent](exports.md#files-to-download-from-a-torrent-no-source).
 * In the **Output** step, **Destination** frame: the folder where the sorted tree will be built. Prefer an **empty** folder
   for a first try.
 

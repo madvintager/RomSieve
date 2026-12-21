@@ -64,6 +64,9 @@ public static class AppServiceCollectionExtensions
                 PatchLinkService.PathNextTo(configFilePath),
                 sp.GetRequiredService<IChecksumService>(),
                 sp.GetRequiredService<ICrcCacheService>())));
+            services.Replace(ServiceDescriptor.Singleton<ITorrentChoiceService>(sp => new TorrentChoiceService(
+                TorrentChoiceService.PathNextTo(configFilePath),
+                sp.GetRequiredService<IGameKeyService>())));
             services.Replace(ServiceDescriptor.Singleton<IRetroAchievementsService>(sp => new RetroAchievementsService(
                 RetroAchievementsService.CachePathNextTo(sp.GetRequiredService<ICrcCacheService>().CachePath),
                 RetroAchievementsService.KeyPathNextTo(configFilePath),
@@ -101,6 +104,7 @@ public static class AppServiceCollectionExtensions
             provider.GetRequiredService<IRetroAchievementsService>(),
             provider.GetRequiredService<ITorrentReader>(),
             provider.GetRequiredService<IQbittorrentService>(),
+            provider.GetRequiredService<ITorrentChoiceService>(),
             configFilePath);
     }
 }

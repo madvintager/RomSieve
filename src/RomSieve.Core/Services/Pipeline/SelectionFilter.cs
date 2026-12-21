@@ -35,7 +35,7 @@ public sealed class SelectionFilter
     public static bool IsReleaseWritten(ProcessItem item) => IsWritten(item.ReleaseStatus ?? item.Status, item);
 
     private static bool IsWritten(FileStatus status, ProcessItem item) =>
-        status == FileStatus.Valid || (status == FileStatus.Unmatched && !item.IsNotIsolated);
+        status == FileStatus.Valid || (status == FileStatus.Unmatched && !item.IsNotIsolated && item.Torrent is null);
 
     /// <summary>
     /// Selection unit of a file: its game (canonical game key) when it belongs to it (<see cref="BelongsToGameUnit"/>),

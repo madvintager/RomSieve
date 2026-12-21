@@ -1,8 +1,8 @@
 # Exports
 
 Le menu **Exporter**, à droite de la barre d'actions, est disponible après une simulation ou un tri, et dès qu'un
-fichier DAT est choisi pour le DAT filtré du catalogue, l'audit du catalogue et le choix des fichiers d'un torrent. Ses
-premières entrées exportent les résultats de la dernière exécution ; les trois dernières, sous un trait, n'ont besoin que
+fichier DAT est choisi pour le DAT filtré et l'audit du catalogue. Ses
+premières entrées exportent les résultats de la dernière exécution ; les deux dernières, sous un trait, n'ont besoin que
 du DAT. Chacune n'est active que si son export est possible, et
 le menu lui-même dès que l'une d'elles l'est. Aucun export n'est jamais écrit sur le DAT lu : choisir son fichier
 comme cible est refusé, pour que le DAT reste entier.
@@ -167,18 +167,25 @@ environ une minute et 1 Go ; décochez des DAT dans **Choisir les DAT…** pour 
 
 ## Choix dans un torrent (sans source)
 
-L'entrée **Fichiers à télécharger d'un torrent (sans source)...** choisit, parmi les fichiers d'un torrent, ceux que vos
-réglages gardent, **avant de les télécharger** : un torrent qui contient un set entier donne la liste des fichiers utiles, une
-seule version par jeu par exemple. Le choix se fait d'après les noms que donne le fichier `.torrent` et d'après le DAT ;
-RomSieve ne télécharge rien. Il écrit la liste de ces fichiers, sans accéder au réseau, ou les coche dans votre
-qBittorrent, seulement quand vous le lui demandez. L'entrée est disponible dès qu'un DAT est choisi à l'étape Collection,
-sans simulation.
+RomSieve choisit, parmi les fichiers d'un torrent, ceux que vos réglages gardent, **avant de les télécharger** : d'un
+torrent qui contient un set entier, une seule version par jeu par exemple. Il montre ses jeux dans le
+[tableau de simulation](simulation-table.md), comme ceux d'une source ordinaire : vous voyez pourquoi une version l'emporte, vous
+pouvez en préférer une autre ou laisser un jeu de côté, puis vous donnez le résultat à aria2, à un autre logiciel ou à
+qBittorrent. Le choix se fait d'après les noms que donne le fichier `.torrent` et d'après le DAT ; RomSieve ne télécharge
+rien et n'accède pas au réseau, sauf à votre qBittorrent quand vous le lui demandez.
 
-1. Choisissez le DAT du set à l'étape **Collection**, et vos filtres, vos langues et vos pays comme pour un tri.
-2. **Exporter** → **Fichiers à télécharger d'un torrent (sans source)...**, puis choisissez le fichier `.torrent`. Un
-   lien magnet ne contient pas la liste des fichiers : il faut le fichier lui-même. Un torrent qui
-   n'existe qu'en version 2 du format est refusé.
-3. Dites ce que deviennent les fichiers choisis, une liste (un fichier `.txt`, dans les deux formes) ou qBittorrent :
+![Un torrent ouvert, avec une version forcée et un jeu décoché](../images/fr/torrent_table.png)
+
+1. Choisissez le DAT du set à l'étape **Collection**, et vos filtres, vos langues et vos pays comme pour un tri. Ni source
+   ni destination ne sont nécessaires.
+2. **Ouvrir un torrent…**, dans le cadre **Source** de l'étape **Collection**, puis choisissez le fichier `.torrent`.
+   Un lien magnet ne contient pas la liste des fichiers : il faut le fichier lui-même. Un torrent qui n'existe qu'en
+   version 2 du format est refusé.
+3. Vérifiez les jeux dans le tableau, et changez ce qui ne vous convient pas (voir
+   [Les jeux du torrent dans le tableau](#les-jeux-du-torrent-dans-le-tableau)). En bas de la fenêtre, une phrase dit ce qui
+   est à télécharger : le nombre de fichiers et leur taille.
+4. Cliquez sur **Télécharger…**, à la place du bouton de tri, et dites ce que deviennent les fichiers : une liste (un fichier
+   `.txt`, dans les deux formes) ou qBittorrent.
    * **Pour aria2** : une liste à donner à [aria2](https://aria2.github.io/), qui ne télécharge alors que les fichiers
      choisis : `aria2c --input-file="liste.txt"`. Elle désigne le fichier `.torrent` par son chemin : laissez-le à sa
      place. aria2 enregistre les fichiers dans le dossier où vous lancez la commande, dans un sous-dossier au nom du
@@ -188,16 +195,62 @@ sans simulation.
      logiciel.
    * **Envoyer à qBittorrent** : les coche dans qBittorrent, sur cet ordinateur ou sur un autre. Rien n'est écrit, et
      l'étape suivante n'est pas demandée : voir [Avec qBittorrent](#avec-qbittorrent).
-4. Pour une liste, choisissez où l'écrire, puis s'il faut écrire un **rapport** à côté (même nom, en `.csv`).
-5. Si le torrent contient des fichiers qui ne portent le nom d'aucun jeu du DAT, mais que vos réglages garderaient d'après
+5. Pour une liste, choisissez où l'écrire, puis s'il faut écrire un **rapport** à côté (même nom, en `.csv`).
+6. Si le torrent contient des fichiers qui ne portent le nom d'aucun jeu du DAT, mais que vos réglages garderaient d'après
    leur nom, une fenêtre vous les propose : gardez cochés ceux que vous voulez télécharger (voir
    [Fichiers inconnus du DAT](#fichiers-inconnus-du-dat)), puis **Écrire la liste**, ou **Continuer** vers qBittorrent.
-   **Annuler** arrête le choix sans rien écrire ni envoyer.
 
-Le message de fin donne le nombre de fichiers à télécharger et leur taille, sur ceux du torrent, puis ce qui mérite un
-coup d'œil : fichiers écartés, fichiers que le DAT ne connaît pas, jeux que le torrent n'a pas. Son texte peut être
-sélectionné, pour copier la commande d'aria2. **Arrêter l'export**, dans le pied de fenêtre, interrompt le choix sans
-rien écrire ; quand aucun fichier n'est choisi, rien n'est écrit non plus, et le message dit pourquoi.
+Annuler l'une de ces questions n'écrit ni n'envoie rien, et laisse le tableau tel quel. Le message de fin donne le nombre de
+fichiers à télécharger et leur taille, sur ceux du torrent, puis ce qui mérite un coup d'œil : fichiers écartés, fichiers que
+le DAT ne connaît pas, jeux que le torrent n'a pas. Son texte peut être sélectionné, pour copier la commande d'aria2. Quand
+aucun fichier n'est à télécharger, le message le dit et explique pourquoi.
+
+### Les jeux du torrent dans le tableau
+
+Une ligne est un jeu, avec tous ses fichiers du torrent : les pistes d'un disque et son `.sbi` ne font qu'une ligne. Tout ce
+que permet le [tableau de simulation](simulation-table.md) reste possible, recherche, pastilles de statut et vue groupée par
+jeu comprises.
+
+* **Préférer une autre version** : clic droit sur sa ligne, puis **Retenir cette version comme gagnante 1G1R** ⭐. Elle prend la
+  place de la version retenue. **Rétablir le choix 1G1R automatique pour ce jeu** revient en arrière. RomSieve s'en souvient
+  pour le tri des fichiers reçus : voir [Retrouver ces versions au tri](#retrouver-ces-versions-au-tri).
+* **Laisser un jeu de côté** : décochez-le. **Télécharger…** ne prend que les jeux cochés. La flèche à côté propose aussi
+  **Télécharger toute la simulation…**, sans tenir compte des cases, et **Télécharger les jeux cochés affichés…**, pour ne
+  prendre que ce que montre une recherche.
+* **Chemin dans le torrent** remplace le chemin cible. Le panneau **Détail de la ligne sélectionnée** donne tous les fichiers du
+  jeu et, sous **Meilleure version**, celle du DAT que le torrent n'a pas.
+* Un fichier que le DAT ne connaît pas, ou d'une autre taille que la sienne, est **Non conforme**, avec sa raison. Il ne se
+  coche pas dans le tableau : la fenêtre des [fichiers inconnus](#fichiers-inconnus-du-dat) propose ceux qui le méritent.
+* **Changer un réglage** rend le tableau périmé et grise **Télécharger…**, pour que ce qui part soit toujours ce que vous
+  voyez : cliquez sur **Simuler (Dry-Run)**, qui choisit de nouveau dans le même torrent et garde vos choix.
+* Le bandeau compte les fichiers du torrent. La **Complétude** est la part des ROMs du DAT qu'il contient, d'après leur nom, et
+  le **Volume** donne la taille du torrent, puis celle des fichiers à télécharger. Dans le menu **Exporter**, **Rapport du
+  torrent (CSV)...** écrit ce que devient chaque fichier, avec vos choix ; le DAT de votre collection et la Miss List sont
+  grisés, car rien n'est encore sur votre disque.
+* **Rien ne peut être trié** tant que le torrent est ouvert. **Fermer le torrent**, choisir une autre source ou charger un
+  profil qui en change revient à votre source et vide le tableau. Le torrent ouvert n'est gardé ni dans les réglages ni dans
+  un profil.
+
+### Retrouver ces versions au tri
+
+Le tri des fichiers reçus applique vos filtres comme d'habitude : il écarterait une version forcée qu'ils excluent, une bêta
+par exemple. RomSieve garde donc les versions que vous avez forcées quand la liste est écrite, ou quand le choix est envoyé à
+qBittorrent, et le message de fin nomme celles que le tri écarterait.
+
+Quand vous simulez ensuite le dossier où les fichiers sont arrivés, même plusieurs jours après et torrent fermé, RomSieve y
+reconnaît ces versions, quel que soit le nom de leur fichier. Si le tri doit en écarter une, il vous le demande :
+
+* **Forcer aussi** : elles gagnent le 1G1R de leur jeu ⭐, comme si vous les aviez forcées dans ce tableau, et vous pouvez
+  encore en changer. Comme vos autres choix à la main, elles sont oubliées quand vous fermez RomSieve ou changez de source ;
+  la prochaine simulation de cette source vous reposera alors la question.
+* **Ne pas forcer** : vos filtres et le 1G1R décident. La question ne sera plus posée pour cette source, sauf si vous
+  forcez d'autres versions dans ce torrent et le téléchargez de nouveau.
+* **Annuler** : rien n'est forcé, et la question reviendra à la prochaine simulation.
+
+RomSieve ne force jamais rien sans vous le demander. La question suit une simulation, jamais un tri lancé directement, et
+demande le même fichier DAT que pour le torrent. Un jeu dont vous avez déjà forcé une version dans la source est laissé tel
+quel. Il n'y a pas de question quand le tri garde de lui-même les versions reçues : celle que seul le 1G1R écartait est
+gardée si sa rivale n'est pas dans la source. La [ligne de commande](command-line.md) n'applique pas ces choix.
 
 ### Avec qBittorrent
 
@@ -240,7 +293,7 @@ récent, par son interface web. Rien n'y change avant que vous cliquiez sur **En
 * **Un fichier que qBittorrent a renommé**, parce que son système refuse son nom, n'est pas retrouvé : la fenêtre donne
   son chemin, à copier, et vous le cochez vous-même.
 * **Fermer sans avoir envoyé** perd les cases que vous avez changées dans la fenêtre des fichiers inconnus : RomSieve demande
-  alors confirmation.
+  alors confirmation. Les choix faits dans le tableau restent tant que le torrent est ouvert.
 * **La clé API** est gardée en clair avec l'adresse dans `qbittorrent.json`, à côté des réglages (lisible par vous seul sous
   Linux), jamais dans les réglages ni dans un profil. Elle n'est envoyée qu'à l'adresse avec laquelle elle est gardée :
   changer l'adresse vide le champ. Vers une autre machine en `http://`, elle passe en clair sur le réseau, et la fenêtre le
@@ -266,11 +319,13 @@ En ligne de commande : [Envoi vers qBittorrent](command-line.md#envoi-vers-qbitt
   signale une autre version. La taille d'une archive, d'un CHD ou d'un RVZ n'apprend rien : seul son nom compte.
 * Le 1G1R choisit **parmi les versions que contient le torrent**, comme le ferait un tri du torrent entier. Quand le DAT
   en a une meilleure, le fichier est choisi quand même, et le rapport nomme cette version.
+* La case **1G1R entre les DAT d'une plateforme** compte aussi : un jeu que gardent plusieurs DAT d'une plateforme n'est choisi
+  qu'avec l'un d'eux, comme un tri ne l'écrit qu'une fois.
 * Un fichier d'accompagnement qui porte le nom d'un jeu (un `.sbi`, par exemple) suit son jeu.
 * Un fichier que le DAT ne connaît pas n'est choisi que si vous le demandez : le rapport les liste tous.
 * Avec un [lot de DAT](naming-conventions-and-dats.md#plusieurs-dat), un nom que plusieurs DAT connaissent revient à
-  celui dont son dossier ou le torrent porte le nom, sinon à celui qui connaît le plus de fichiers de son dossier. Si rien ne
-  les départage, le fichier est choisi dès que l'un de ces DAT garde son jeu.
+  celui qui a une ROM de ce nom exact, extension comprise, puis à celui dont son dossier ou le torrent porte le nom, sinon
+  à celui qui connaît le plus de fichiers de son dossier. Si rien ne les départage, le fichier est choisi dès que l'un de ces DAT garde son jeu.
 
 ### Fichiers inconnus du DAT
 
@@ -289,7 +344,7 @@ leur seul nom :
 * ne sont jamais proposés : un fichier sans mention entre parenthèses, un CHD ou un RVZ, que le tri n'identifierait pas, et
   les fichiers d'un dossier que le DAT connaît peu, sans doute d'une autre plateforme.
 
-La fenêtre **Fichiers inconnus du DAT** s'ouvre une fois les autres fichiers choisis, quand il y en a au moins un à
+La fenêtre **Fichiers inconnus du DAT** s'ouvre après **Télécharger…**, une fois les questions posées, quand il y en a au moins un à
 proposer :
 
 * **Proposés** montre ces fichiers, cochés d'avance : décochez ceux que vous ne voulez pas. **Autres fichiers inconnus**
@@ -312,10 +367,10 @@ avez cochés ont `chosen_by_hand`.
 
 * **Une archive qui contient un set entier** n'est qu'un seul fichier du torrent : rien ne peut y être choisi. Quand aucun
   fichier ne porte le nom d'un jeu, le message le dit.
-* **Les DAT MAME et les listes de logiciels** ne sont pas pris en charge, et grisent l'entrée : un set peut contenir les
+* **Les DAT MAME et les listes de logiciels** ne sont pas pris en charge, et grisent **Ouvrir un torrent…** : un set peut contenir les
   jeux d'autres sets, ce qu'un torrent ne dit pas.
-* Les choix 1G1R faits à la main dans la table et le 1G1R entre les DAT d'une plateforme ne comptent pas, comme pour le
-  DAT filtré du catalogue.
+* **Votre collection** n'est pas comparée au torrent : un jeu que vous avez déjà est choisi quand même. Décochez ceux que vous ne
+  voulez pas télécharger de nouveau.
 * Le contenu n'est pas vérifié : c'est le tri qui le fait, sur les fichiers reçus. Le message compte les fichiers choisis
   qu'il n'identifiera pas : un RVZ, que RomSieve ne lit pas, un CHD quand **Identifier les CHD par leur nom** (*Options
   avancées*) est décoché, et un fichier d'accompagnement, absent du DAT.

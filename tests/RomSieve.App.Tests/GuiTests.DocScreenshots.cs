@@ -17,8 +17,8 @@ namespace RomSieve.App.Tests;
 
 /// <summary>
 /// Screenshots of the user guide and of the README (docs/images), taken from a real simulation of a small Amiga TOSEC
-/// collection with its DAT, the France preset and 1G1R, of the preferences window, and of the window of qBittorrent on a
-/// fake one. Only with ROMSIEVE_DOC_CAPTURE_DIR (output folder, usually docs/images) and ROMSIEVE_HEADLESS_SKIA=1
+/// collection with its DAT, the France preset and 1G1R, of the preferences window, of a small torrent of invented games,
+/// and of the window of qBittorrent on a fake one. Only with ROMSIEVE_DOC_CAPTURE_DIR (output folder, usually docs/images) and ROMSIEVE_HEADLESS_SKIA=1
 /// (rendering). English images go to the folder, French ones to its fr/ subfolder; each one exists in the light and the
 /// dark theme (suffix _dark).
 /// </summary>
@@ -271,7 +271,7 @@ public sealed partial class GuiTests
                         Settle(menuWindow);
                         button.Flyout!.ShowAt(button);
                         Settle(menuWindow);
-                        var menu = menuWindow.FindControl<MenuItem>("MenuExportTorrent")!.FindAncestorOfType<MenuFlyoutPresenter>()!;
+                        var menu = menuWindow.FindControl<MenuItem>("MenuExportCatalogAudit")!.FindAncestorOfType<MenuFlyoutPresenter>()!;
 
                         // With the button that opens it, just above or below
                         var region = BoundsIn(menuWindow, menu).Union(BoundsIn(menuWindow, button)).Inflate(8);
@@ -325,6 +325,44 @@ public sealed partial class GuiTests
             }
         });
 
+        // The games of a torrent in the table: a version forced, a game unchecked, and a file the DAT does not know
+        await RunOnUiThreadAsync(async () =>
+        {
+            var (torrent, torrentDat) = CreateDocTorrentSet();
+            var torrentViewModel = CreateViewModel(new ConfigurableDialogService { OnPickOpenFile = (_, _, _) => torrent });
+            torrentViewModel.Directories.DatFilePath = torrentDat;
+            await torrentViewModel.Directories.DatLoadTask;
+            torrentViewModel.Priorities.Apply1G1RPreset("france");
+            var torrentWindow = new MainWindow(torrentViewModel) { Width = 1280, Height = 800 };
+            torrentWindow.Show();
+            try
+            {
+                await torrentViewModel.Torrent.OpenAsync();
+
+                // Laid out before the language changes, as in the application: its texts would else keep their former width
+                Settle(torrentWindow);
+                PreviewItemViewModel Row(string game) => torrentViewModel.AllPreviewItems.Single(r => r.Item.DatGameName == game);
+                torrentViewModel.Force1G1RWinner(Row("Night Harbor (USA)"));
+                torrentViewModel.PartialSort.SetChecked([Row("Puzzle Orchard (Japan)")], false);
+                torrentViewModel.SelectedPreviewItem = null;
+                foreach (var (locale, folder) in new[] { ("en", outputDir), ("fr", Path.Combine(outputDir, "fr")) })
+                {
+                    torrentViewModel.UiLocale = locale;
+                    foreach (var theme in new[] { UiTheme.Light, UiTheme.Dark })
+                    {
+                        torrentViewModel.UiTheme = theme;
+                        Settle(torrentWindow);
+                        Save(RenderWindow(torrentWindow), null, Path.Combine(folder, $"torrent_table{(theme == UiTheme.Dark ? "_dark" : string.Empty)}.png"));
+                    }
+                }
+            }
+            finally
+            {
+                MainWindow.ApplyTheme(UiTheme.Light);
+                torrentWindow.Close();
+            }
+        });
+
         // The window that sends the files chosen in a torrent to qBittorrent: a torrent it already has, with the files
         // of an earlier choice and a few others checked
         await RunOnUiThreadAsync(async () =>
@@ -368,6 +406,37 @@ public sealed partial class GuiTests
                 MainWindow.ApplyTheme(UiTheme.Light);
             }
         });
+    }
+
+    /// <summary>A torrent with an archive per release, of invented games, and its DAT, which lacks one of them.</summary>
+    private (string Torrent, string Dat) CreateDocTorrentSet()
+    {
+        string[] releases =
+        [
+            "Astro Miner (Europe) (En,Fr,De)", "Astro Miner (Japan)", "Astro Miner (USA)",
+            "Castle Keeper (USA)", "Castle Keeper (USA) (Rev 1)",
+            "Deep Reef (France)", "Deep Reef (Japan)",
+            "Forest Run (Europe) (En,Fr)", "Forest Run (USA) (Beta)",
+            "Moon Rally (World)",
+            "Night Harbor (Europe)", "Night Harbor (USA)",
+            "Puzzle Orchard (Japan)",
+            "River Pilot (Europe) (En,Fr,De)", "River Pilot (USA)",
+            "Sky Courier (France)", "Sky Courier (USA)"
+        ];
+        var dat = Path.Combine(_tempDir, "Nintendo - Game Boy.dat");
+        File.WriteAllText(dat, $"""
+            <?xml version="1.0"?>
+            <datafile>
+              <header><name>Nintendo - Game Boy</name><homepage>No-Intro</homepage></header>
+            {string.Join('\n', releases.Select((name, i) => $"  <game name=\"{name}\"><description>{name}</description><rom name=\"{name}.gb\" size=\"262144\" crc=\"{i + 1:x8}\"/></game>"))}
+            </datafile>
+            """);
+        var torrent = Path.Combine(_tempDir, "Game Boy.torrent");
+        File.WriteAllBytes(torrent, TorrentTestEncoder.Encode(TorrentTestEncoder.Torrent(
+            "Game Boy",
+            [.. releases.Append("Glacier Patrol (France)").Order(StringComparer.Ordinal)
+                .Select((name, i) => TorrentTestEncoder.File(name + ".zip", 90_000 + (i * 7_919 % 140_000)))])));
+        return (torrent, dat);
     }
 
     /// <summary>

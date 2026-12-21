@@ -440,6 +440,26 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
             ("name", item.DisplayName)));
     }
 
+    /// <summary>
+    /// Forces several versions at once, those of <paramref name="winners"/> by the key of their game, as
+    /// <see cref="Force1G1RWinner"/> does for one; the 1G1R option stays as it is, a version forced being kept without it.
+    /// </summary>
+    public void Force1G1RWinners(IReadOnlyDictionary<string, string> winners)
+    {
+        if (winners.Count == 0 || _getIsRunning())
+        {
+            return;
+        }
+
+        foreach (var (canonicalKey, name) in winners)
+        {
+            _manual1G1RWinners[canonicalKey] = name;
+        }
+
+        RecalculateGamesInPreview(winners.Keys);
+        Notify1G1ROverrideStateChanged();
+    }
+
     [RelayCommand]
     public void Reset1G1ROverrideForGame(PreviewRowViewModel? row)
     {
@@ -672,6 +692,9 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
     /// <summary>Sources of the last finished simulation shown in the table, which a new simulation can be compared with.</summary>
     private IReadOnlyList<string>? _comparableSources;
 
+    /// <summary>The torrent simulated then, if it was one: another file read again is another torrent.</summary>
+    private TorrentFileList? _comparableTorrent;
+
     /// <summary>Whether the running simulation will be merged into the current rows instead of replacing them.</summary>
     public bool IsDifferentialRunInProgress { get; private set; }
 
@@ -688,12 +711,13 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
 
     /// <summary>
     /// Whether a simulation of <paramref name="sources"/> can be compared with the rows of the table: the same sources,
-    /// whatever their order (<see cref="SortConfigValidator.AreSameSources"/>).
+    /// whatever their order (<see cref="SortConfigValidator.AreSameSources"/>), or the same <paramref name="torrent"/> open.
     /// </summary>
-    public bool CanCompareWithPreviousSimulation(IReadOnlyList<string> sources) =>
+    public bool CanCompareWithPreviousSimulation(IReadOnlyList<string> sources, TorrentFileList? torrent = null) =>
         _comparableSources is not null
         && AllPreviewItems.Count > 0
-        && SortConfigValidator.AreSameSources(_comparableSources, sources);
+        && ReferenceEquals(_comparableTorrent, torrent)
+        && (torrent is not null || SortConfigValidator.AreSameSources(_comparableSources, sources));
 
     /// <summary>Starts a simulation whose results will be merged into the current rows when it finishes.</summary>
     public void BeginDifferentialRun() => IsDifferentialRunInProgress = true;
@@ -702,17 +726,19 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
     public void ForgetPreviousSimulation()
     {
         _comparableSources = null;
+        _comparableTorrent = null;
         IsDifferentialRunInProgress = false;
     }
 
     /// <summary>
-    /// Ends a run: a finished simulation of <paramref name="simulatedSources"/> becomes the reference of the next one,
-    /// while a real sort (<see langword="null"/>) leaves nothing to compare with.
+    /// Ends a run: a finished simulation of <paramref name="simulatedSources"/>, or of <paramref name="torrent"/>, becomes
+    /// the reference of the next one, while a real sort (<see langword="null"/>) leaves nothing to compare with.
     /// </summary>
-    public void CompleteRun(IReadOnlyList<string>? simulatedSources)
+    public void CompleteRun(IReadOnlyList<string>? simulatedSources, TorrentFileList? torrent = null)
     {
         IsDifferentialRunInProgress = false;
         _comparableSources = simulatedSources;
+        _comparableTorrent = torrent;
     }
 
     /// <summary>
@@ -833,8 +859,11 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
         RefreshFilteredPreviewItems();
     }
 
-    public void RecalculateSingleGameInPreview(string targetCanonicalKey)
+    public void RecalculateSingleGameInPreview(string targetCanonicalKey) => RecalculateGamesInPreview([targetCanonicalKey]);
+
+    private void RecalculateGamesInPreview(IEnumerable<string> canonicalKeys)
     {
+        var keys = canonicalKeys.ToHashSet(StringComparer.Ordinal);
         if (AllPreviewItems.Count == 0)
         {
             return;
@@ -842,7 +871,7 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
 
         var matchingRows = AllPreviewItems
             .Where(r => r.Item.Parsed.IsConform
-                        && string.Equals(r.CanonicalGameKey, targetCanonicalKey, StringComparison.Ordinal))
+                        && keys.Contains(r.CanonicalGameKey))
             .ToList();
 
         if (matchingRows.Count == 0)
@@ -1352,8 +1381,34 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasDatFilter));
     }
 
+    private bool _showsTorrent;
+
+    /// <summary>
+    /// Whether the rows are the games of a torrent: a file has no target, but a path in the torrent, and it has no path on
+    /// the disk, but the game of the DAT it is named as.
+    /// </summary>
+    public bool ShowsTorrent
+    {
+        get => _showsTorrent;
+        set
+        {
+            if (SetProperty(ref _showsTorrent, value))
+            {
+                RebuildColumnHeaders();
+            }
+        }
+    }
+
+    /// <summary>Label of <see cref="PreviewItemViewModel.SourcePathDisplay"/> in the detail panel.</summary>
+    public string DetailSourceLabel => _localization.Tr(ShowsTorrent ? "panel4.detail_dat_game" : "panel4.detail_source_path");
+
+    /// <summary>Label of <see cref="PreviewItemViewModel.FullTargetPath"/> in the detail panel.</summary>
+    public string DetailTargetLabel => _localization.Tr(ShowsTorrent ? "panel4.table_header_torrent_path" : "panel4.detail_target_path");
+
     public void RebuildColumnHeaders()
     {
+        OnPropertyChanged(nameof(DetailSourceLabel));
+        OnPropertyChanged(nameof(DetailTargetLabel));
         string[] headerKeys =
         [
             "panel4.table_header_source",
@@ -1364,7 +1419,7 @@ public sealed partial class PreviewTableViewModel : ViewModelBase
             "panel4.table_header_date",
             "panel4.table_header_languages",
             "panel4.table_header_country",
-            "panel4.table_header_target",
+            ShowsTorrent ? "panel4.table_header_torrent_path" : "panel4.table_header_target",
             "panel4.table_header_status",
             "panel4.table_header_related",
             "panel4.table_header_dat"

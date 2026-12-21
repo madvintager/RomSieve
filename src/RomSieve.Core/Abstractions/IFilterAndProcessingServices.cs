@@ -249,6 +249,52 @@ public interface ISortProcessorService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The games of a torrent as the simulation of a sort shows those of a source: selected as
+    /// <see cref="SelectTorrentFilesAsync"/> selects them, manual 1G1R choices of <paramref name="config"/> included, each
+    /// with the files the torrent holds of it (<see cref="ProcessItem.Torrent"/>). Neither the source nor the destination
+    /// is read, and nothing is written. MAME sets and software lists are refused by a <see cref="TorrentCatalogException"/>.
+    /// </summary>
+    Task<TorrentSimulation> SimulateTorrentAsync(
+        SortConfig config,
+        TorrentFileList torrent,
+        IProgress<SortProgress>? progress = null,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The files of a torrent to download, from the items of its simulation as they are now: the ones kept, once versions are
+    /// forced there (<see cref="RecalculateGameItems"/>, with the same <paramref name="config"/>), as
+    /// <see cref="SelectTorrentFilesAsync"/> would choose them with those choices. <paramref name="selection"/> gives the
+    /// games the user wants among those kept, all of them when <c>null</c>. A file several items hold is downloaded as soon as
+    /// one of them is wanted. The items are read, not changed. The result also tells the versions forced that a sort of
+    /// those files would leave out (<see cref="TorrentSelectionResult.ForcedLeftOutBySort"/>).
+    /// </summary>
+    TorrentSelectionResult ChooseTorrentFiles(TorrentSimulation simulation, SortConfig config, SortSelection? selection = null);
+
+    /// <summary>
+    /// Writes the files chosen of a torrent (<paramref name="result"/>): the list and the report of <paramref name="output"/>,
+    /// as <see cref="SelectTorrentFilesAsync"/> writes them, with the same refusals; nothing when no file is chosen.
+    /// </summary>
+    Task WriteTorrentSelectionAsync(
+        TorrentSelectionResult result,
+        TorrentSelectionOutput output,
+        DatCatalog? catalog = null,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Writes the CSV report of the files of a torrent (<paramref name="result"/>), the one <see cref="SelectTorrentFilesAsync"/>
+    /// writes, whole or not at all. A report that would replace the torrent (<paramref name="torrentPath"/>) or the DAT is
+    /// refused by an <see cref="InvalidOperationException"/>.
+    /// </summary>
+    Task ExportTorrentReportAsync(
+        TorrentSelectionResult result,
+        string torrentPath,
+        string reportPath,
+        DatCatalog? catalog = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Selects again the releases of one game (<paramref name="gameItems"/>), after a manual 1G1R choice.
     /// <paramref name="allItems"/>, every item of the run, lets the MAME sets the game needs (BIOS, devices) be kept.
     /// </summary>

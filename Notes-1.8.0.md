@@ -1,5 +1,5 @@
-RomSieve 1.8.0 tells you which files of a torrent are worth downloading before you download them and checks them in your
-qBittorrent, leaves the files still being downloaded out of your sorts, and helps you find the disc a PPF patch was made
+RomSieve 1.8.0 shows you the games of a torrent before you download them, lets you choose the releases you want and checks
+their files in your qBittorrent, leaves the files still being downloaded out of your sorts, and helps you find the disc a PPF patch was made
 for. Your settings, profiles and journals stay as they are, and a sort made with an earlier version can still be undone.
 
 ## New
@@ -8,11 +8,18 @@ for. Your settings, profiles and journals stay as they are, and a sort made with
 
 - **Choose before you download.** Give RomSieve a `.torrent` file and its DAT: it applies your filters, languages,
   countries and 1G1R to the releases the torrent holds, from their names alone, and tells how many files to download and
-  their size. **Export**, then **Files to download from a torrent (no source)...**.
+  their size. **Open a torrent…**, at the **Collection** step.
+- **Every game in the simulation table**, as those of your collection: why a release is kept or left out, the search, the
+  status filters, the view grouped by game. Right-click a release to prefer it to the one 1G1R chose, uncheck the games you do
+  not want: the total to download follows.
+- **Download…**, in place of the sort button, then gives the files to qBittorrent, to aria2 or to another program: always
+  those the table shows.
+- **The releases you forced are not forgotten**: when you later simulate the folder the files arrived in, RomSieve
+  recognises them there and, if your filters would leave one out, offers to force them in that sort too.
 - **Straight into qBittorrent**: RomSieve checks these files there for you (see below).
 - **A list for aria2**, which then only downloads the files chosen, or the **paths** of these files, to tick them in
   another program.
-- **A report** on request (`.csv`): each file of the torrent, its game, why it is chosen or left out, the better
+- **A report** on request (`.csv`), with your choices: each file of the torrent, its game, why it is chosen or left out, the better
   release the torrent lacks, and the games you would keep that it does not have.
 - **Games whose title has changed since the torrent** can be chosen too: before anything is written or sent, a window
   suggests the files the DAT does not know but that your settings would keep from their name. You check them one by
@@ -20,7 +27,8 @@ for. Your settings, profiles and journals stay as they are, and a sort made with
   download follows. A file that is only another version of a game already chosen, as `(v1.1)` next to `(v1.0)`, is not
   suggested, so that you do not download both. The sort then identifies the files by their content. On the command line,
   `--include-unknown` takes all those suggested.
-- **With a pack of DATs too**, for a torrent that covers several platforms.
+- **With a pack of DATs too**, for a torrent that covers several platforms. With **1G1R across the DATs of a platform**, a game
+  that several of them keep is only downloaded once.
 - **On the command line**: `romsieve-cli torrent --torrent <file> --output list.txt`.
 - RomSieve downloads nothing itself, and a list is made without reaching any network.
 
@@ -69,6 +77,8 @@ for. Your settings, profiles and journals stay as they are, and a sort made with
 
 ## Good to know
 
+- The sort of the files received applies your filters again, and never forces a release without asking: the question about
+  those you forced in the torrent comes after a simulation, with the same DAT file, and not in the command line.
 - The choice of the files of a torrent needs a DAT of about its date. The most common renames are recognised (`(v1.1)`
   now `(Rev 1)`, `(Europe)` now `(Europe, Australia)`, `(No EDC)` now without a tag, another punctuation of the title), but a
   game whose title has changed is unknown: it is only chosen if you keep it checked among the unknown files.

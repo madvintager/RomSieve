@@ -11,6 +11,8 @@ namespace RomSieve.Core.Services;
 /// several DATs of a lot know is settled before anything is selected, so that no DAT chooses between releases that are
 /// another's), <see cref="PresentGames"/> to select among the games the torrent holds, <see cref="Apply"/> for each DAT,
 /// with <see cref="UnknownReleases"/> to select again among the files that no game is named as, and <see cref="Complete"/>.
+/// Kept with the simulation of a torrent, it says again which files to download once versions are chosen by hand there
+/// (<see cref="Choose(IReadOnlyCollection{ProcessItem}, IReadOnlyDictionary{string, string}, SortSelection, Action{IList{ProcessItem}})"/>).
 /// <para>It decides nothing a sort decides: the status and the reason of a file are those of the release of its game.</para>
 /// </summary>
 internal sealed partial class TorrentSelector
@@ -45,10 +47,28 @@ internal sealed partial class TorrentSelector
     private readonly HashSet<string> _gameFolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, Dictionary<string, HashSet<string>?>> _present = [];
     private readonly Dictionary<(int Dat, string Game), Verdict> _verdicts = new(GameComparer.Instance);
-    private readonly List<TorrentMissingGame> _missing = [];
 
-    public TorrentSelector(TorrentFileList torrent, SortConfig config, IOpticalCompanionService opticalService, IGameKeyService gameKeys)
+    // Games of the whole DATs that the selection would keep and the torrent lacks, with the key of each in its DAT and
+    // across those of its platform; and, by game of the torrent, the one of them that outdoes it
+    private readonly List<(TorrentMissingGame Game, string GameKey, string? PlatformKey)> _absent = [];
+    private readonly Dictionary<(int Dat, string Game), (string Winner, string GameKey)> _outdone = new(GameComparer.Instance);
+
+    // Keys of the games of the torrent that take the place of one it lacks
+    private readonly HashSet<string> _replaced = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _keptOnPlatform = new(StringComparer.Ordinal);
+
+    // Only when a game is kept with one DAT of its platform
+    private readonly PlatformReleaseSelector? _platforms;
+
+    public TorrentSelector(
+        TorrentFileList torrent,
+        SortConfig config,
+        IOpticalCompanionService opticalService,
+        IGameKeyService gameKeys,
+        PlatformReleaseSelector? platforms = null)
     {
+        _platforms = platforms;
+        _judgedChoices = new Dictionary<string, string>(config.Filters.Manual1G1RWinners, StringComparer.Ordinal);
         _torrent = torrent;
         _matchesChdByName = config.MatchChdByName;
         _keepsOneVersion = ReleaseSelector.Is1G1RActive(config.Filters);
@@ -83,8 +103,11 @@ internal sealed partial class TorrentSelector
     /// </summary>
     private sealed record Candidate(int Dat, string Game, TorrentMatchRule Rule, bool SizeMatches = true, string? Rom = null, bool IsFormerName = false);
 
-    /// <summary>What the selection decided of a game.</summary>
-    private sealed record Verdict(bool IsKept, LocalizedMessage? Reason, string? BetterVersion);
+    /// <summary>
+    /// What the selection decided of a game. <paramref name="IsKeptOfDat"/> stays true for one the selection of its DAT
+    /// keeps, though another DAT of its platform gives it or the user does not want it.
+    /// </summary>
+    private sealed record Verdict(bool IsKept, bool IsKeptOfDat, LocalizedMessage? Reason, string? BetterVersion);
 
     /// <summary>Finds the files named after the games of a DAT (<paramref name="datIndex"/> its index in a lot, otherwise 0).</summary>
     public void Match(int datIndex, string datName, DatCatalog catalog, CancellationToken cancellationToken)
@@ -312,11 +335,19 @@ internal sealed partial class TorrentSelector
         }
 
         GatherUnknownReleases(knownByFolder);
+
+        // Of no use any more, and the selector may be kept with the simulation
+        foreach (var names in new[] { _byName, _containersByStem, _othersByStem, _byFolder, _byFormerName, _byFormerStem })
+        {
+            names.Clear();
+            names.TrimExcess();
+        }
     }
 
     /// <summary>
-    /// The DATs a file several of them know may be of: those that give its size, then the one named as a folder of its
-    /// path or as the torrent, then the one that knows the most files of its folder; several when nothing settles it.
+    /// The DATs a file several of them know may be of: those that give its size, those with a ROM of its very name, then the
+    /// one named as a folder of its path or as the torrent, then the one that knows the most files of its folder; several
+    /// when nothing settles it.
     /// </summary>
     private List<Candidate> Settle(int index, List<Candidate> candidates, Dictionary<int, int>? knownInFolder)
     {
@@ -330,6 +361,14 @@ internal sealed partial class TorrentSelector
         if (sized.Count > 0)
         {
             candidates = sized;
+        }
+
+        // The very name of a ROM says more than the name of a game with another extension: "Game.dsk" is of the DAT of the
+        // disks, though the tape of the other DAT has the same size
+        var exact = candidates.Where(c => c.Rom is { } rom && SameName(LeafOf(rom), _torrent.Files[index].Path[^1])).ToList();
+        if (exact.Count > 0)
+        {
+            candidates = exact;
         }
 
         if (candidates.Count > 1)
@@ -442,45 +481,98 @@ internal sealed partial class TorrentSelector
 
     /// <summary>
     /// Takes what the selection decided of the games of a DAT: <paramref name="selected"/> among the games the torrent
-    /// holds, which decides the files, and <paramref name="whole"/> among all those of the DAT, which tells the better
-    /// versions and the games the torrent lacks.
+    /// holds, which decides the files, and <paramref name="whole"/> among all those of the DAT, without the choices made by
+    /// hand, which tells the better versions and the games the torrent lacks.
     /// </summary>
     public void Apply(int datIndex, IReadOnlyList<ProcessItem> selected, IReadOnlyList<ProcessItem> whole)
     {
         var present = _present[datIndex];
-        var wholeByGame = whole.Where(it => it.DatGameName is not null).ToLookup(it => it.DatGameName!, StringComparer.OrdinalIgnoreCase);
         var absentWinners = whole
             .Where(it => it.Status == FileStatus.Valid && it.DatGameName is { } game && !present.ContainsKey(game))
             .ToList();
+        _absent.AddRange(absentWinners.Select(it => (
+            new TorrentMissingGame(_datNames[datIndex], it.DatGameName!, it.FileSize + it.RelatedItems.Sum(r => r.FileSize)),
+            _gameKeys.SerializeCanonicalGameKey(it.Parsed),
+            _platforms?.KeyOf(it))));
+
         var absentNames = absentWinners.Select(it => it.WrittenName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var replaced = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var item in selected)
+        foreach (var item in whole)
         {
-            if (item.DatGameName is not { } game)
+            if (item.Status != FileStatus.Valid && item.WinnerReference is { } winner && absentNames.Contains(winner)
+                && item.DatGameName is { } game && present.ContainsKey(game))
             {
-                continue;
+                _outdone.TryAdd((datIndex, game), (winner, _gameKeys.SerializeCanonicalGameKey(item.Parsed)));
             }
-
-            var isKept = item.Status == FileStatus.Valid;
-            var outdone = isKept
-                ? wholeByGame[game].FirstOrDefault(it => it.Status != FileStatus.Valid && it.WinnerReference is { } winner && absentNames.Contains(winner))
-                : null;
-            if (outdone is not null)
-            {
-                replaced.Add(_gameKeys.SerializeCanonicalGameKey(outdone.Parsed));
-            }
-
-            _verdicts[(datIndex, game)] = new Verdict(isKept, item.StatusReason, outdone?.WinnerReference);
         }
 
-        // Every disk of a better version is told by the file chosen in its place, and is not a game the torrent lacks
-        _missing.AddRange(absentWinners
-            .Where(it => !replaced.Contains(_gameKeys.SerializeCanonicalGameKey(it.Parsed)))
-            .Select(it => new TorrentMissingGame(_datNames[datIndex], it.DatGameName!, it.FileSize + it.RelatedItems.Sum(r => r.FileSize))));
+        foreach (var item in selected)
+        {
+            Judge(datIndex, item, selection: null);
+        }
     }
 
+    /// <summary>
+    /// What becomes of the files of a game, from its item as the selection or a choice made by hand left it. A version
+    /// forced by hand has no better one, and every disk of a better version is told by the file chosen in its place: it is
+    /// not a game the torrent lacks.
+    /// </summary>
+    private void Judge(int datIndex, ProcessItem item, SortSelection? selection)
+    {
+        if (item.DatGameName is not { } game)
+        {
+            return;
+        }
+
+        var isKept = item.Status == FileStatus.Valid;
+        var isKeptOfDat = isKept || item.StatusReason?.Key == PlatformReleaseSelector.OtherDatReason;
+        var isWanted = isKept && selection?.Contains(SelectionFilter.GetUnitKey(item, _gameKeys)) != false;
+        var better = TorrentRelease.IsForced(item) ? null : _outdone.GetValueOrDefault((datIndex, game)).Winner;
+        _verdicts[(datIndex, game)] = new Verdict(
+            isWanted,
+            isKeptOfDat,
+            isKept && !isWanted ? LocalizedMessage.Create("reason.torrent_not_wanted") : item.StatusReason,
+            isWanted ? better : null);
+        if (!isKeptOfDat)
+        {
+            return;
+        }
+
+        if (_outdone.TryGetValue((datIndex, game), out var outdone))
+        {
+            _replaced.Add(outdone.GameKey);
+        }
+        else if (TorrentRelease.IsForced(item))
+        {
+            _replaced.Add(_gameKeys.SerializeCanonicalGameKey(item.Parsed));
+        }
+
+        if (_platforms?.KeyOf(item) is { } key)
+        {
+            _keptOnPlatform.Add(key);
+        }
+    }
+
+    /// <summary>
+    /// The 1G1R across the DATs of a platform, once each DAT has selected its releases (<see cref="Apply"/>), as a sort
+    /// applies it (<see cref="PlatformReleaseSelector"/>): a game several DATs kept is only downloaded with one of them, and
+    /// one that another DAT gives is not a game the torrent lacks.
+    /// </summary>
+    public void ApplyPlatforms(IReadOnlyList<(int Dat, List<ProcessItem> Items)> selected)
+    {
+        _platforms!.Apply(selected.SelectMany(dat => dat.Items));
+        foreach (var (dat, items) in selected)
+        {
+            foreach (var item in items)
+            {
+                Judge(dat, item, selection: null);
+            }
+        }
+    }
+
+    /// <summary>What is decided of each file, from what was decided of the games.</summary>
     public TorrentSelectionResult Complete()
     {
+        JudgeUnknown();
         var unknown = ChooseUnknown();
         var files = new List<TorrentFileChoice>(_torrent.Files.Count);
         for (var index = 0; index < _torrent.Files.Count; index++)
@@ -493,7 +585,10 @@ internal sealed partial class TorrentSelector
             }
         }
 
-        return new TorrentSelectionResult(_torrent, files, _missing, DescribeUnknown(files));
+        var missing = _absent
+            .Where(m => !_replaced.Contains(m.GameKey) && !(m.PlatformKey is { } key && _keptOnPlatform.Contains(key)))
+            .Select(m => m.Game);
+        return new TorrentSelectionResult(_torrent, files, [.. missing], DescribeUnknown(files));
     }
 
     private TorrentFileChoice Choose(int index, List<Candidate> candidates)

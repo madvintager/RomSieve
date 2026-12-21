@@ -799,6 +799,20 @@ public sealed class TorrentSelectionTests : IDisposable
     }
 
     [Fact]
+    public async Task NameOfARom_ShouldGoToItsDat_ThoughAnotherFormatHasItsSize()
+    {
+        WriteDat(Path.Combine("dats", "big.xml"), "Nintendo - Nintendo 64 (BigEndian)", "No-Intro", Game("Alpha (USA)", ".z64"), Game("Bravo (USA)", ".z64"));
+        WriteDat(Path.Combine("dats", "swapped.xml"), "Nintendo - Nintendo 64 (ByteSwapped)", "No-Intro", Game("Alpha (USA)", ".v64"), Game("Charlie (USA)", ".v64"));
+
+        var result = await SelectAsync(Config(_tmp.GetFilePath("dats")), "Alpha (USA).z64", "Alpha (USA).v64", "Bravo (USA).v64");
+
+        result.Files.Select(f => (f.Dat, f.IsAmbiguous)).Should().Equal(
+            ("Nintendo - Nintendo 64 (BigEndian)", false),
+            ("Nintendo - Nintendo 64 (ByteSwapped)", false),
+            ("Nintendo - Nintendo 64 (BigEndian)", false));
+    }
+
+    [Fact]
     public async Task SharedName_ShouldGoToTheDatThatKnowsTheMostFilesOfItsFolder()
     {
         var result = await SelectAsync(Lot(), "one/Castle (USA).zip", "one/Bravo (USA).zip", "two/Castle (Europe)/a.bin", "two/Alpha (USA)/a.bin");

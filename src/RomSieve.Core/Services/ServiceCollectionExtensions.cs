@@ -35,6 +35,9 @@ public static class ServiceCollectionExtensions
             PatchLinkService.PathNextTo(sp.GetRequiredService<IConfigurationService>().GetDefaultConfigPath()),
             sp.GetRequiredService<IChecksumService>(),
             sp.GetRequiredService<ICrcCacheService>()));
+        services.AddSingleton<ITorrentChoiceService>(sp => new TorrentChoiceService(
+            TorrentChoiceService.PathNextTo(sp.GetRequiredService<IConfigurationService>().GetDefaultConfigPath()),
+            sp.GetRequiredService<IGameKeyService>()));
         services.AddSingleton<IOperationJournalService>(sp => new OperationJournalService(
             OperationJournalService.GetJournalDirectory(sp.GetRequiredService<IConfigurationService>().GetDefaultConfigPath()),
             sp.GetRequiredService<IChecksumService>(),

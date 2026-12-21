@@ -80,6 +80,11 @@ public sealed partial class GuiTests
                     Tr("dialog.torrent_list_title"),
                     Tr("dialog.torrent_report_choice_replace", ("path", list)),
                     [Tr("dialog.torrent_choice_with_report"), Tr("dialog.torrent_choice_without_report")]));
+                await CheckAsync("choices", () => dialogs.ShowChoiceAsync(
+                    Tr("dialog.torrent_choices_title"),
+                    Tr("dialog.torrent_choices_question", ("torrent", "Nintendo - Super Nintendo Entertainment System"), ("left_out", 7),
+                        ("names", string.Join(", ", Enumerable.Repeat("Space Quest (Japan) (Beta)", 5)))),
+                    [Tr("dialog.torrent_choices_take"), Tr("dialog.torrent_choices_leave")]));
                 await CheckAsync("outcome", () => dialogs.ShowInfoAsync(Tr("dialog.torrent_done_title"), outcome));
             }
             finally
