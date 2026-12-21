@@ -144,6 +144,15 @@ public sealed partial class MainViewModel : ViewModelBase
             () => Execution!.IsRunning, // created just after
             () => Execution!.SimulateAsync());
 
+        TorrentCollection = new TorrentCollectionViewModel(
+            _dialogService,
+            _localization,
+            Directories,
+            BuildConfigUnchecked,
+            () => Torrent.IsOpen && CanChooseTorrentFiles(),
+            folders => Execution!.ReadCollectionAsync(folders),
+            () => Execution!.SimulateAsync());
+
         Execution = new ExecutionViewModel(
             _processorService,
             _journalService,
@@ -157,7 +166,8 @@ public sealed partial class MainViewModel : ViewModelBase
             ShowResults,
             RunLogFile.GetLogDirectory(_configFilePath ?? _configService.GetDefaultConfigPath()),
             () => Torrent.Torrent,
-            ProposeTorrentChoicesAsync);
+            ProposeTorrentChoicesAsync,
+            TorrentCollection);
 
         PreviewTable = new PreviewTableViewModel(
             _localization,
@@ -417,6 +427,9 @@ public sealed partial class MainViewModel : ViewModelBase
     /// <summary>The torrent open in place of the source, whose games the table then shows.</summary>
     public TorrentSessionViewModel Torrent { get; }
 
+    /// <summary>The collection the torrent open is compared with, to download only what it lacks.</summary>
+    public TorrentCollectionViewModel TorrentCollection { get; }
+
     /// <summary>Partial sort of the rows shown in the table (and, later, of the games chosen in it).</summary>
     public PartialSortViewModel PartialSort { get; }
 
@@ -631,6 +644,12 @@ public sealed partial class MainViewModel : ViewModelBase
         Priorities.IsRunning = value;
         Directories.IsRunning = value;
         Quarantine.IsRunning = value;
+        if (Execution.IsWritingToDisk)
+        {
+            // Its files may be those of the collection a torrent is compared with
+            TorrentCollection.ForgetReading();
+        }
+
         if (!value)
         {
             // A real sort may have purged the destination, and an undo put its quarantine back
@@ -654,6 +673,13 @@ public sealed partial class MainViewModel : ViewModelBase
             section.PropertyChanged += (_, _) => Refresh();
         }
 
+        TorrentCollection.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(TorrentCollectionViewModel.Collection) or nameof(TorrentCollectionViewModel.DownloadsBetterVersions))
+            {
+                Refresh();
+            }
+        };
         Priorities.LanguagePriority.PriorityChanged += (_, _) => Refresh();
         Priorities.CountryPriority.PriorityChanged += (_, _) => Refresh();
         foreach (var order in Priorities.CriteriaOrders)
@@ -723,6 +749,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Execution.ForgetResults();
         PreviewTable.Clear();
         PreviewTable.ShowsTorrent = Torrent.IsOpen;
+        TorrentCollection.OnTorrentOpened();
         StatsBanner.Reset();
         ResetPreviewForNewSource();
         Patches.Refresh();
@@ -802,8 +829,12 @@ public sealed partial class MainViewModel : ViewModelBase
     /// <summary>
     /// Constructs a <see cref="SortConfig"/> without modal dialog boxes (used for in-memory 1G1R recalculation).
     /// </summary>
-    public SortConfig BuildConfigUnchecked() =>
-        SortSettingsSerializer.ToSortConfig(CaptureSettings(), PreviewTable.Manual1G1RWinners);
+    public SortConfig BuildConfigUnchecked()
+    {
+        var config = SortSettingsSerializer.ToSortConfig(CaptureSettings(), PreviewTable.Manual1G1RWinners);
+        config.DownloadBetterVersions = TorrentCollection.DownloadsBetterVersions;
+        return config;
+    }
 
     /// <summary>Collects the options of the configuration sections.</summary>
     public SortSettings CaptureSettings()
@@ -1203,6 +1234,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Preferences.RefreshTranslations();
         Execution.RefreshTranslations();
         Torrent.RefreshTranslations();
+        TorrentCollection.RefreshTranslations();
         PartialSort.RefreshTranslations();
         TosecFilters.RefreshTranslations();
         Filters.RefreshTranslations();
@@ -1235,6 +1267,7 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         Export.NotifyCommandsCanExecuteChanged();
         Torrent.NotifyCommandsCanExecuteChanged();
+        TorrentCollection.NotifyCommandsCanExecuteChanged();
         OnPropertyChanged(nameof(CanExportReport));
         OnPropertyChanged(nameof(CanExportDat));
         OnPropertyChanged(nameof(CanExportMissList));

@@ -47,6 +47,7 @@
       "ROMs triées avec les DAT TOSEC, No-Intro, Redump et MAME",
       "Une version par jeu (1G1R), dans vos langues",
       "Les jeux d'un torrent affichés et choisis avant le téléchargement, et cochés dans qBittorrent",
+      "D'un torrent, seulement les jeux qui manquent à une collection",
       "Patchs IPS, UPS, BPS, xdelta et PPF appliqués",
       "Dossiers de ROMs pour Batocera, RetroPie, ES-DE, Recalbox et MiSTer",
       "Les versions que reconnaît RetroAchievements"
@@ -109,7 +110,7 @@
           <li><strong>Un torrent et son DAT</strong>Le fichier <code>.torrent</code> d'un set, avec son DAT No-Intro,
             Redump ou TOSEC, ou tout un lot de DAT.</li>
           <li><strong>Votre choix, avant le téléchargement</strong>Vos filtres, vos langues et le 1G1R appliqués à ses
-            jeux, puis vos propres choix dans le tableau.</li>
+            jeux, puis vos propres choix dans le tableau, sans ce que vous avez déjà.</li>
           <li><strong>Cochés dans qBittorrent</strong>Ces fichiers seulement, le torrent laissé à l'arrêt pour que vous
             le démarriez. Ou une liste pour aria2.</li>
           <li><strong>Triés une fois complets</strong>Les fichiers en cours de téléchargement attendent ; les autres sont
@@ -162,6 +163,27 @@
 
         <div class="feature">
           <div class="feature-text">
+            <h3>Seulement ce qui manque à votre collection</h3>
+            <p>Vous avez déjà une partie du set ? Montrez où à RomSieve : il lit vos dossiers et ne laisse à télécharger que les
+              jeux que vous n'avez pas.</p>
+            <ul>
+              <li>Vos fichiers reconnus par leur contenu, quel que soit leur nom, et jamais modifiés.</li>
+              <li>Vos versions et celles du torrent jugées ensemble : un jeu que vous avez dans une bonne version n'est pas
+                repris.</li>
+              <li>Une meilleure version que la vôtre ? C'est dit, et elle n'est téléchargée que si vous le voulez.</li>
+              <li>Un disque manque sur trois ? Lui seul est téléchargé.</li>
+            </ul>
+            <p class="more"><a href="../guide/fr/exports.html#comparaison-avec-votre-collection">La comparaison avec votre collection</a></p>
+          </div>
+          <picture class="screenshot">
+            <source type="image/webp" srcset="../images/fr/torrent_collection_dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="../images/fr/torrent_collection.webp" width="1200" height="750" loading="lazy"
+              alt="Un torrent comparé à une collection : les jeux déjà là sont des doublons, et il reste trois fichiers à télécharger">
+          </picture>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-text">
             <h3>Cochés pour vous dans qBittorrent</h3>
             <p>Un clic donne le choix à qBittorrent 5.0 ou plus récent, par son interface web : sur cet ordinateur, sur un
               NAS ou dans Docker. Vous voyez ce qui va y changer avant que rien ne change.</p>
@@ -185,7 +207,7 @@
           </picture>
         </div>
 
-        <div class="feature flip">
+        <div class="feature">
           <div class="feature-text">
             <h3>Les jeux renommés depuis le torrent</h3>
             <p>Un DAT évolue après la création d'un torrent, et un jeu dont le titre a changé lui est inconnu. RomSieve
@@ -208,7 +230,7 @@
 <span class="added">2002 FIFA World Cup (France).zip</span>               <span class="dat">← son nom d'aujourd'hui</span></pre>
         </div>
 
-        <div class="feature">
+        <div class="feature flip">
           <div class="feature-text">
             <h3>Du téléchargement à la collection</h3>
             <p>Une fois les fichiers arrivés, ajoutez leur dossier comme source et triez comme d'habitude, pendant que le

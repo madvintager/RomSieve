@@ -1802,13 +1802,23 @@ public sealed partial class SortProcessorService : ISortProcessorService
 
         config.Filters.NormalizeDefaults();
 
+        PlatformReleaseSelector? platform = null;
+        var recalculated = gameItems;
+        var ownedAlone = new List<(ProcessItem Item, ProcessItem Alone)>();
+        void RecalculateDat(IList<ProcessItem> items, DatCatalog? dat)
+        {
+            RecalculateDatGames(items, config, dat, allItems);
+            if (items.Any(it => it.Owned is not null))
+            {
+                ownedAlone.AddRange(SelectOwnedAlone(items, config, dat));
+            }
+        }
+
         // A lot: each DAT is recalculated with its catalog, as the run selected its releases (a game is of one DAT)
         if (datCatalog?.Dats is not null)
         {
             // With the 1G1R across the DATs of a platform, the game is recalculated in each DAT of its platform, then
             // decided between them, as the run did
-            PlatformReleaseSelector? platform = null;
-            var recalculated = gameItems;
             if (PlatformReleaseSelector.Applies(config, datCatalog) && allItems is not null)
             {
                 platform = new PlatformReleaseSelector(config, _filterService, _i18n, _frontends, datCatalog);
@@ -1832,10 +1842,30 @@ public sealed partial class SortProcessorService : ISortProcessorService
 
             foreach (var (datItems, datName) in GroupByDat(recalculated))
             {
-                RecalculateGameItems(datItems, config, datName is null ? null : datCatalog.DatFor(datName), allItems);
+                RecalculateDat(datItems, datName is null ? null : datCatalog.DatFor(datName));
             }
 
             platform?.Apply(recalculated);
+            platform?.Apply(ownedAlone.Select(o => o.Alone));
+        }
+        else
+        {
+            RecalculateDat(gameItems, datCatalog);
+        }
+
+        // The rule of a torrent compared with a collection, as its simulation applied it
+        if (recalculated.Any(it => it.Owned is not null))
+        {
+            JudgeOwned([.. recalculated], ownedAlone, config, it => platform?.KeyOf(it) ?? _filterService.SerializeCanonicalGameKey(it.Parsed));
+        }
+    }
+
+    /// <summary>Selects again the releases of games of one DAT (<paramref name="datCatalog"/>, never a lot), or of none.</summary>
+    private void RecalculateDatGames(
+        IList<ProcessItem> gameItems, SortConfig config, DatCatalog? datCatalog, IReadOnlyCollection<ProcessItem>? allItems)
+    {
+        if (gameItems.Count == 0)
+        {
             return;
         }
 
@@ -1848,6 +1878,8 @@ public sealed partial class SortProcessorService : ISortProcessorService
             it.EliminatedBy = TiebreakCriterion.None;
             it.IsMultidiskComplete = true;
             it.IsAlreadyInDestination = false;
+            it.BetterThanOwned = null;
+            it.CompletesOwned = false;
 
             if (!it.Parsed.IsConform)
             {
@@ -1888,9 +1920,9 @@ public sealed partial class SortProcessorService : ISortProcessorService
 
             // The files of a game are the item and those attached to it (the tracks of a descriptor), as the
             // identification counted them
-            if (it is { Torrent.Roms: { } held, DatGameName: { } torrentGame })
+            if (it is { Torrent.Roms: { } held, DatGameName: { } torrentGame, Owned: not { IsWhole: true } })
             {
-                // Its item has every ROM of the DAT, of which the torrent may only hold some
+                // Its item has every ROM of the DAT, of which the torrent may only hold some, unless the collection has them
                 gameMatchedRoms[torrentGame] = new HashSet<string>(held, StringComparer.OrdinalIgnoreCase);
             }
             else if (datCatalog is not null)
@@ -1935,6 +1967,12 @@ public sealed partial class SortProcessorService : ISortProcessorService
         IReadOnlyCollection<ProcessItem> items,
         ProcessStats? baseStats = null)
     {
+        // The versions of the collection a torrent is compared with are shown, but are not of the torrent
+        if (items.Any(it => it is { Torrent: null, Owned: not null }))
+        {
+            items = [.. items.Where(it => it is not { Torrent: null, Owned: not null })];
+        }
+
         var sizeOf = SizesOf(items);
         var totalBytes = items.Sum(sizeOf);
         var stats = new ProcessStats

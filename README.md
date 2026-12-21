@@ -56,7 +56,8 @@ game and why, and which games several DATs of the pack share.
 **Choose before you download.** Give RomSieve a `.torrent` file and its DAT: from the names alone, it applies your
 filters and 1G1R to the releases the torrent holds, and shows its games in the simulation table, before you download
 anything. See why a release is kept, right-click another one to prefer it, uncheck the games you do not want, and the
-total to download follows. RomSieve then checks these files in your [qBittorrent](https://www.qbittorrent.org), on this
+total to download follows. Compare the torrent with the collection you already have, and only what it lacks is left to
+download. RomSieve then checks these files in your [qBittorrent](https://www.qbittorrent.org), on this
 computer or on a NAS, after showing what would change there, or writes their list, for aria2 or as plain paths. It
 downloads nothing itself: the torrent stays stopped until you start it, and a sort leaves out the files still being
 downloaded.
@@ -113,6 +114,7 @@ romsieve-cli run --patches /roms/patches --patch-only --execute
 romsieve-cli patches --patches /roms/patches --link "Game (T-Fr).ips" --rom "Game (Japan).sfc" --yes
 romsieve-cli audit --dat /dats/TOSEC --dat-recursive --output audit.csv
 romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --output list.txt
+romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --collection /roms/gb --output list.txt
 romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --qbittorrent --yes
 romsieve-cli retroachievements update --dat "Nintendo - Game Boy.dat"
 romsieve-cli undo --yes

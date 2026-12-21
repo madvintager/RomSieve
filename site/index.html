@@ -47,6 +47,7 @@
       "ROMs sorted against TOSEC, No-Intro, Redump and MAME DATs",
       "One release per game (1G1R), in your languages",
       "The games of a torrent shown and chosen before the download, and checked in qBittorrent",
+      "Only the games a collection lacks downloaded from a torrent",
       "IPS, UPS, BPS, xdelta and PPF patches applied",
       "ROM folders for Batocera, RetroPie, ES-DE, Recalbox and MiSTer",
       "The releases RetroAchievements recognizes"
@@ -108,7 +109,7 @@
           <li><strong>A torrent and its DAT</strong>The <code>.torrent</code> file of a set, with its No-Intro, Redump
             or TOSEC DAT, or a whole pack of DATs.</li>
           <li><strong>Your choice, before the download</strong>Your filters, languages and 1G1R applied to its games,
-            then your own choices in the table.</li>
+            then your own choices in the table, without what you already have.</li>
           <li><strong>Checked in qBittorrent</strong>Only these files, the torrent left stopped for you to start. Or a
             list for aria2.</li>
           <li><strong>Sorted once complete</strong>Files still downloading wait; the others are identified by their
@@ -161,6 +162,27 @@
 
         <div class="feature">
           <div class="feature-text">
+            <h3>Only what your collection lacks</h3>
+            <p>You already have part of the set? Show RomSieve where: it reads your folders and only leaves to download the games
+              you do not have.</p>
+            <ul>
+              <li>Your files recognized by their content, whatever their names, and never modified.</li>
+              <li>Your releases and those of the torrent judged together: a game you have in a good release is not downloaded
+                again.</li>
+              <li>A better release than yours? Said, and downloaded only if you want it.</li>
+              <li>One disk missing out of three? Only this one is downloaded.</li>
+            </ul>
+            <p class="more"><a href="guide/en/exports.html#completing-your-collection">Completing your collection</a></p>
+          </div>
+          <picture class="screenshot">
+            <source type="image/webp" srcset="images/torrent_collection_dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/torrent_collection.webp" width="1200" height="750" loading="lazy"
+              alt="A torrent compared with a collection: the games already there are duplicates, and three files are left to download">
+          </picture>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-text">
             <h3>Checked in qBittorrent for you</h3>
             <p>One click gives the choice to qBittorrent 5.0 or later, through its web interface: on this computer, on a
               NAS or in Docker. You see what will change there before anything does.</p>
@@ -183,7 +205,7 @@
           </picture>
         </div>
 
-        <div class="feature flip">
+        <div class="feature">
           <div class="feature-text">
             <h3>Games renamed since the torrent</h3>
             <p>A DAT moves on after a torrent is made, and a game whose title has changed is unknown to it. RomSieve
@@ -206,7 +228,7 @@
 <span class="added">2002 FIFA World Cup (France).zip</span>               <span class="dat">← its name of today</span></pre>
         </div>
 
-        <div class="feature">
+        <div class="feature flip">
           <div class="feature-text">
             <h3>From the download to the collection</h3>
             <p>Once the files are there, add their folder as a source and sort as usual, while the download goes on.</p>

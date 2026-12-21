@@ -95,6 +95,7 @@ romsieve-cli audit --profile "Amiga 1G1R" --dat /dats/TOSEC --dat-recursive --da
 romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat"                      # affiche le bilan
 romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" -o liste.txt --report rapport.csv
 aria2c --input-file=liste.txt   # aria2 ne télécharge que les fichiers choisis
+romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --collection ~/roms/gb -o liste.txt   # seulement ce qui manque à votre collection
 romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --qbittorrent        # montre ce qui changerait dans qBittorrent
 romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --qbittorrent --yes  # l'envoie ; le torrent reste à l'arrêt
 ```
@@ -212,6 +213,8 @@ contient, d'après leurs noms et le DAT seul. Rien n'est téléchargé. Les règ
 | `--format <forme>` | Forme de la liste : `aria2` (par défaut), à donner à `aria2c --input-file`, ou `paths`, un chemin du torrent par ligne. Demande `--output` |
 | `--report <fichier>` | Rapport à écrire en plus de la liste (`.csv`) : ce qui est décidé de chaque fichier du torrent. Demande `--output` |
 | `--include-unknown` | Choisit aussi les [fichiers inconnus du DAT](exports.md#fichiers-inconnus-du-dat) que les filtres et le 1G1R garderaient d'après leur nom. Sans elle, le bilan en donne le nombre |
+| `--collection <dossier>` | Compare le torrent à votre collection : les jeux que ce dossier contient déjà ne sont pas choisis (voir [Comparaison avec votre collection](#comparaison-avec-votre-collection)). Répétable |
+| `--better-versions` | Avec `--collection`, choisit aussi les versions que vos réglages préfèrent à celles que vous avez. Sans elle, le bilan en donne le nombre |
 | `-p`, `--profile <nom>` | Utilise un profil enregistré au lieu des réglages de l'interface |
 | `--dat <fichier>` | Fichier DAT du torrent, ou dossier ou archive (ZIP, 7z, RAR) de DAT : un lot No-Intro, Redump ou TOSEC. Un DAT MAME et les listes de logiciels sont refusés (code 3) |
 | `--dat-recursive` | Lit aussi les DAT des sous-dossiers du dossier de DAT ; une archive est toujours lue entière |
@@ -221,6 +224,29 @@ Le bilan, écrit même avec `--quiet`, donne le nombre de fichiers à téléchar
 fichiers écartés, inconnus du DAT ou d'une autre taille, et les jeux que le torrent n'a pas. Quand aucun fichier n'est
 choisi, rien n'est écrit et le code de sortie est 4. Les versions forcées et les jeux décochés dans l'interface ne comptent pas :
 la commande ne suit que vos réglages.
+
+### Comparaison avec votre collection
+
+Avec `--collection`, RomSieve lit les fichiers de votre collection et ne choisit dans le torrent que ce qui lui manque :
+
+* **Les dossiers** sont lus avec leurs sous-dossiers, archives comprises, et jamais modifiés. Vos jeux sont reconnus par leur
+  contenu, comme pour un tri, quel que soit le nom des fichiers ; un CHD ou un RVZ l'est par son nom. Un dossier absent est
+  refusé (code 3). Le dossier source de vos réglages n'est pas lu : donnez-le s'il fait partie de votre collection.
+* **Un jeu que vous avez dans une version que vos réglages gardent** n'est pas choisi. Si le torrent en a une meilleure, le
+  bilan le dit, et `--better-versions` la choisit.
+* **Un jeu incomplet** est repris quand le torrent en a plus de fichiers que vous. D'un jeu de plusieurs disques, seuls les
+  disques qui vous manquent sont choisis.
+* **Quand votre collection a déjà tout**, rien n'est écrit ni envoyé à qBittorrent, et le code de sortie est 4, comme chaque fois
+  qu'aucun fichier n'est choisi.
+* **Après le téléchargement**, triez les fichiers reçus avec votre collection, comme deux sources, vers une nouvelle destination,
+  quand le bilan le demande : un disque reçu seul ne fait pas un jeu complet, et une meilleure version ne remplace la vôtre
+  que si le tri voit les deux.
+
+```bash
+romsieve-cli torrent -t set.torrent --dat gb.dat --collection ~/roms/gb --collection /mnt/nas/gb -o liste.txt
+aria2c --input-file=liste.txt --dir ~/telechargements
+romsieve-cli run --dat gb.dat --source ~/telechargements --source ~/roms/gb --source /mnt/nas/gb --destination ~/roms/gb-complet   # simulation
+```
 
 ### Envoi vers qBittorrent
 
@@ -265,12 +291,13 @@ n'a pas :
 | Champ | Contenu |
 |---|---|
 | `number`, `path`, `size_bytes` | Le numéro du fichier dans le torrent, à partir de 1, son chemin et sa taille ; pour un jeu absent, seulement la taille de ses ROMs |
-| `status` | `chosen` (choisi), `excluded` (écarté par un filtre ou par le 1G1R), `size_differs` (d'une autre taille que celle du DAT), `unknown` (aucun jeu de ce nom dans le DAT) ou `missing` (jeu que le torrent n'a pas) |
+| `status` | `chosen` (choisi), `excluded` (écarté par un filtre ou par le 1G1R), `owned` (déjà dans votre collection, si elle est comparée au torrent), `size_differs` (d'une autre taille que celle du DAT), `unknown` (aucun jeu de ce nom dans le DAT) ou `missing` (jeu que le torrent n'a pas) |
 | `match` | Ce qui désigne le jeu du fichier : `rom_name` (nom d'une ROM), `game_name` (nom de l'archive ou de l'image de disque), `former_name` (ancien nom du jeu, que le DAT a changé depuis, ou autre orthographe de son titre), `folder` (dossier) ou `companion` (fichier au nom du jeu, que le DAT ne liste pas) ; `kept_by_name` pour un fichier inconnu du DAT que les options garderaient d'après son nom, choisi seulement avec `--include-unknown` (l'interface peut aussi écrire `chosen_by_hand`, pour un autre fichier inconnu que vous avez coché) |
 | `game`, `dat`, `other_dats` | Le jeu et son DAT ; les autres DAT du lot qui connaissent ce nom, quand rien ne les départage |
 | `reason`, `reason_key` | Pourquoi la version est gardée ou écartée, dans la langue de `--lang`, et la clé de cette raison, la même dans toutes les langues |
 | `better_version` | Pour un fichier choisi, la meilleure version du DAT que le torrent n'a pas |
 | `sort_issue` | Pourquoi le tri n'identifiera pas le fichier une fois reçu : `chd_by_name_off` (CHD, avec **Identifier les CHD par leur nom** décoché), `rvz_not_read` ou `companion` |
+| `owned_version` | Avec `--collection`, la version du jeu que vous avez |
 
 ## Options de `patches`
 
@@ -415,7 +442,8 @@ reconnus et non reconnus, ou pourquoi rien n'a été comparé.
   du dossier des patchs.
 * `quarantine --empty` exige `--yes`, et ne touche qu'à la quarantaine d'une destination marquée par RomSieve : le
   contenu supprimé ne pourra plus être remis en place par l'annulation des tris qui l'ont purgé.
-* `dat`, `audit` et `torrent` ne lisent ni la source ni la destination.
+* `dat`, `audit` et `torrent` ne lisent ni la source ni la destination ; `torrent --collection` lit les dossiers donnés, sans
+  rien y modifier.
 * Seuls `retroachievements update` et `torrent --qbittorrent` accèdent au réseau, le second à la seule adresse de votre
   qBittorrent ; aucune commande n'affiche ni n'écrit une clé d'API.
 * `torrent --qbittorrent` ne change rien dans qBittorrent sans `--yes`.
@@ -427,8 +455,8 @@ reconnus et non reconnus, ou pourquoi rien n'a été comparé.
 |---|---|
 | 0 | Succès |
 | 1 | Erreur inattendue (un rapport d'erreur est enregistré dans `crashes/` à côté des réglages, et son chemin affiché) |
-| 2 | Arguments invalides (option inconnue, valeur invalide, options incompatibles, `--dat` répété, `--dat-only` sans lot ou d'un DAT absent, `--dir-dat-mirror` sans dossier par DAT ou avec un frontend, `--frontend` d'une valeur inconnue, format d'export non pris en charge (dont un rapport d'`audit` ni `.json` ni `.csv`), `dat --names` avec une sortie `.xml` ou `.dat`, `dat --output` sur le DAT lu, `torrent --output` qui n'est pas un `.txt` ou qui remplacerait le torrent ou le DAT, `torrent --report` qui n'est pas un `.csv`, `torrent --format` ou `--report` sans `--output`, une option de qBittorrent sans `--qbittorrent`, des fichiers déjà cochés dans qBittorrent sans `--keep-checked` ni `--replace-checked`, `patches --link` sans `--rom`, d'un patch qui désigne lui-même sa ROM ou fait à partir d'un descripteur, ou d'une ROM inconnue, ambiguë ou à deux formes, `patches` d'un patch inconnu ou ambigu, `--auto` sans choix enregistré, `--name-from-notes` avec un choix, `--no-patches` avec `--patches`) |
-| 3 | Configuration invalide (fichier de réglages ou profil absent ou illisible, source, DAT ou destination introuvable, dossier ou archive de DAT refusé, DAT ou `.torrent` illisible, DAT MAME avec `torrent`, dossiers qui se chevauchent, modèle qui commence par `_purged` ou `.romsieve`, dossier des versions patchées qui sortirait de la destination, `retroachievements update` sans clé ou sans système à télécharger, adresse ou clé de qBittorrent mal formée, dossier de `--save-path` refusé) |
+| 2 | Arguments invalides (option inconnue, valeur invalide, options incompatibles, `--dat` répété, `--dat-only` sans lot ou d'un DAT absent, `--dir-dat-mirror` sans dossier par DAT ou avec un frontend, `--frontend` d'une valeur inconnue, format d'export non pris en charge (dont un rapport d'`audit` ni `.json` ni `.csv`), `dat --names` avec une sortie `.xml` ou `.dat`, `dat --output` sur le DAT lu, `torrent --output` qui n'est pas un `.txt` ou qui remplacerait le torrent ou le DAT, `torrent --report` qui n'est pas un `.csv`, `torrent --format` ou `--report` sans `--output`, `--better-versions` sans `--collection`, une option de qBittorrent sans `--qbittorrent`, des fichiers déjà cochés dans qBittorrent sans `--keep-checked` ni `--replace-checked`, `patches --link` sans `--rom`, d'un patch qui désigne lui-même sa ROM ou fait à partir d'un descripteur, ou d'une ROM inconnue, ambiguë ou à deux formes, `patches` d'un patch inconnu ou ambigu, `--auto` sans choix enregistré, `--name-from-notes` avec un choix, `--no-patches` avec `--patches`) |
+| 3 | Configuration invalide (fichier de réglages ou profil absent ou illisible, source, DAT ou destination introuvable, dossier ou archive de DAT refusé, DAT ou `.torrent` illisible, DAT MAME avec `torrent`, dossier de `--collection` introuvable, dossiers qui se chevauchent, modèle qui commence par `_purged` ou `.romsieve`, dossier des versions patchées qui sortirait de la destination, `retroachievements update` sans clé ou sans système à télécharger, adresse ou clé de qBittorrent mal formée, dossier de `--save-path` refusé) |
 | 4 | Terminé, mais des fichiers sont en erreur (dont un tri arrêté par une destination pleine ou un journal impossible à écrire), un export a échoué (ou `dat` n'a gardé aucun jeu, ou `torrent` n'a choisi aucun fichier), des opérations n'ont pas pu être annulées ou des éléments de la quarantaine n'ont pas pu être supprimés, `retroachievements update` a échoué (clé refusée, attente demandée, erreur du serveur ou du réseau), qBittorrent est injoignable, a refusé ou a renommé des fichiers choisis |
 | 5 | Interrompu (Ctrl+C) |
 | 6 | Confirmation requise (`--yes`, `--append` / `--purge --yes`, `--force-foreign-purge`, `quarantine --empty`, `patches --link`, `--ignore`, `--auto` ou `--name-from-notes`, ou `torrent --qbittorrent` sans `--yes`) |

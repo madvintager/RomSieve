@@ -699,9 +699,9 @@ public sealed class QbittorrentServiceTests : IDisposable
     [Fact]
     public async Task Preview_ShouldCountWhatIsCheckedAndWhatTheDatDoesNotKnow()
     {
-        var selection = Select(("a.zip", Chosen), ("b.zip", Chosen), ("c.zip", Excluded), ("d.zip", Unknown), ("e.zip", Unknown), ("f.zip", SizeDiffers));
+        var selection = Select(("a.zip", Chosen), ("b.zip", Chosen), ("c.zip", Excluded), ("d.zip", Unknown), ("e.zip", Unknown), ("f.zip", SizeDiffers), ("g.zip", Owned), ("h.zip", Owned));
         var server = new FakeQbittorrent();
-        server.Torrents.Add(Present(selection, 1, 0, 6, 1, 0, 0));
+        server.Torrents.Add(Present(selection, 1, 0, 6, 1, 0, 0, 1, 0));
 
         var preview = await CreateService(server).PrepareAsync(Local(), selection);
 
@@ -709,10 +709,11 @@ public sealed class QbittorrentServiceTests : IDisposable
         preview.Torrent.Should().Be(new QbittorrentTorrent(selection.Torrent.InfoHashV1, "Set", "/downloads", true));
         preview.AlreadyChecked.Should().Be(new QbittorrentFiles(1, SizeOf(0)));
         preview.ToCheck.Should().Be(new QbittorrentFiles(1, SizeOf(1)));
-        preview.OthersChecked.Should().Be(new QbittorrentFiles(2, SizeOf(2) + SizeOf(3)));
+        preview.OthersChecked.Should().Be(new QbittorrentFiles(3, SizeOf(2) + SizeOf(3) + SizeOf(6)));
         preview.UnknownChecked.Should().Be(new QbittorrentFiles(1, SizeOf(3)));
+        preview.OwnedChecked.Should().Be(new QbittorrentFiles(1, SizeOf(6)));
         (preview.NeedsChoice, preview.SuggestsKeeping).Should().Be((true, true));
-        (preview.Total(keepChecked: true).Count, preview.Total(keepChecked: false).Count).Should().Be((4, 2));
+        (preview.Total(keepChecked: true).Count, preview.Total(keepChecked: false).Count).Should().Be((5, 2));
     }
 
     [Theory]

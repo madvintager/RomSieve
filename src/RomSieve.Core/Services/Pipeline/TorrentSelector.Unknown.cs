@@ -10,7 +10,7 @@ internal sealed partial class TorrentSelector
     private readonly Dictionary<int, List<UnknownRelease>> _unknown = [];
 
     // What the selection decided of each unknown release, and of the files of none why they are of none
-    private readonly Dictionary<UnknownRelease, (bool IsKept, LocalizedMessage? Reason)> _unknownVerdicts = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<UnknownRelease, (bool IsKept, LocalizedMessage? Reason, string? OwnedVersion)> _unknownVerdicts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, LocalizedMessage> _unselectable = [];
 
     private readonly Dictionary<int, UnknownSelection> _unknownSelections = [];
@@ -94,7 +94,7 @@ internal sealed partial class TorrentSelector
     /// <para>
     /// With the 1G1R, one that only differs by its version from a game already chosen is not proposed, even newer: the DAT
     /// may know it under a name without a version (<c>(v1.1)</c> now <c>(Midway Classics)</c>), and the game chosen stays
-    /// anyway, so that both were downloaded.
+    /// anyway, so that both were downloaded. Nor is one of a game the collection has.
     /// </para>
     /// </summary>
     private void JudgeUnknown()
@@ -114,8 +114,12 @@ internal sealed partial class TorrentSelector
             {
                 var isKept = item.Status == FileStatus.Valid;
                 var other = isKept || (item.WinnerReference is { } winner && outdone.Contains(winner)) ? OtherVersionOf(versionKey) : null;
-                _unknownVerdicts[release] = other is not null ? (false, LocalizedMessage.Create("torrent.unknown_other_version", ("game", other)))
-                    : (isKept, isKept ? null : item.StatusReason);
+                var owned = OwnedVersionOf(datIndex, selection.Rivals[_gameKeys.SerializeCanonicalGameKey(item.Parsed)]);
+                var reason = owned is not null ? LocalizedMessage.Create("torrent.unknown_owned", ("game", owned.DatGameName!))
+                    : other is not null ? LocalizedMessage.Create("torrent.unknown_other_version", ("game", other))
+                    : isKept ? null
+                    : item.StatusReason;
+                _unknownVerdicts[release] = (isKept && owned is null && other is null, reason, owned?.WrittenName);
             }
         }
     }
@@ -203,7 +207,7 @@ internal sealed partial class TorrentSelector
             bool IsRom(int index, int dat) =>
                 ExtensionOf(index) is var extension
                 && (ContainerExtensions.Contains(extension)
-                    ? !IsUnreadContainer(extension)
+                    ? !IsDiscImage(extension)
                     : _romExtensions[dat].Contains(extension));
 
             foreach (var group in files.Select(index => (Index: index, Dat: DatOf(index))).Where(f => f.Dat is { } dat && IsRom(f.Index, dat)).GroupBy(f => f.Dat!.Value))
@@ -231,15 +235,11 @@ internal sealed partial class TorrentSelector
             {
                 var extension = ExtensionOf(index);
                 _unselectable[index] = !IsRomOfAny(extension) ? LocalizedMessage.Create("torrent.unknown_extension", ("extension", extension))
-                    : DatOf(index) is not null && IsUnreadContainer(extension) ? LocalizedMessage.Create("torrent.unknown_container")
+                    : DatOf(index) is not null && IsDiscImage(extension) ? LocalizedMessage.Create("torrent.unknown_container")
                     : LocalizedMessage.Create("torrent.unknown_folder");
             }
         }
     }
-
-    // A disc image that a sort identifies by the name of a game of the DAT at best
-    private static bool IsUnreadContainer(string extension) =>
-        extension.Equals(Chd, StringComparison.OrdinalIgnoreCase) || extension.Equals(Rvz, StringComparison.OrdinalIgnoreCase);
 
     // Whether a file holds a ROM of some DAT: it is then another copy of a release, not a file that goes with it
     private bool IsRomOfAny(string extension) =>
@@ -259,7 +259,7 @@ internal sealed partial class TorrentSelector
         var choices = new Dictionary<int, TorrentFileChoice>();
         foreach (var release in _unknown.Values.SelectMany(releases => releases))
         {
-            var isKept = _unknownVerdicts.GetValueOrDefault(release).IsKept;
+            var (isKept, _, ownedVersion) = _unknownVerdicts.GetValueOrDefault(release);
             foreach (var (index, isRom) in release.Files)
             {
                 // A file that goes with two releases is proposed with the one that is
@@ -269,7 +269,8 @@ internal sealed partial class TorrentSelector
                         _torrent.Files[index],
                         TorrentFileStatus.Unknown,
                         SortIssue: isRom ? TorrentSortIssue.None : TorrentSortIssue.Companion,
-                        IsKeptByName: isKept);
+                        IsKeptByName: isKept,
+                        OwnedVersion: ownedVersion);
                 }
             }
         }
@@ -318,7 +319,7 @@ internal sealed partial class TorrentSelector
 
         foreach (var release in _unknown.Values.SelectMany(releases => releases))
         {
-            var (isKept, reason) = _unknownVerdicts.GetValueOrDefault(release);
+            var (isKept, reason, _) = _unknownVerdicts.GetValueOrDefault(release);
             Describe(release.Name, [.. release.Files.Select(f => f.Index)], isKept, reason);
         }
 

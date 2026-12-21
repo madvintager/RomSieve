@@ -224,6 +224,49 @@ included.
   another one goes back to your source and empties the table. The open torrent is kept neither in the settings nor in a
   profile.
 
+### Completing your collection
+
+**Compare with My Collection**, above the table, only leaves to download what your collection lacks. RomSieve reads its
+files, recognises them with the DAT, then applies your filters and 1G1R to your releases and to those of the torrent
+together.
+
+![A torrent compared with a collection: the games already there are no longer to download](../images/torrent_collection.png)
+
+1. Open the torrent, then click **Compare with My Collection** and say where it is: **The sources of the Collection step**,
+   **The destination of the Output step**, both, or **Other folders…**. Changing the source closes the torrent: use
+   **Other folders…** for a folder that is not a source.
+2. Wait for the reading to end. The first one may be long, since the content of each file is checked; the next ones are much
+   shorter. Stopping it leaves the table as it is.
+3. The banner names the folders compared and counts their whole and incomplete games. Look at the table, then click
+   **Download…**.
+
+| Your collection | The torrent | What is downloaded |
+|---|---|---|
+| does not have it, or only in a release your settings leave out | has one your settings keep | this release |
+| has the best release | has the same one, or one not as good | nothing |
+| has a release your settings keep | has a better one | nothing, unless you ask for it (see below) |
+| has an incomplete game | has it whole | the whole game, with the tracks you already had |
+| has one disk of a game on two | has both | the disk you lack |
+
+* **In the table**, a game you have is a **Duplicate**: its box is inactive and it does not count in the volume to download. The
+  **Selected Row Details** panel gives its file, under **Your collection**. A release you have and the torrent lacks has its
+  own row, next to the other releases of the game. Your other games are not shown.
+* **A release better than yours** is not downloaded by itself: a complete collection of another region would be downloaded
+  again as a whole. Its row is **Excluded**, and its reason names the release you have. **Also download better versions**, in
+  the banner, takes them all. For a single game, force its release with a right click instead.
+* **Your games are recognised by their content**, whatever the names of the files, archives included. A CHD or an RVZ is by its
+  name only: the details of its row say so.
+* **Nothing is modified in these folders**, which are read with their subfolders.
+* **The comparison lasts as long as the session**: it goes neither into the settings nor into a profile. Changing a filter or
+  opening another torrent does not read your files again, unless the DAT or an identification option has changed. To take
+  into account files received or removed since: **Read the collection again**, in the same menu. **Stop comparing** goes
+  back to the choice of the torrent alone.
+
+The message at the end counts what you already have, the disks that complete a game and the releases that replace one of
+yours. In these last two cases, it asks you to sort the files received **with** your collection: see
+[Sorting what was downloaded](#sorting-what-was-downloaded). On the command line:
+[`--collection`](command-line.md#completing-a-collection).
+
 ### Finding these releases again in the sort
 
 The sort of the files received applies your filters as usual: it would leave out a release you forced that they exclude, a
@@ -273,13 +316,16 @@ through its web interface. Nothing changes there before you click **Send to qBit
    choice to a folder you typed: qBittorrent will create it, but in Docker, a folder that is not that of a volume shared
    with the container stays in the container, and the files never reach your disk.
 4. Read **What will change in qBittorrent**. When files RomSieve did not choose are already checked there, choose to keep
-   them too or to uncheck them. Those the DAT does not know are counted apart: you may have checked them by hand.
+   them too or to uncheck them. Those the DAT does not know are counted apart: you may have checked them by hand. So are
+   those your collection already has, when you [compared the torrent with it](#completing-your-collection): most often you
+   received them from this torrent, and unchecking them would stop sharing them.
 5. **Send to qBittorrent**. The torrent stays **stopped**: check its selection in qBittorrent, then start it.
 
 * **RomSieve starts and removes no torrent, and deletes no file.** A running torrent whose selection changes is stopped; a
   torrent whose selection is already the right one is left alone.
 * **To download more games later**, make the choice again with the same torrent: RomSieve finds it in qBittorrent and only
-  checks there what is missing.
+  checks there what is missing. Compare it with your collection first if you have already sorted the former ones, then
+  leave **Keep these files too** checked.
 * **A file qBittorrent renamed**, because its system refuses its name, is not found: the window gives its path, to copy, and
   you check it yourself.
 * **Closing without having sent** loses the boxes you changed in the window of the unknown files: RomSieve then asks for a
@@ -331,6 +377,8 @@ alone:
 * once the files are there, the sort identifies them **by their content**: a game of the DAT gets its name of today;
 * some may be too many: nothing is decided between two releases whose titles differ, and a game the DAT lacks stays
   non-conforming;
+* when the torrent is [compared with your collection](#completing-your-collection), another release of a game you already
+  have is not suggested either, and stays among the **Other unknown files**;
 * never suggested: a file without a tag in parentheses, a CHD or an RVZ, which the sort would not identify, and the files of a
   folder the DAT hardly knows, probably of another platform.
 
@@ -357,8 +405,8 @@ have `chosen_by_hand`.
   has the name of a game, the message says so.
 * **MAME DATs and software lists** are not covered, and grey **Open a torrent…** out: a set may hold the games of other sets, which
   a torrent does not say.
-* **Your collection** is not compared with the torrent: a game you already have is chosen all the same. Uncheck those you do
-  not want to download again.
+* **Your collection** is only compared with the torrent when [you ask for it](#completing-your-collection): otherwise, a
+  game you already have is chosen all the same.
 * The content is not checked: the sort does it, on the files received. The message counts the files chosen that it will
   not identify: an RVZ, which RomSieve does not read, a CHD when **Identify CHDs by their name** (*Advanced options*) is
   unchecked, and a companion file, absent from the DAT.
@@ -369,6 +417,11 @@ Once the files are downloaded, add their folder as a source and sort as usual. I
 collection takes no more space and the torrent can still be shared, provided both folders are on the same disk; check **Add to a
 non-empty destination** to complete a collection already sorted. For a torrent of archives, also check **Preserve
 single-game archives**: without it, their content is extracted, which takes the space of a second copy.
+
+**To complete games you had in part**, or to replace your releases with better ones, sort the folder of the downloads
+**and** your collection together instead, as [two sources](quick-start.md#several-sources), to a new destination. Sorted
+alone, a disk does not make a complete game, and a better release is added to the former one in the destination without
+replacing it.
 
 * **A download still under way** is left out of the analysis: a file with a `<name>.aria2` file next to it, or with the
   extension `.!qB`, `.part` or `.crdownload`. It is neither sorted nor isolated in `_unmatched/`, and the log names it. A

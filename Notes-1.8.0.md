@@ -1,5 +1,5 @@
-RomSieve 1.8.0 shows you the games of a torrent before you download them, lets you choose the releases you want and checks
-their files in your qBittorrent, leaves the files still being downloaded out of your sorts, and helps you find the disc a PPF patch was made
+RomSieve 1.8.0 shows you the games of a torrent before you download them, lets you choose the releases you want, or only
+those your collection lacks, and checks their files in your qBittorrent. It also leaves the files still being downloaded out of your sorts, and helps you find the disc a PPF patch was made
 for. Your settings, profiles and journals stay as they are, and a sort made with an earlier version can still be undone.
 
 ## New
@@ -31,6 +31,21 @@ for. Your settings, profiles and journals stay as they are, and a sort made with
   that several of them keep is only downloaded once.
 - **On the command line**: `romsieve-cli torrent --torrent <file> --output list.txt`.
 - RomSieve downloads nothing itself, and a list is made without reaching any network.
+
+### A torrent to complete your collection
+
+- **Compare with My Collection**, above the table, reads the games you already have, in your sources, your destination or any
+  other folder, and only leaves to download what they lack. Your files are recognised by their content, whatever their
+  names, and nothing is modified there.
+- **Your releases and those of the torrent are judged together**, by your filters and 1G1R: a game you have in a release you
+  would keep is not downloaded again, not even for a better one. **Also download better versions** takes these too, or
+  force the release of a single game.
+- **Only the missing disk** of a game on several disks is downloaded. A disc some tracks of which are missing is
+  downloaded as a whole.
+- **You see where each game is**: a game you have is shown as a duplicate, with its file on your disk.
+- **The same torrent, in several times**: the files already checked in qBittorrent whose games you have are counted apart,
+  since unchecking them would stop sharing them.
+- **On the command line**: `--collection <directory>`, as many times as needed, and `--better-versions`.
 
 ### Files checked in qBittorrent
 
@@ -79,6 +94,9 @@ for. Your settings, profiles and journals stay as they are, and a sort made with
 
 - The sort of the files received applies your filters again, and never forces a release without asking: the question about
   those you forced in the torrent comes after a simulation, with the same DAT file, and not in the command line.
+- After completing games you had in part, or taking better releases than yours, sort the downloads together with your
+  collection, as two sources, to a new destination: the message at the end says when. The comparison itself is not
+  kept once RomSieve is closed.
 - The choice of the files of a torrent needs a DAT of about its date. The most common renames are recognised (`(v1.1)`
   now `(Rev 1)`, `(Europe)` now `(Europe, Australia)`, `(No EDC)` now without a tag, another punctuation of the title), but a
   game whose title has changed is unknown: it is only chosen if you keep it checked among the unknown files.

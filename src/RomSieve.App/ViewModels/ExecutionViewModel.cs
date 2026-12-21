@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Threading;
@@ -41,6 +42,10 @@ public sealed partial class ExecutionViewModel : ViewModelBase
     private readonly string _runLogDirectory;
     private readonly Func<TorrentFileList?> _getTorrent;
     private readonly Func<Task> _sourceSimulated;
+    private readonly TorrentCollectionViewModel? _collection;
+
+    /// <summary>Whether the log panel shows the reading of a collection, whose simulation comes next and keeps its lines.</summary>
+    private bool _keepsLogOfCollection;
 
     private CancellationTokenSource? _operationCts;
 
@@ -66,6 +71,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
     /// <param name="sourceSimulated">
     /// Called once a simulation of the source ended normally and nothing runs any more; <c>null</c> when nothing follows it.
     /// </param>
+    /// <param name="collection">The collection a torrent is compared with; <c>null</c> when none ever is.</param>
     public ExecutionViewModel(
         ISortProcessorService processorService,
         IOperationJournalService journalService,
@@ -79,7 +85,8 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         Action<int> showResults,
         string runLogDirectory,
         Func<TorrentFileList?>? getTorrent = null,
-        Func<Task>? sourceSimulated = null)
+        Func<Task>? sourceSimulated = null,
+        TorrentCollectionViewModel? collection = null)
     {
         _processorService = processorService;
         _journalService = journalService;
@@ -94,6 +101,7 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         _runLogDirectory = runLogDirectory;
         _getTorrent = getTorrent ?? (() => null);
         _sourceSimulated = sourceSimulated ?? (() => Task.CompletedTask);
+        _collection = collection;
 
         _statusSource = LocalizedMessage.Create("panel4.status_ready");
         _rawStatusMessage = localization.Format(_statusSource);
@@ -393,6 +401,10 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             {
                 data.Remove(key);
             }
+
+            // Not options, but the choice depends on them as much
+            data["torrent_collection"] = _collection?.Collection is { } collection ? RuntimeHelpers.GetHashCode(collection) : 0;
+            data["torrent_better_versions"] = _collection?.DownloadsBetterVersions;
         }
 
         return JsonSerializer.Serialize(data);
@@ -453,10 +465,13 @@ public sealed partial class ExecutionViewModel : ViewModelBase
     /// </summary>
     private string BuildTorrentSummary(IEnumerable<ProcessItem> items, int? partialGameCount = null)
     {
-        var files = TorrentRelease.FilesOf(items.Where(it => it.Status == FileStatus.Valid)).ToList();
+        var kept = items as IReadOnlyCollection<ProcessItem> ?? [.. items];
+        var files = TorrentRelease.FilesOf(kept.Where(it => it.Status == FileStatus.Valid)).ToList();
         if (files.Count == 0)
         {
-            return _localization.Tr("panel4.summary_torrent_nothing");
+            return _localization.Tr(kept.Any(it => it is { Torrent: not null, Owned: not null, Status: FileStatus.Duplicate })
+                ? "panel4.summary_torrent_nothing_lacking"
+                : "panel4.summary_torrent_nothing");
         }
 
         var text = CountText("panel4.summary_one_file", "panel4.summary_files", files.Count);
@@ -702,6 +717,12 @@ public sealed partial class ExecutionViewModel : ViewModelBase
             return;
         }
 
+        if (torrent is not null && _collection is not null && !await _collection.PrepareAsync(config))
+        {
+            // Stopped or failed: the table stays as it was
+            return;
+        }
+
         if (torrent is null && SortConfigValidator.FindMissingSource(config) is { } missingSource)
         {
             await _dialogService.ShowWarningAsync(
@@ -751,7 +772,12 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         LastTorrentSimulation = null;
         // Each simulation or sort starts on an empty log panel, so that its lines never mix with those of the run before
         // (the file of each run keeps them all)
-        _log.Clear();
+        if (!_keepsLogOfCollection)
+        {
+            _log.Clear();
+        }
+
+        _keepsLogOfCollection = false;
         BeginRunLog(LocalizedMessage.Create(isDryRun ? "action.dry_run" : "action.sort_execution"));
         if (torrent is not null)
         {
@@ -770,85 +796,8 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         _operationCts = new CancellationTokenSource();
         var token = _operationCts.Token;
 
-        // Without an Avalonia application (ViewModel tests), the UI dispatcher is not read at all: its first read creates
-        // it, and created before the application it would be a fallback dispatcher without a run loop
-        var useUiDispatcher = Application.Current is not null && Dispatcher.UIThread.CheckAccess();
-        var progressSw = Stopwatch.StartNew();
-        var lastProgressReportMs = -1000L;
-        var lastReportedPct = -1;
-        var pendingProgress = new ConcurrentQueue<SortProgress>();
-        var progressPostPending = 0;
-
-        var pendingLogs = new ConcurrentQueue<LogMessage>();
-        var logPostPending = 0;
+        var feedback = new RunFeedback(this);
         var processedItemsSoFar = new ConcurrentQueue<ProcessItem>();
-
-        void FlushPendingProgress()
-        {
-            Volatile.Write(ref progressPostPending, 0);
-            while (pendingProgress.TryDequeue(out var p))
-            {
-                OnProgressReported(p);
-            }
-        }
-
-        void FlushPendingLogs()
-        {
-            Volatile.Write(ref logPostPending, 0);
-            var batch = new List<LogMessage>();
-            while (pendingLogs.TryDequeue(out var msg))
-            {
-                batch.Add(msg);
-            }
-
-            _log.AppendBatch(batch);
-        }
-
-        var progressReporter = new ImmediateProgress<SortProgress>(p =>
-        {
-            var newPct = p.TotalCount > 0
-                ? Math.Clamp((int)((double)p.ProcessedCount / p.TotalCount * 100.0), 0, 100)
-                : 0;
-            var nowMs = progressSw.ElapsedMilliseconds;
-            var isBoundary = p.ProcessedCount <= 1 || (p.TotalCount > 0 && p.ProcessedCount >= p.TotalCount);
-            if (!isBoundary && newPct == lastReportedPct && nowMs - lastProgressReportMs < 25)
-            {
-                return;
-            }
-
-            lastProgressReportMs = nowMs;
-            lastReportedPct = newPct;
-
-            if (useUiDispatcher)
-            {
-                pendingProgress.Enqueue(p);
-                if (Interlocked.Exchange(ref progressPostPending, 1) == 0)
-                {
-                    Dispatcher.UIThread.Post(FlushPendingProgress, DispatcherPriority.Background);
-                }
-            }
-            else
-            {
-                OnProgressReported(p);
-            }
-        });
-
-        var logReporter = new ImmediateProgress<LogMessage>(msg =>
-        {
-            if (useUiDispatcher)
-            {
-                pendingLogs.Enqueue(msg);
-                if (Interlocked.Exchange(ref logPostPending, 1) == 0)
-                {
-                    Dispatcher.UIThread.Post(FlushPendingLogs, DispatcherPriority.Background);
-                }
-            }
-            else
-            {
-                _log.Append(msg.Level, msg.Message);
-            }
-        });
-
         var itemReporter = new ImmediateProgress<ProcessItem>(item =>
         {
             processedItemsSoFar.Enqueue(item);
@@ -863,14 +812,14 @@ public sealed partial class ExecutionViewModel : ViewModelBase
                 return await _processorService.ExecuteAsync(
                     config,
                     isDryRun: isDryRun,
-                    progress: progressReporter,
-                    logProgress: logReporter,
+                    progress: feedback.Progress,
+                    logProgress: feedback.Log,
                     itemProcessed: itemReporter,
                     cancellationToken: token,
                     selection: partial?.Selection);
             }
 
-            torrentSimulation = await _processorService.SimulateTorrentAsync(config, torrent, progressReporter, logReporter, token);
+            torrentSimulation = await _processorService.SimulateTorrentAsync(config, torrent, feedback.Progress, feedback.Log, token, _collection?.Collection);
 
             // The ROMs the torrent lacks are not those the collection lacks: they make no Miss List
             return new SortExecutionResult(torrentSimulation.Stats, torrentSimulation.Items, [], torrentSimulation.DatCatalog);
@@ -878,13 +827,9 @@ public sealed partial class ExecutionViewModel : ViewModelBase
 
         try
         {
-            var result = useUiDispatcher ? await Task.Run(RunAsync, token) : await RunAsync();
+            var result = feedback.UsesDispatcher ? await Task.Run(RunAsync, token) : await RunAsync();
 
-            if (useUiDispatcher)
-            {
-                FlushPendingLogs();
-                FlushPendingProgress();
-            }
+            feedback.Flush();
 
             if (token.IsCancellationRequested)
             {
@@ -906,22 +851,14 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            if (useUiDispatcher)
-            {
-                FlushPendingLogs();
-                FlushPendingProgress();
-            }
+            feedback.Flush();
 
             _lastItems = processedItemsSoFar.ToList();
             OnOperationCancelled();
         }
         catch (Exception ex)
         {
-            if (useUiDispatcher)
-            {
-                FlushPendingLogs();
-                FlushPendingProgress();
-            }
+            feedback.Flush();
 
             await OnOperationErrorAsync(ex.Message);
         }
@@ -938,6 +875,189 @@ public sealed partial class ExecutionViewModel : ViewModelBase
         if (isSourceSimulated)
         {
             await _sourceSimulated();
+        }
+    }
+
+    /// <summary>
+    /// Reads the collection in <paramref name="folders"/> to compare the torrent open with it, with the progress and the
+    /// button that stops it of a simulation. Nothing of the table changes: <c>null</c> when it was stopped or failed, which
+    /// leaves it as it was.
+    /// </summary>
+    public async Task<OwnedCollection?> ReadCollectionAsync(IReadOnlyList<string> folders)
+    {
+        if (!CanStartOperation || !IsTorrentOpen || await TryBuildTorrentConfigAsync() is not { } config || !CanStartOperation)
+        {
+            return null;
+        }
+
+        _showResults(0);
+        IsDryRunOperation = true;
+        IsStopRequested = false;
+        IsPipelineRunning = true;
+        IsRunning = true;
+        _log.Clear();
+        BeginRunLog(LocalizedMessage.Create("action.read_collection"));
+        ProgressPercentage = 0;
+        SetStatusMessage(LocalizedMessage.Create("panel4.status_starting_collection"));
+        CountsText = _localization.Tr("panel4.status_files", ("current", 0), ("total", 0));
+        EtaText = _localization.Tr("panel4.eta_unknown");
+        _operationCts?.Dispose();
+        _operationCts = new CancellationTokenSource();
+        var token = _operationCts.Token;
+        var feedback = new RunFeedback(this);
+        Task<OwnedCollection> RunAsync() => _processorService.ReadCollectionAsync(config, folders, feedback.Progress, feedback.Log, token);
+
+        OwnedCollection? collection = null;
+        string? error = null;
+        try
+        {
+            var read = feedback.UsesDispatcher ? await Task.Run(RunAsync, token) : await RunAsync();
+            token.ThrowIfCancellationRequested();
+            collection = read;
+        }
+        catch (OperationCanceledException)
+        {
+            // Told below, after what the reading said
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+
+        feedback.Flush();
+        if (collection is not null)
+        {
+            SetStatusMessage(LocalizedMessage.Create("panel4.status_finished"));
+        }
+        else if (error is null)
+        {
+            SetStatusMessage(LocalizedMessage.Create("panel4.status_cancelled"));
+            _log.Append(LogLevel.Warn, LocalizedMessage.Create("log.collection_reading_stopped"));
+        }
+        else
+        {
+            SetStatusMessage(LocalizedMessage.Create("panel4.status_error"));
+            _log.Append(LogLevel.Error, LocalizedMessage.Verbatim(error));
+        }
+
+        _keepsLogOfCollection = collection is not null;
+        EndRunLog();
+        IsRunning = false;
+        IsPipelineRunning = false;
+        IsStopRequested = false;
+        RefreshSimulationState();
+        if (error is not null)
+        {
+            await _dialogService.ShowErrorAsync(_localization.Tr("dialog.torrent_collection_error_title"), error);
+        }
+
+        return collection;
+    }
+
+    /// <summary>
+    /// The progress and the log of a running operation, shown on the UI thread: grouped when they come faster than it shows
+    /// them, and in their order.
+    /// </summary>
+    private sealed class RunFeedback
+    {
+        private readonly ExecutionViewModel _owner;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly ConcurrentQueue<SortProgress> _pendingProgress = new();
+        private readonly ConcurrentQueue<LogMessage> _pendingLogs = new();
+        private long _lastProgressMs = -1000;
+        private int _lastPercentage = -1;
+        private int _progressPostPending;
+        private int _logPostPending;
+
+        public RunFeedback(ExecutionViewModel owner)
+        {
+            _owner = owner;
+
+            // Without an Avalonia application (ViewModel tests), the UI dispatcher is not read at all: its first read creates
+            // it, and created before the application it would be a fallback dispatcher without a run loop
+            UsesDispatcher = Application.Current is not null && Dispatcher.UIThread.CheckAccess();
+            Progress = new ImmediateProgress<SortProgress>(ReportProgress);
+            Log = new ImmediateProgress<LogMessage>(ReportLog);
+        }
+
+        /// <summary>Whether the operation goes on in the background, and what it reports is posted to the UI thread.</summary>
+        public bool UsesDispatcher { get; }
+
+        public IProgress<SortProgress> Progress { get; }
+
+        public IProgress<LogMessage> Log { get; }
+
+        /// <summary>Shows what is still pending, once the operation has ended.</summary>
+        public void Flush()
+        {
+            if (UsesDispatcher)
+            {
+                FlushLogs();
+                FlushProgress();
+            }
+        }
+
+        private void ReportProgress(SortProgress p)
+        {
+            var percentage = p.TotalCount > 0
+                ? Math.Clamp((int)((double)p.ProcessedCount / p.TotalCount * 100.0), 0, 100)
+                : 0;
+            var nowMs = _clock.ElapsedMilliseconds;
+            var isBoundary = p.ProcessedCount <= 1 || (p.TotalCount > 0 && p.ProcessedCount >= p.TotalCount);
+            if (!isBoundary && percentage == _lastPercentage && nowMs - _lastProgressMs < 25)
+            {
+                return;
+            }
+
+            _lastProgressMs = nowMs;
+            _lastPercentage = percentage;
+            if (!UsesDispatcher)
+            {
+                _owner.OnProgressReported(p);
+                return;
+            }
+
+            _pendingProgress.Enqueue(p);
+            if (Interlocked.Exchange(ref _progressPostPending, 1) == 0)
+            {
+                Dispatcher.UIThread.Post(FlushProgress, DispatcherPriority.Background);
+            }
+        }
+
+        private void ReportLog(LogMessage message)
+        {
+            if (!UsesDispatcher)
+            {
+                _owner._log.Append(message.Level, message.Message);
+                return;
+            }
+
+            _pendingLogs.Enqueue(message);
+            if (Interlocked.Exchange(ref _logPostPending, 1) == 0)
+            {
+                Dispatcher.UIThread.Post(FlushLogs, DispatcherPriority.Background);
+            }
+        }
+
+        private void FlushProgress()
+        {
+            Volatile.Write(ref _progressPostPending, 0);
+            while (_pendingProgress.TryDequeue(out var p))
+            {
+                _owner.OnProgressReported(p);
+            }
+        }
+
+        private void FlushLogs()
+        {
+            Volatile.Write(ref _logPostPending, 0);
+            var batch = new List<LogMessage>();
+            while (_pendingLogs.TryDequeue(out var message))
+            {
+                batch.Add(message);
+            }
+
+            _owner._log.AppendBatch(batch);
         }
     }
 

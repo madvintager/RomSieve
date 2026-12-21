@@ -13,7 +13,8 @@ public sealed partial class SortProcessorService
         Func<TorrentSelectionResult, Task<IReadOnlyList<TorrentUnknownRelease>>>? chooseUnknown = null,
         IProgress<SortProgress>? progress = null,
         IProgress<LogMessage>? logProgress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        OwnedCollection? collection = null)
     {
         config.Filters.NormalizeDefaults();
         void Log(LogLevel level, LocalizedMessage msg) => logProgress?.Report(new LogMessage(level, msg));
@@ -25,12 +26,13 @@ public sealed partial class SortProcessorService
         }
 
         var catalog = await LoadTorrentCatalogAsync(config, Log, progress, cancellationToken).ConfigureAwait(false);
+        CheckCollection(collection, config, catalog);
         if (output is not null)
         {
             RefuseSourceOverwrite(output, catalog);
         }
 
-        var result = await Task.Run(() => SelectTorrentFiles(config, catalog, torrent, progress, Log, cancellationToken), cancellationToken).ConfigureAwait(false);
+        var result = await Task.Run(() => SelectTorrentFiles(config, catalog, torrent, progress, Log, cancellationToken, collection), cancellationToken).ConfigureAwait(false);
         if (chooseUnknown is not null && result.ProposedReleases.Count > 0)
         {
             var releases = await chooseUnknown(result).ConfigureAwait(false);
@@ -94,9 +96,16 @@ public sealed partial class SortProcessorService
         CancellationToken cancellationToken)
     {
         var catalog = await LoadCatalogOnlyAsync(config, log, progress, cancellationToken).ConfigureAwait(false);
-        return SortsMameSets(config, catalog)
-            ? throw new TorrentCatalogException(_i18n.Tr("torrent.mame_not_supported"))
-            : catalog;
+        RefuseMameSets(config, catalog);
+        return catalog;
+    }
+
+    private void RefuseMameSets(SortConfig config, DatCatalog catalog)
+    {
+        if (SortsMameSets(config, catalog))
+        {
+            throw new TorrentCatalogException(_i18n.Tr("torrent.mame_not_supported"));
+        }
     }
 
     private static void LogTorrentSelection(TorrentSelectionResult result, Action<LogLevel, LocalizedMessage> log)
@@ -109,7 +118,10 @@ public sealed partial class SortProcessorService
             ("total_size", SizeFormatting.ToMessage(result.Torrent.TotalSize))));
         if (result.ChosenCount == 0)
         {
-            log(LogLevel.Warn, LocalizedMessage.Create(result.RecognizesNothing ? "log.torrent_nothing_recognized" : "log.torrent_nothing_chosen"));
+            log(LogLevel.Warn, LocalizedMessage.Create(
+                result.RecognizesNothing ? "log.torrent_nothing_recognized"
+                : result.OwnedCount > 0 ? "log.torrent_nothing_lacking"
+                : "log.torrent_nothing_chosen"));
         }
         else if (result.HasManyUnknownFiles)
         {
@@ -124,6 +136,11 @@ public sealed partial class SortProcessorService
     /// those the options would keep. The DATs of a lot are read and forgotten one at a time, twice when a file is theirs.
     /// The games selected are forgotten too, unless a simulation shows them (<paramref name="games"/>) or the DATs of a
     /// platform share theirs (<see cref="PlatformReleaseSelector"/>).
+    /// <para>
+    /// With a <paramref name="collection"/>, the releases are selected among those it has whole and those of the torrent,
+    /// together: without them, the next version of a game already owned would win. Which of the releases kept are downloaded
+    /// is then decided by <see cref="JudgeOwned"/>.
+    /// </para>
     /// </summary>
     private TorrentSelectionResult SelectTorrentFiles(
         SortConfig config,
@@ -132,6 +149,7 @@ public sealed partial class SortProcessorService
         IProgress<SortProgress>? progress,
         Action<LogLevel, LocalizedMessage> log,
         CancellationToken cancellationToken,
+        OwnedCollection? collection = null,
         TorrentGames? games = null)
     {
         ReportStep(progress, LocalizedMessage.Create("progress.reading_catalog_games"));
@@ -139,7 +157,11 @@ public sealed partial class SortProcessorService
             ? new PlatformReleaseSelector(config, _filterService, _i18n, _frontends, catalog)
             : null;
         var selections = new List<(int Dat, List<ProcessItem> Items)>();
-        var selector = new TorrentSelector(torrent, config, _opticalService, _filterService, platforms);
+        var selector = new TorrentSelector(torrent, config, _opticalService, _filterService, platforms, collection);
+
+        // The versions of the collection, as a sort of it alone keeps them: judged at the end when the DATs share their games
+        var ownedAlone = new List<(ProcessItem Item, ProcessItem Alone)>();
+        string KeyOf(ProcessItem item) => platforms?.KeyOf(item) ?? _filterService.SerializeCanonicalGameKey(item.Parsed);
         var count = catalog.Dats?.Count ?? 1;
         string NameOf(int index) => catalog.Dats is { } dats ? dats[index].Name : catalog.SingleDatName(config.DatFile) ?? string.Empty;
         for (var index = 0; index < count; index++)
@@ -161,6 +183,7 @@ public sealed partial class SortProcessorService
         var silentRetroAchievements = RetroAchievementsMatcherFor(config, sortsMameSets: false, Silent);
         for (var index = 0; index < count; index++)
         {
+            var owned = selector.OwnedGames(index);
             if (selector.PresentGames(index) is not { } present)
             {
                 // A DAT of a lot none of whose games is in the torrent is only counted, without reading it again
@@ -174,6 +197,18 @@ public sealed partial class SortProcessorService
                     games?.Dats.Add(new DatLotStats(NameOf(index), NamingConvention.Auto, catalog.Entries.Count, 0, 0, catalog.Entries.Count, 0));
                 }
 
+                // A game of the torrent may be owned with another DAT of its platform
+                if (platforms is not null && owned is { Count: > 0 })
+                {
+                    WithDat(catalog, index, cancellationToken, dat =>
+                    {
+                        var ownedItems = SelectDatGames(config, catalog, index, UniteWithOwned(null, owned), silentRetroAchievements, Silent, cancellationToken);
+                        AssignOwned(ownedItems, owned);
+                        ownedAlone.AddRange(SelectOwnedAlone(ownedItems, config, dat));
+                        selections.Add((index, ownedItems));
+                    });
+                }
+
                 continue;
             }
 
@@ -181,11 +216,32 @@ public sealed partial class SortProcessorService
             progress?.Report(new SortProgress(index, count, 0, 0, 0.0, LocalizedMessage.Create("progress.torrent_selecting", ("current", index + 1), ("total", count))));
             WithDat(catalog, index, cancellationToken, dat =>
             {
-                var chosen = SelectDatGames(config, catalog, index, present, retroAchievements, log, cancellationToken);
+                var held = UniteWithOwned(present, owned);
+                var chosen = SelectDatGames(config, catalog, index, held, retroAchievements, log, cancellationToken);
+                List<ProcessItem> onlyOwned = [];
+                if (owned is not null)
+                {
+                    AssignOwned(chosen, owned);
+                    selector.DescribeGames(index, chosen);
+                    var alone = SelectOwnedAlone(chosen, config, dat);
+                    selector.KeepOwned(index, alone.Where(o => o.Alone.Status == FileStatus.Valid).Select(o => o.Item.DatGameName!));
+                    if (platforms is null)
+                    {
+                        onlyOwned = TakeGamesOutOfTorrent(chosen, KeyOf);
+                        JudgeOwned(chosen, alone, config, KeyOf);
+                    }
+                    else
+                    {
+                        ownedAlone.AddRange(alone);
+                    }
+                }
+
                 selector.Apply(
                     index,
                     chosen,
-                    SelectDatGames(automatic, catalog, index, null, silentRetroAchievements, Silent, cancellationToken));
+                    SelectDatGames(automatic, catalog, index, null, silentRetroAchievements, Silent, cancellationToken),
+                    held);
+                selector.Forget(index, onlyOwned);
                 if (games is not null || platforms is not null)
                 {
                     selections.Add((index, chosen));
@@ -199,8 +255,15 @@ public sealed partial class SortProcessorService
 
                 // A game of the DAT is never left out for an unknown file: this selection only decides the latter
                 var items = new Dictionary<ProcessItem, TorrentSelector.UnknownRelease>(ReferenceEqualityComparer.Instance);
-                var withUnknown = SelectDatGames(config, catalog, index, present, silentRetroAchievements, Silent, cancellationToken, selected =>
+                var withUnknown = SelectDatGames(config, catalog, index, held, silentRetroAchievements, Silent, cancellationToken, selected =>
                     AddUnknownReleases(config, catalog, dat, index, unknown, selected, items));
+                if (owned is not null)
+                {
+                    AssignOwned(withUnknown, owned);
+                    selector.DescribeGames(index, withUnknown);
+                    SetAsideIncompleteOwned(withUnknown, config, dat);
+                }
+
                 selector.ApplyUnknown(index, withUnknown, items);
             });
         }
@@ -208,7 +271,24 @@ public sealed partial class SortProcessorService
         retroAchievements?.LogDataDate();
         if (platforms is not null)
         {
-            selector.ApplyPlatforms(selections);
+            selector.ApplyPlatforms(selections, collection is null ? null : () =>
+            {
+                platforms.Apply(ownedAlone.Select(o => o.Alone));
+                JudgeOwned([.. selections.SelectMany(s => s.Items)], ownedAlone, config, KeyOf);
+            });
+            if (collection is not null)
+            {
+                var ofTorrent = selections
+                    .SelectMany(s => s.Items)
+                    .Where(it => it.Torrent is not null)
+                    .Select(KeyOf)
+                    .ToHashSet(StringComparer.Ordinal);
+                foreach (var (dat, items) in selections)
+                {
+                    selector.Forget(dat, items.Where(it => !ofTorrent.Contains(KeyOf(it))));
+                    items.RemoveAll(it => !ofTorrent.Contains(KeyOf(it)));
+                }
+            }
         }
 
         if (games is not null)
@@ -225,6 +305,7 @@ public sealed partial class SortProcessorService
 
             selector.DescribeGames(selections);
             games.Selector = selector;
+            games.KeyOf = KeyOf;
         }
 
         return selector.Complete();

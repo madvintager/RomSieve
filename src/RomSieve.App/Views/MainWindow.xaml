@@ -976,7 +976,7 @@
                               ToolTip.Tip="{Binding PartialSort.SortAllTooltip}"
                               Command="{Binding PartialSort.SortAllCommand}">
                       <MenuItem.Header>
-                        <StackPanel Spacing="1" MaxWidth="460">
+                        <StackPanel Spacing="1" MaxWidth="400">
                           <TextBlock Text="{Binding PartialSort.SortAllText}" />
                           <TextBlock x:Name="LblSortAllSummary"
                                      Classes="menu-detail"
@@ -990,7 +990,7 @@
                               ToolTip.Tip="{Binding PartialSort.SortDisplayedTooltip}"
                               Command="{Binding PartialSort.SortDisplayedCommand}">
                       <MenuItem.Header>
-                        <StackPanel Spacing="1" MaxWidth="460">
+                        <StackPanel Spacing="1" MaxWidth="400">
                           <TextBlock Text="{Binding PartialSort.SortDisplayedText}" />
                           <TextBlock x:Name="LblSortDisplayedSummary"
                                      Classes="menu-detail"
@@ -3792,7 +3792,7 @@
                 Padding="8,2"
                 Margin="0,0,0,4"
                 IsVisible="{Binding Torrent.IsOpen}">
-          <Grid ColumnDefinitions="*,Auto,Auto">
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
             <TextBlock x:Name="LblTorrentName"
                        FontSize="11"
                        FontWeight="SemiBold"
@@ -3809,8 +3809,62 @@
                        Foreground="{DynamicResource HintForegroundBrush}"
                        ToolTip.Tip="{Binding I18n[torrent.tooltip_banner_note]}"
                        Text="{Binding I18n[torrent.banner_note]}" />
+            <!-- What of the torrent the collection already has is not downloaded -->
+            <DropDownButton x:Name="BtnCompareCollection"
+                            Grid.Column="2"
+                            Margin="12,0,0,0"
+                            MinHeight="22"
+                            Height="22"
+                            Padding="8,0"
+                            FontSize="11"
+                            VerticalAlignment="Center"
+                            VerticalContentAlignment="Center"
+                            Content="{Binding I18n[torrent.btn_compare]}"
+                            ToolTip.Tip="{Binding I18n[torrent.tooltip_compare]}"
+                            ToolTip.ShowOnDisabled="True"
+                            IsEnabled="{Binding TorrentCollection.CanCompare}">
+              <DropDownButton.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem x:Name="MenuCompareSources"
+                            Command="{Binding TorrentCollection.CompareWithSourcesCommand}">
+                    <MenuItem.Header>
+                      <StackPanel Spacing="1" MaxWidth="400">
+                        <TextBlock Text="{Binding I18n[torrent.menu_compare_sources]}" />
+                        <TextBlock Classes="menu-detail" TextWrapping="Wrap" Text="{Binding TorrentCollection.SourcesText}" />
+                      </StackPanel>
+                    </MenuItem.Header>
+                  </MenuItem>
+                  <MenuItem x:Name="MenuCompareDestination"
+                            Command="{Binding TorrentCollection.CompareWithDestinationCommand}">
+                    <MenuItem.Header>
+                      <StackPanel Spacing="1" MaxWidth="400">
+                        <TextBlock Text="{Binding I18n[torrent.menu_compare_destination]}" />
+                        <TextBlock Classes="menu-detail" TextWrapping="Wrap" Text="{Binding TorrentCollection.DestinationText}" />
+                      </StackPanel>
+                    </MenuItem.Header>
+                  </MenuItem>
+                  <MenuItem x:Name="MenuCompareBoth"
+                            Header="{Binding I18n[torrent.menu_compare_both]}"
+                            Command="{Binding TorrentCollection.CompareWithBothCommand}" />
+                  <MenuItem x:Name="MenuCompareFolders"
+                            Header="{Binding I18n[torrent.menu_compare_folders]}"
+                            Command="{Binding TorrentCollection.CompareWithFoldersCommand}" />
+                  <Separator IsVisible="{Binding TorrentCollection.IsCompared}" />
+                  <MenuItem x:Name="MenuReadCollectionAgain"
+                            Header="{Binding I18n[torrent.menu_read_again]}"
+                            ToolTip.Tip="{Binding I18n[torrent.tooltip_read_again]}"
+                            IsVisible="{Binding TorrentCollection.IsCompared}"
+                            Command="{Binding TorrentCollection.ReadAgainCommand}" />
+                  <MenuItem x:Name="MenuStopComparing"
+                            Header="{Binding I18n[torrent.menu_stop_comparing]}"
+                            ToolTip.Tip="{Binding I18n[torrent.tooltip_stop_comparing]}"
+                            IsVisible="{Binding TorrentCollection.IsCompared}"
+                            Command="{Binding TorrentCollection.StopCommand}" />
+                </MenuFlyout>
+              </DropDownButton.Flyout>
+            </DropDownButton>
             <Button x:Name="BtnCloseTorrent"
-                    Grid.Column="2"
+                    Grid.Column="3"
                     Margin="12,0,0,0"
                     MinHeight="22"
                     Height="22"
@@ -3822,6 +3876,32 @@
                     ToolTip.Tip="{Binding I18n[torrent.tooltip_close]}"
                     ToolTip.ShowOnDisabled="True"
                     Command="{Binding Torrent.CloseCommand}" />
+            <!-- The collection compared, on a row of its own: its folders are cut before its numbers -->
+            <Grid Grid.Row="1"
+                  Grid.ColumnSpan="4"
+                  ColumnDefinitions="*,Auto"
+                  IsVisible="{Binding TorrentCollection.IsCompared}">
+              <TextBlock x:Name="LblComparedCollection"
+                         FontSize="11"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         ToolTip.Tip="{Binding TorrentCollection.SummaryTooltip}"
+                         Text="{Binding TorrentCollection.SummaryText}" />
+              <CheckBox x:Name="ChkBetterVersions"
+                        Grid.Column="1"
+                        Margin="12,0,0,0"
+                        MinHeight="22"
+                        Padding="4,0,0,0"
+                        FontSize="11"
+                        VerticalAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        Content="{Binding I18n[torrent.chk_better_versions]}"
+                        ToolTip.Tip="{Binding I18n[torrent.tooltip_better_versions]}"
+                        ToolTip.ShowOnDisabled="True"
+                        IsEnabled="{Binding TorrentCollection.CanChange}"
+                        IsChecked="{Binding TorrentCollection.DownloadsBetterVersions, Mode=TwoWay}" />
+            </Grid>
           </Grid>
         </Border>
 
@@ -4025,7 +4105,7 @@
                   <Grid x:Name="GridDetail"
                         IsVisible="{Binding PreviewTable.SelectedPreviewItem, Converter={x:Static ObjectConverters.IsNotNull}}"
                         ColumnDefinitions="Auto,8,*,16,Auto,8,Auto"
-                        RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                        RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                     <!-- The same gap under every line, carried by its texts rather than by spacer rows: a hidden line (no
                          CHD, no MAME set...) then leaves no gap of its own, and the lines stay evenly spaced -->
                     <Grid.Styles>
@@ -4047,8 +4127,10 @@
                                IsVisible="{Binding PreviewTable.SelectedPreviewItem.SourcePathDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <SelectableTextBlock x:Name="LblDetailSourcePath" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap" Text="{Binding PreviewTable.SelectedPreviewItem.SourcePathDisplay}"
                                          IsVisible="{Binding PreviewTable.SelectedPreviewItem.SourcePathDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <TextBlock x:Name="LblDetailTargetLabel" Grid.Row="2" Grid.Column="0" FontSize="11" FontWeight="SemiBold" Text="{Binding PreviewTable.DetailTargetLabel}" />
-                    <SelectableTextBlock x:Name="LblDetailTarget" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap" Text="{Binding PreviewTable.SelectedPreviewItem.FullTargetPath}" />
+                    <TextBlock x:Name="LblDetailTargetLabel" Grid.Row="2" Grid.Column="0" FontSize="11" FontWeight="SemiBold" Text="{Binding PreviewTable.DetailTargetLabel}"
+                               IsVisible="{Binding !PreviewTable.SelectedPreviewItem.IsOwnedOnly, FallbackValue=True}" />
+                    <SelectableTextBlock x:Name="LblDetailTarget" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap" Text="{Binding PreviewTable.SelectedPreviewItem.FullTargetPath}"
+                                         IsVisible="{Binding !PreviewTable.SelectedPreviewItem.IsOwnedOnly, FallbackValue=True}" />
                     <TextBlock Grid.Row="3" Grid.Column="0" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Top" Text="{Binding I18n[panel4.detail_status]}" />
                     <DockPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="5">
                       <Border x:Name="BadgeDetailStatus"
@@ -4102,6 +4184,13 @@
                     <SelectableTextBlock x:Name="LblDetailBetterVersion" Grid.Row="12" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
                                          Text="{Binding PreviewTable.SelectedPreviewItem.DetailBetterVersionText}"
                                          IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailBetterVersionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                    <!-- Where the collection the torrent is compared with has the game -->
+                    <TextBlock Grid.Row="13" Grid.Column="0" FontSize="11" FontWeight="SemiBold"
+                               Text="{Binding I18n[panel4.detail_owned]}"
+                               IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailOwnedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                    <SelectableTextBlock x:Name="LblDetailOwned" Grid.Row="13" Grid.Column="2" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
+                                         Text="{Binding PreviewTable.SelectedPreviewItem.DetailOwnedText}"
+                                         IsVisible="{Binding PreviewTable.SelectedPreviewItem.DetailOwnedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
                     <!-- What the MAME set holds compared with its machine -->
                     <TextBlock Grid.Row="4" Grid.Column="0" FontSize="11" FontWeight="SemiBold"
                                Text="{Binding I18n[panel4.detail_mame_set]}"

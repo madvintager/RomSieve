@@ -31,8 +31,11 @@ public sealed record TorrentRelease(string Key, IReadOnlyList<TorrentFile> Files
     public static string? BetterVersionOf(ProcessItem item) =>
         item.Status == FileStatus.Valid && !IsForced(item) ? item.Torrent?.OutdoneBy : null;
 
-    /// <summary>Whether an item is kept because the user forced its version.</summary>
-    internal static bool IsForced(ProcessItem item) => item.StatusReason?.Key == OneGameOneRomResolver.ManualWinnerReason;
+    /// <summary>Key of the reason of a version forced by hand that the collection already has.</summary>
+    public const string ForcedOwnedReason = "reason.owned_manual";
+
+    /// <summary>Whether an item is kept because the user forced its version, downloaded or already in the collection.</summary>
+    internal static bool IsForced(ProcessItem item) => item.StatusReason?.Key is OneGameOneRomResolver.ManualWinnerReason or ForcedOwnedReason;
 
     /// <summary>Size of its files in the torrent, in bytes: what is downloaded, not the size of the ROMs of the DAT.</summary>
     public long Size { get; } = Files.Sum(f => f.Size);
@@ -64,6 +67,8 @@ public sealed record TorrentRelease(string Key, IReadOnlyList<TorrentFile> Files
 /// </summary>
 /// <param name="Items">
 /// The items. Those of the torrent have a <see cref="ProcessItem.Torrent"/>; none has a target, since nothing is sorted.
+/// Compared with a collection, those without are the versions it has of the games of the torrent, which the torrent does
+/// not hold: they follow the first item of their game.
 /// </param>
 /// <param name="Selection">
 /// The files to download, as <c>SelectTorrentFilesAsync</c> chooses them; <c>ChooseTorrentFiles</c> gives them again once

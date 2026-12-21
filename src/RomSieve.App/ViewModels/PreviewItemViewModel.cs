@@ -208,6 +208,17 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     private string _detailBetterVersionText = string.Empty;
 
     /// <summary>
+    /// Where the collection a torrent is compared with has the game of the row, and what is not sure of it, for the detail
+    /// panel; empty for any other row.
+    /// </summary>
+    [ObservableProperty]
+    private string _detailOwnedText = string.Empty;
+
+    /// <summary>Whether the row is a version of the collection that the torrent does not have: it has no path in it.</summary>
+    [ObservableProperty]
+    private bool _isOwnedOnly;
+
+    /// <summary>
     /// Full path of the source file, followed by the member name for a file read from an archive; for a row of a torrent, the
     /// game of the DAT, empty for files that are of none.
     /// </summary>
@@ -304,7 +315,8 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
         SourceName = SourceNameOf(Item);
 
         // The CRC32 of the DAT is not one of the file of a torrent, which nothing has read
-        Crc32Text = Item.Torrent is null && !string.IsNullOrEmpty(Item.Crc32) ? Item.Crc32.ToUpperInvariant() : "-";
+        IsOwnedOnly = Item is { Torrent: null, Owned: not null };
+        Crc32Text = Item.Torrent is null && !IsOwnedOnly && !string.IsNullOrEmpty(Item.Crc32) ? Item.Crc32.ToUpperInvariant() : "-";
         (DetailChecksumLabel, DetailChecksumText) = GetDetailChecksum(Item);
         MameSetText = Item.MameSet is { } mameSet ? FormatMameSet(mameSet, parsed.Machine, _localization) : string.Empty;
         DetailChdText = Item.Chd is { } chd ? FormatChd(chd, _localization) : string.Empty;
@@ -353,11 +365,13 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
             : statusLabel;
         StatusLabel = statusLabel;
         StatusReasonText = reason;
-        SourcePathDisplay = Item.Torrent is null ? FormatDetailSourcePath(Item) : Item.DatGameName ?? string.Empty;
-        FullTargetPath = Item.Torrent is null ? Item.FinalTargetPath ?? Item.TargetPath ?? string.Empty : TargetPathDisplay;
+        SourcePathDisplay = Item.Torrent is null && !IsOwnedOnly ? FormatDetailSourcePath(Item) : Item.DatGameName ?? string.Empty;
+        FullTargetPath = Item.Torrent is null && !IsOwnedOnly ? Item.FinalTargetPath ?? Item.TargetPath ?? string.Empty : TargetPathDisplay;
         DetailBetterVersionText = TorrentRelease.BetterVersionOf(Item) is { } better
             ? _localization.Tr("panel4.detail_better_version_text", ("name", better))
             : string.Empty;
+
+        DetailOwnedText = Item.Owned is { } owned ? FormatOwned(owned, _localization) : string.Empty;
 
         Status = Item.Status;
         ChangeDescription = _localization.Format(_changeMessage);
@@ -638,7 +652,7 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
 
     /// <summary>Whether the item won 1G1R by a choice of the user (the reason set by the resolver says so).</summary>
     public static bool IsManualWinner(ProcessItem item) =>
-        item.Is1G1RWinner && item.StatusReason?.Key == "reason.1g1r_winner_manual";
+        item.Is1G1RWinner && item.StatusReason?.Key is "reason.1g1r_winner_manual" or TorrentRelease.ForcedOwnedReason;
 
     /// <summary>
     /// Whether the item is a MAME set kept only because a kept set needs it (the reason set by the release selection
@@ -758,7 +772,8 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
     /// </summary>
     public static (string Label, string Text) GetDetailChecksum(ProcessItem item)
     {
-        if (item.Torrent is not null)
+        // That of the DAT is not one of a file: nothing read those of a torrent, and a game of a collection may only be named
+        if (item.Torrent is not null || item.Owned is not null)
         {
             return (string.Empty, string.Empty);
         }
@@ -902,11 +917,18 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
         return chd.IsDifferential ? $"{line}{Environment.NewLine}{localization.Tr("preview.tooltip_chd_differential")}" : line;
     }
 
-    /// <summary>Name of a file as its source gives it: the member of an archive, never the archive; for a game of a torrent, its file.</summary>
+    /// <summary>Name of a file as its source gives it: the member of an archive, never the archive; for a game of a torrent, its file, or that of the collection.</summary>
     private static string SourceNameOf(ProcessItem item) =>
         item.Torrent is { } release ? release.MainFile.Path[^1]
+        : item.Owned is { } owned ? Path.GetFileName(owned.Path)
         : !string.IsNullOrEmpty(item.ArchiveMember) ? item.ArchiveMember
         : Path.GetFileName(item.SourcePath);
+
+    /// <summary>The place of a game in the collection, and what is not sure of it.</summary>
+    private static string FormatOwned(OwnedGame owned, ILocalizationService localization) =>
+        !owned.IsWhole ? localization.Tr("preview.owned_incomplete", ("path", owned.Path))
+        : owned.IsKnownByName ? localization.Tr("preview.owned_by_name", ("path", owned.Path))
+        : owned.Path;
 
     public static string BuildItemTooltip(ProcessItem item, ILocalizationService localization)
     {
@@ -923,7 +945,7 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
             lines.Add(localization.Tr("preview.tooltip_size", ("size", FormatBytes(totalBytes, isEn))));
         }
 
-        if (item.Torrent is null && !string.IsNullOrEmpty(item.Crc32))
+        if (item is { Torrent: null, Owned: null } && !string.IsNullOrEmpty(item.Crc32))
         {
             lines.Add($"CRC32 : {item.Crc32.ToUpperInvariant()}");
         }
@@ -978,6 +1000,11 @@ public sealed partial class PreviewItemViewModel : PreviewRowViewModel
         if (TorrentRelease.BetterVersionOf(item) is { } better)
         {
             lines.Add(localization.Tr("preview.tooltip_better_version", ("name", better)));
+        }
+
+        if (item.Owned is { } owned)
+        {
+            lines.Add(localization.Tr("preview.tooltip_owned", ("path", FormatOwned(owned, localization))));
         }
 
         var target = item.Torrent?.MainFile.FullPath ?? item.FinalTargetPath ?? item.TargetPath;

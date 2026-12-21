@@ -18,7 +18,10 @@ public enum TorrentFileStatus
     /// The file is named as a ROM of the DAT, but the size of one of the files of its game is not the one the DAT gives:
     /// it is another version of the game, which a sort would not identify.
     /// </summary>
-    SizeDiffers
+    SizeDiffers,
+
+    /// <summary>The release of the file is kept, and the collection the torrent is compared with has it: it is not downloaded.</summary>
+    Owned
 }
 
 /// <summary>How the name of a file of a torrent designates a game of the DAT.</summary>
@@ -91,6 +94,11 @@ public sealed record TorrentSelectionOutput(string TorrentPath, string ListPath,
 /// Whether the options would keep the file from its name alone, though no game of the DAT is named as it: it is unknown,
 /// unless the user wants it too (<see cref="TorrentSelectionResult.WithUnknownFiles"/>).
 /// </param>
+/// <param name="OwnedVersion">
+/// The version of the collection that decides of the file: the same one (<see cref="TorrentFileStatus.Owned"/>), one the
+/// options prefer less, which the file replaces when it is chosen, or one of the same game for an unknown file.
+/// </param>
+/// <param name="CompletesOwned">Whether the file is of a disk that completes a set of the collection.</param>
 public sealed record TorrentFileChoice(
     TorrentFile File,
     TorrentFileStatus Status,
@@ -102,7 +110,9 @@ public sealed record TorrentFileChoice(
     string? BetterVersion = null,
     TorrentSortIssue SortIssue = TorrentSortIssue.None,
     bool IsFormerName = false,
-    bool IsKeptByName = false)
+    bool IsKeptByName = false,
+    string? OwnedVersion = null,
+    bool CompletesOwned = false)
 {
     public IReadOnlyList<string> OtherDats { get; init; } = OtherDats ?? [];
 
@@ -166,6 +176,9 @@ public sealed record TorrentSelectionResult(
     /// <summary>Keys of the games of the DATs that a version is chosen of, forced or not.</summary>
     public IReadOnlySet<string> ChosenGameKeys { get; init; } = new HashSet<string>();
 
+    /// <summary>The collection the torrent was compared with; <c>null</c> for none.</summary>
+    public OwnedCollection? Collection { get; init; }
+
     // An unknown file out of twenty already says that the torrent follows another version of the DAT
     private const int NotableShare = 20;
 
@@ -174,6 +187,30 @@ public sealed record TorrentSelectionResult(
     /// <summary>Size of the files chosen, in bytes.</summary>
     public long ChosenSize { get; } = Files.Where(f => f.Status == TorrentFileStatus.Chosen).Sum(f => f.File.Size);
 
+    /// <summary>Files not downloaded because the collection has their game.</summary>
+    public int OwnedCount { get; } = Files.Count(f => f.Status == TorrentFileStatus.Owned);
+
+    /// <summary>Size of the files not downloaded because the collection has their game, in bytes.</summary>
+    public long OwnedSize { get; } = Files.Where(f => f.Status == TorrentFileStatus.Owned).Sum(f => f.File.Size);
+
+    /// <summary>Games not downloaded though the options prefer them to the version of the collection.</summary>
+    public IReadOnlyList<string> BetterThanOwned { get; } = GamesOf(Files, f => f is { Status: TorrentFileStatus.Excluded, OwnedVersion: not null });
+
+    /// <summary>Games downloaded to take the place of a version of the collection.</summary>
+    public IReadOnlyList<string> ReplacingOwned { get; } = GamesOf(Files, f => f is { Status: TorrentFileStatus.Chosen, OwnedVersion: not null });
+
+    /// <summary>Games downloaded that complete a set of the collection.</summary>
+    public IReadOnlyList<string> CompletingOwned { get; } = GamesOf(Files, f => f is { Status: TorrentFileStatus.Chosen, CompletesOwned: true });
+
+    /// <summary>
+    /// Whether the files chosen only give the expected result when they are sorted with the collection: a disk alone is not
+    /// a set, and a version added to the one it replaces leaves both.
+    /// </summary>
+    public bool NeedsASortWithTheCollection => ReplacingOwned.Count + CompletingOwned.Count > 0;
+
+    private static IReadOnlyList<string> GamesOf(IReadOnlyList<TorrentFileChoice> files, Func<TorrentFileChoice, bool> isOne) =>
+        [.. files.Where(isOne).Select(f => f.Game).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
+
     public int ExcludedCount { get; } = Files.Count(f => f.Status == TorrentFileStatus.Excluded);
 
     public int SizeDiffersCount { get; } = Files.Count(f => f.Status == TorrentFileStatus.SizeDiffers);
@@ -181,7 +218,8 @@ public sealed record TorrentSelectionResult(
     public int UnknownCount { get; } = Files.Count(f => f.Status == TorrentFileStatus.Unknown);
 
     /// <summary>
-    /// The unknown files named as a release (tags in parentheses) whose title has no file chosen: the games that may be lost.
+    /// The unknown files named as a release (tags in parentheses) whose title has no file chosen, nor owned: the games that
+    /// may be lost.
     /// </summary>
     public int UnknownTitles { get; } = CountUnknownTitles(Files);
 
@@ -215,7 +253,8 @@ public sealed record TorrentSelectionResult(
         {
             ForcedLeftOutBySort = ForcedLeftOutBySort,
             ForcedVersions = ForcedVersions,
-            ChosenGameKeys = ChosenGameKeys
+            ChosenGameKeys = ChosenGameKeys,
+            Collection = Collection
         };
     }
 
@@ -266,6 +305,15 @@ public sealed record TorrentSelectionResult(
         var chdCount = CountSortIssues(TorrentSortIssue.ChdByNameOff);
         var rvzCount = CountSortIssues(TorrentSortIssue.RvzNotRead);
         var companionCount = CountSortIssues(TorrentSortIssue.Companion);
+        AddCount(OwnedCount, LocalizedMessage.Create("torrent.summary_owned", ("count", OwnedCount), ("size", SizeFormatting.ToMessage(OwnedSize))));
+        AddCount(BetterThanOwned.Count, NameGames("torrent.summary_better_than_owned", BetterThanOwned));
+        AddCount(ReplacingOwned.Count, NameGames("torrent.summary_replacing_owned", ReplacingOwned));
+        AddCount(CompletingOwned.Count, NameGames("torrent.summary_completing_owned", CompletingOwned));
+        if (NeedsASortWithTheCollection)
+        {
+            lines.Add(LocalizedMessage.Create("torrent.summary_sort_with_collection"));
+        }
+
         AddCount(ExcludedCount, LocalizedMessage.Create("torrent.summary_excluded", ("count", ExcludedCount)));
         AddCount(UnknownCount, UnknownTitles > 0
             ? LocalizedMessage.Create("torrent.summary_unknown", ("count", UnknownCount), ("titles", UnknownTitles))
@@ -275,12 +323,12 @@ public sealed record TorrentSelectionResult(
         AddCount(FormerNameCount, LocalizedMessage.Create("torrent.summary_former_names", ("count", FormerNameCount)));
         AddCount(AmbiguousCount, LocalizedMessage.Create("torrent.summary_ambiguous", ("count", AmbiguousCount)));
         AddCount(BetterVersionCount, LocalizedMessage.Create("torrent.summary_better", ("count", BetterVersionCount)));
-        AddCount(MissingGames.Count, LocalizedMessage.Create("torrent.summary_missing", ("count", MissingGames.Count)));
+        AddCount(MissingGames.Count, LocalizedMessage.Create(
+            Collection is null ? "torrent.summary_missing" : "torrent.summary_missing_from_both", ("count", MissingGames.Count)));
         AddCount(chdCount, LocalizedMessage.Create("torrent.summary_chd", ("count", chdCount)));
         AddCount(rvzCount, LocalizedMessage.Create("torrent.summary_rvz", ("count", rvzCount)));
         AddCount(companionCount, LocalizedMessage.Create("torrent.summary_companion", ("count", companionCount)));
-        AddCount(ForcedLeftOutBySort.Count, LocalizedMessage.Create(
-            "torrent.summary_forced_left_out", ("count", ForcedLeftOutBySort.Count), ("names", NameForcedVersions(ForcedLeftOutBySort))));
+        AddCount(ForcedLeftOutBySort.Count, NameGames("torrent.summary_forced_left_out", ForcedLeftOutBySort));
         if (oneGameOneRom != OneGameOneRomState.Active)
         {
             lines.Add(LocalizedMessage.Create(oneGameOneRom == OneGameOneRomState.Off ? "torrent.summary_1g1r_off" : "torrent.summary_no_1g1r"));
@@ -288,6 +336,9 @@ public sealed record TorrentSelectionResult(
 
         return lines;
     }
+
+    private static LocalizedMessage NameGames(string key, IReadOnlyList<string> games) =>
+        LocalizedMessage.Create(key, ("count", games.Count), ("names", NameForcedVersions(games)));
 
     /// <summary>The names of <paramref name="versions"/>, those of a long list being counted.</summary>
     internal static LocalizedMessage NameForcedVersions(IReadOnlyList<string> versions)
@@ -301,11 +352,11 @@ public sealed record TorrentSelectionResult(
     private static int CountUnknownTitles(IReadOnlyList<TorrentFileChoice> files)
     {
         var chosenTitles = files
-            .Where(f => f.Status == TorrentFileStatus.Chosen)
+            .Where(f => f.Status is TorrentFileStatus.Chosen or TorrentFileStatus.Owned)
             .Select(f => TitleOf(f.Game ?? f.File.Path[^1]))
             .OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return files.Count(f => f.Status == TorrentFileStatus.Unknown
+        return files.Count(f => f is { Status: TorrentFileStatus.Unknown, OwnedVersion: null }
             && f.File.HasUsablePath
             && TitleOf(f.File.Path[^1]) is { } title
             && !chosenTitles.Contains(title));

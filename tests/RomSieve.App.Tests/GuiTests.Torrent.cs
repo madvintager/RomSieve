@@ -1,3 +1,5 @@
+using System.IO.Hashing;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -183,6 +185,133 @@ public sealed partial class GuiTests
         });
     }
 
+    [Fact]
+    public async Task ComparedCollection_ShouldBeNamedInTheBanner_AndItsFilesInTheDetail()
+    {
+        await RunOnUiThreadAsync(async () =>
+        {
+            var (vm, window) = await ShowTorrentAsync(WriteTorrentCollection());
+            try
+            {
+                var compare = window.FindControl<DropDownButton>("BtnCompareCollection")!;
+                compare.IsEffectivelyEnabled.Should().BeTrue();
+                compare.Content.Should().Be("Comparer à ma collection");
+                window.FindControl<TextBlock>("LblComparedCollection")!.IsEffectivelyVisible.Should().BeFalse();
+
+                // Without a folder, what would read it is greyed and says so
+                compare.Flyout!.ShowAt(compare);
+                Settle(window);
+                window.FindControl<MenuItem>("MenuCompareSources")!.IsEffectivelyEnabled.Should().BeTrue();
+                window.FindControl<MenuItem>("MenuCompareDestination")!.IsEffectivelyEnabled.Should().BeFalse();
+                window.FindControl<MenuItem>("MenuCompareBoth")!.IsEffectivelyEnabled.Should().BeFalse();
+                window.FindControl<MenuItem>("MenuCompareFolders")!.IsEffectivelyEnabled.Should().BeTrue();
+                window.FindControl<MenuItem>("MenuReadCollectionAgain")!.IsVisible.Should().BeFalse();
+                window.FindControl<MenuItem>("MenuStopComparing")!.IsVisible.Should().BeFalse();
+                compare.Flyout.Hide();
+
+                await vm.TorrentCollection.CompareWithSourcesAsync();
+                Settle(window);
+
+                var label = window.FindControl<TextBlock>("LblComparedCollection")!;
+                label.IsEffectivelyVisible.Should().BeTrue();
+                label.Text.Should().StartWith("Comparé à votre collection. Jeux du DAT entiers : 2, incomplets : 0.");
+                ToolTip.GetTip(label).Should().Be(vm.TorrentCollection.SummaryTooltip);
+                compare.Flyout.ShowAt(compare);
+                Settle(window);
+                window.FindControl<MenuItem>("MenuReadCollectionAgain")!.IsEffectivelyEnabled.Should().BeTrue();
+                window.FindControl<MenuItem>("MenuStopComparing")!.IsEffectivelyEnabled.Should().BeTrue();
+                compare.Flyout.Hide();
+
+                // A version the torrent has too, then one it lacks: the latter has no place in the torrent
+                vm.PreviewTable.SelectedPreviewItem = vm.AllPreviewItems.Single(r => r.Item.DatGameName == "Space Quest (USA)");
+                Settle(window);
+                window.FindControl<SelectableTextBlock>("LblDetailOwned")!.Text.Should().EndWith("Space Quest (USA).cue");
+                window.FindControl<SelectableTextBlock>("LblDetailTarget")!.IsVisible.Should().BeTrue();
+                vm.PreviewTable.SelectedPreviewItem = vm.AllPreviewItems.Single(r => r.Item.DatGameName == "Star Racer (France)");
+                Settle(window);
+                window.FindControl<SelectableTextBlock>("LblDetailOwned")!.IsVisible.Should().BeTrue();
+                window.FindControl<SelectableTextBlock>("LblDetailTarget")!.IsVisible.Should().BeFalse();
+                window.FindControl<TextBlock>("LblDetailTargetLabel")!.IsVisible.Should().BeFalse();
+                vm.PreviewTable.SelectedPreviewItem = vm.AllPreviewItems.Single(r => r.Item.DatGameName == "Star Racer (USA)");
+                Settle(window);
+                window.FindControl<SelectableTextBlock>("LblDetailOwned")!.IsVisible.Should().BeFalse();
+
+                // The box chooses again, and what may be started follows the run
+                var box = window.FindControl<CheckBox>("ChkBetterVersions")!;
+                box.IsEffectivelyEnabled.Should().BeTrue();
+                vm.PartialSort.FooterSummaryText.Should().StartWith("Rien à télécharger");
+                box.IsChecked = true;
+                await vm.TorrentCollection.ChoosingAgain;
+                Settle(window);
+                vm.PartialSort.FooterSummaryText.Should().StartWith("À télécharger : 1 fichier");
+                box.IsEffectivelyEnabled.Should().BeTrue();
+
+                await vm.TorrentCollection.StopAsync();
+                Settle(window);
+                label.IsEffectivelyVisible.Should().BeFalse();
+                box.IsChecked.Should().BeFalse();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>Measured with the real fonts only (ROMSIEVE_HEADLESS_SKIA=1).</summary>
+    [Theory]
+    [InlineData("fr")]
+    [InlineData("en")]
+    [InlineData("es")]
+    public async Task ComparedCollection_InTheSmallestWindow_ShouldOnlyCutItsFolders(string locale)
+    {
+        if (Environment.GetEnvironmentVariable("ROMSIEVE_HEADLESS_SKIA") != "1")
+        {
+            return;
+        }
+
+        await RunOnUiThreadAsync(async () =>
+        {
+            var (vm, window) = await ShowTorrentAsync(WriteTorrentCollection());
+            try
+            {
+                vm.UiLocale = locale;
+                await vm.TorrentCollection.CompareWithSourcesAsync();
+                window.Width = 960;
+                window.Height = 580;
+                vm.PreviewTable.SelectedPreviewItem = vm.AllPreviewItems.Single(r => r.Item.DatGameName == "Star Racer (France)");
+                Settle(window);
+                var panel = BoundsIn(window, window.FindControl<Border>("PanelTorrent")!);
+                foreach (var name in new[] { "LblTorrentName", "LblTorrentNote", "BtnCompareCollection", "BtnCloseTorrent", "ChkBetterVersions" })
+                {
+                    var control = window.FindControl<Control>(name)!;
+                    AssertNotTrimmed(control, $"{name} ({locale})");
+                    panel.Contains(BoundsIn(window, control)).Should().BeTrue($"{name} ({locale}) is inside the banner");
+                }
+
+                var label = window.FindControl<TextBlock>("LblComparedCollection")!;
+                var numbers = new TextBlock { FontSize = label.FontSize, FontFamily = label.FontFamily, Text = label.Text![..label.Text!.IndexOf(vm.Directories.SourceDir[..3], StringComparison.Ordinal)] };
+                numbers.Measure(Size.Infinity);
+                numbers.DesiredSize.Width.Should().BeLessThan(label.Bounds.Width - 40, $"the numbers and the start of the folder are read ({locale})");
+                Settle(window);
+                window.FindControl<DataGrid>("TablePreview")!.Bounds.Height.Should().BeGreaterThan(60, "the table keeps some rows");
+                CaptureTorrent(window, $"romsieve_torrent_collection_{locale}_small.png");
+
+                window.Width = 1280;
+                window.Height = 800;
+                var compare = window.FindControl<DropDownButton>("BtnCompareCollection")!;
+                compare.Flyout!.ShowAt(compare);
+                Settle(window);
+                CaptureTorrent(window, $"romsieve_torrent_collection_{locale}.png");
+                compare.Flyout.Hide();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     // With the captures of the themes (ROMSIEVE_THEME_CAPTURE_DIR), to look at the window
     private static void CaptureTorrent(Window window, string name)
     {
@@ -195,7 +324,7 @@ public sealed partial class GuiTests
     }
 
     // The window with a torrent open: a disc whose best version it lacks, two versions of a game, and an unknown file
-    private async Task<(MainViewModel ViewModel, MainWindow Window)> ShowTorrentAsync()
+    private async Task<(MainViewModel ViewModel, MainWindow Window)> ShowTorrentAsync(string? source = null)
     {
         var torrent = Path.Combine(_tempDir, "romset.torrent");
         await File.WriteAllBytesAsync(torrent, TorrentTestEncoder.Encode(TorrentTestEncoder.Torrent(
@@ -207,6 +336,7 @@ public sealed partial class GuiTests
             TorrentTestEncoder.File("Discs/Space Quest (France).zip", 1_250_000),
             TorrentTestEncoder.File("Extras/Other Game (USA).zip", 900_000))));
         var vm = CreateViewModel(new ConfigurableDialogService { OnPickOpenFile = (_, _, _) => torrent });
+        vm.Directories.SourceDir = source ?? string.Empty; // Before the torrent, which another source would close
         vm.Directories.DatFilePath = WriteTorrentDat();
         await vm.Directories.DatLoadTask;
         vm.Priorities.OneGameOneRom = true;
@@ -221,9 +351,14 @@ public sealed partial class GuiTests
 
     private string WriteTorrentDat()
     {
-        static string Disc(string name) => $"""
-            <game name="{name}"><description>{name}</description><rom name="{name}.cue" size="100" crc="00000001"/><rom name="{name}.bin" size="2352000" crc="00000002"/></game>
-            """;
+        static string Disc(string name)
+        {
+            var (cue, bin) = DiscFiles(name);
+            return $"""
+                <game name="{name}"><description>{name}</description><rom name="{name}.cue" size="100" crc="{Crc32.HashToUInt32(cue):x8}"/><rom name="{name}.bin" size="2352000" crc="{Crc32.HashToUInt32(bin):x8}"/></game>
+                """;
+        }
+
         var path = Path.Combine(_tempDir, "discs.xml");
         File.WriteAllText(path, $"""
             <?xml version="1.0"?>
@@ -236,5 +371,26 @@ public sealed partial class GuiTests
             </datafile>
             """);
         return path;
+    }
+
+    // A collection that has the version of a game the options like less, and the version of another the torrent lacks
+    private string WriteTorrentCollection()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_tempDir, "collection")).FullName;
+        foreach (var game in new[] { "Space Quest (USA)", "Star Racer (France)" })
+        {
+            var (cue, bin) = DiscFiles(game);
+            File.WriteAllBytes(Path.Combine(folder, game + ".cue"), cue);
+            File.WriteAllBytes(Path.Combine(folder, game + ".bin"), bin);
+        }
+
+        return folder;
+    }
+
+    private static (byte[] Cue, byte[] Bin) DiscFiles(string game)
+    {
+        var bin = new byte[2_352_000];
+        Encoding.ASCII.GetBytes(game, bin);
+        return (Encoding.ASCII.GetBytes($"FILE \"{game}.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n".PadRight(100)), bin);
     }
 }

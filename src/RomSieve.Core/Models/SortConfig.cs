@@ -61,6 +61,43 @@ public sealed class SortConfig
         copy.Filters = Filters.WithoutManualChoices();
         return copy;
     }
+
+    /// <summary>
+    /// Whether the versions of a torrent that the options prefer to those of the collection it is compared with are
+    /// downloaded too. Off, a game the collection has complete is never downloaded, unless its version is forced by hand.
+    /// Said for each torrent, never kept in <c>config.json</c>.
+    /// </summary>
+    public bool DownloadBetterVersions { get; set; }
+
+    /// <summary>
+    /// The same options to tell what a sort of a collection alone would keep complete: a set that lacks a disk is not a
+    /// version the user has, and what is forced in the torrent says nothing of it.
+    /// </summary>
+    internal SortConfig ForOwnedVersions()
+    {
+        var copy = (SortConfig)MemberwiseClone();
+        copy.Filters = Filters.WithoutManualChoices();
+        copy.Filters.CompleteMultidiskSetsOnly = true;
+        copy.Filters.NoIntroCompleteMultimediaSetsOnly = true;
+        return copy;
+    }
+
+    /// <summary>
+    /// The same options to read the games of a collection in <paramref name="folders"/>, each with its subfolders, which a
+    /// sorted destination always has: the CHDs are told by their name apart
+    /// (<see cref="Abstractions.ISortProcessorService.ReadCollectionAsync"/>).
+    /// </summary>
+    internal SortConfig ForCollection(IReadOnlyList<string> folders)
+    {
+        var copy = (SortConfig)MemberwiseClone();
+        copy.SourceDir = folders[0];
+        copy.ExtraSourceDirs = [.. folders.Skip(1)];
+        copy.DestinationDir = string.Empty;
+        copy.Recursive = true;
+        copy.MatchChdByName = false;
+        return copy;
+    }
+
     public bool PurgeDestination { get; set; } = false;
     public bool AppendToDestination { get; set; } = false;
     public string? DatFile { get; set; }

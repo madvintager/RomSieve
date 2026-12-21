@@ -165,6 +165,45 @@ public sealed class CliQbittorrentTests : IDisposable
     }
 
     [Fact]
+    public async Task Collection_ShouldOnlySendWhatItLacks_AndNothingWhenItHasEverything()
+    {
+        // The games recognized by the content of their file, unlike those of gb.dat
+        static string Crc(string game) => System.IO.Hashing.Crc32.HashToUInt32(System.Text.Encoding.ASCII.GetBytes(game)).ToString("x8");
+        string[] games = ["Alpha (USA)", "Alpha (Europe)", "Bravo (Japan)"];
+        var dat = _temp.WriteText("content.dat", $"""
+            <?xml version="1.0"?>
+            <datafile>
+              <header><name>Nintendo - Game Boy</name><description>Nintendo - Game Boy</description><homepage>No-Intro</homepage></header>
+            {string.Concat(games.Select(g => $"  <game name=\"{g}\"><description>{g}</description><rom name=\"{g}.gb\" size=\"{g.Length}\" crc=\"{Crc(g)}\"/></game>\n"))}
+            </datafile>
+            """);
+        var owned = Path.GetDirectoryName(_temp.WriteText(Path.Combine("owned", "1.gb"), "Alpha (USA)"))!;
+        var server = new FakeQbittorrent { Add = _ => Present() };
+
+        var lacking = await RunAsync(server, "--dat", dat, "--collection", owned, "--qbittorrent", "--yes");
+
+        lacking.ExitCode.Should().Be(ExitCodes.Success, lacking.Error);
+        server.Torrents[0].Checked.Should().Equal(InFolder("Bravo (Japan).zip"));
+
+        // Alpha received from this torrent another time, and shared since
+        var sharing = new FakeQbittorrent();
+        sharing.Torrents.Add(Present(1, 0, 0, 0));
+        var next = await RunAsync(sharing, "--dat", dat, "--collection", owned, "--qbittorrent", "--yes");
+        next.ExitCode.Should().Be(ExitCodes.InvalidArguments);
+        next.Output.Should().Contain("Of which already in your collection (unchecking them stops sharing them): 1 (1.00 MB)");
+        sharing.Changes.Should().BeEmpty();
+
+        _temp.WriteText(Path.Combine("owned", "2.gb"), "Bravo (Japan)");
+        var changes = server.Changes.Count();
+        var whole = await RunAsync(server, "--dat", dat, "--collection", owned, "--qbittorrent", "--replace-checked", "--yes");
+
+        whole.ExitCode.Should().Be(ExitCodes.CompletedWithErrors);
+        whole.Error.Should().Contain("already has everything");
+        server.Changes.Should().HaveCount(changes, "nothing is sent");
+        server.Torrents[0].Checked.Should().Equal(InFolder("Bravo (Japan).zip"));
+    }
+
+    [Fact]
     public async Task SelectionAlreadyRight_ShouldChangeNothing_EvenWithoutYes()
     {
         var server = new FakeQbittorrent();

@@ -53,6 +53,9 @@ internal sealed class QbittorrentFileMatcher
     /// <summary>Those of <see cref="OthersChecked"/> that the DAT does not know.</summary>
     public IEnumerable<QbittorrentFile> UnknownChecked => _files.Where(f => f.Choice?.Status == TorrentFileStatus.Unknown && f.File.IsChecked).Select(f => f.File);
 
+    /// <summary>Those of <see cref="OthersChecked"/> whose game the collection already has.</summary>
+    public IEnumerable<QbittorrentFile> OwnedChecked => _files.Where(f => f.Choice?.Status == TorrentFileStatus.Owned && f.File.IsChecked).Select(f => f.File);
+
     /// <summary>The paths of the files chosen that qBittorrent does not have.</summary>
     public IReadOnlyList<string> NotFound { get; }
 }

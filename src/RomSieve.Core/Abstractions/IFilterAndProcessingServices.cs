@@ -238,12 +238,35 @@ public interface ISortProcessorService
     /// of the files chosen and the report are written, whole or not at all; nothing is written when no file is chosen. MAME
     /// sets and software lists are refused by a <see cref="TorrentCatalogException"/>, an output that would replace the
     /// torrent, the DAT or the other output by an <see cref="InvalidOperationException"/>.
+    /// <para>
+    /// Compared with a <paramref name="collection"/> (<see cref="ReadCollectionAsync"/>), the releases are selected among
+    /// those it has and those of the torrent, and only what it lacks is downloaded; a better version than one it has
+    /// complete is too with <see cref="SortConfig.DownloadBetterVersions"/>, or when it is forced by hand. A collection read
+    /// with another version of the DAT or other options of identification is refused by an
+    /// <see cref="InvalidOperationException"/>.
+    /// </para>
     /// </summary>
     Task<TorrentSelectionResult> SelectTorrentFilesAsync(
         SortConfig config,
         TorrentFileList torrent,
         TorrentSelectionOutput? output = null,
         Func<TorrentSelectionResult, Task<IReadOnlyList<TorrentUnknownRelease>>>? chooseUnknown = null,
+        IProgress<SortProgress>? progress = null,
+        IProgress<LogMessage>? logProgress = null,
+        CancellationToken cancellationToken = default,
+        OwnedCollection? collection = null);
+
+    /// <summary>
+    /// Reads the games of the DAT that <paramref name="folders"/> hold, each with its subfolders, to compare a torrent with
+    /// them: the files are identified by their content as those of a source, with the options of identification of
+    /// <paramref name="config"/>, whose own source and destination are not read. A CHD or an RVZ that the DAT does not
+    /// know is told by its name, whatever <see cref="SortConfig.MatchChdByName"/> says. Nothing is written but the caches,
+    /// kept even when the read is interrupted. A missing folder is a <see cref="DirectoryNotFoundException"/>; MAME sets and
+    /// software lists are refused by a <see cref="TorrentCatalogException"/>.
+    /// </summary>
+    Task<OwnedCollection> ReadCollectionAsync(
+        SortConfig config,
+        IReadOnlyList<string> folders,
         IProgress<SortProgress>? progress = null,
         IProgress<LogMessage>? logProgress = null,
         CancellationToken cancellationToken = default);
@@ -253,13 +276,17 @@ public interface ISortProcessorService
     /// <see cref="SelectTorrentFilesAsync"/> selects them, manual 1G1R choices of <paramref name="config"/> included, each
     /// with the files the torrent holds of it (<see cref="ProcessItem.Torrent"/>). Neither the source nor the destination
     /// is read, and nothing is written. MAME sets and software lists are refused by a <see cref="TorrentCatalogException"/>.
+    /// Compared with a <paramref name="collection"/>, a game it has is a <see cref="FileStatus.Duplicate"/>, and the versions
+    /// it has of the games of the torrent, which the torrent does not hold, are items without
+    /// <see cref="ProcessItem.Torrent"/> (<see cref="ProcessItem.Owned"/>).
     /// </summary>
     Task<TorrentSimulation> SimulateTorrentAsync(
         SortConfig config,
         TorrentFileList torrent,
         IProgress<SortProgress>? progress = null,
         IProgress<LogMessage>? logProgress = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        OwnedCollection? collection = null);
 
     /// <summary>
     /// The files of a torrent to download, from the items of its simulation as they are now: the ones kept, once versions are

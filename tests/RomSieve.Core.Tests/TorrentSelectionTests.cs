@@ -935,7 +935,7 @@ public sealed class TorrentSelectionTests : IDisposable
         rows.Should().OnlyContain(row => row.Length == rows[0].Length);
         rows[1].Should().Equal(
             "1", "Charlie (Europe).zip", "1024", "chosen", "game_name", "Charlie (Europe)", GameBoy, "",
-            "1G1R : meilleure version", "reason.1g1r_winner", "Charlie (USA).gb", "");
+            "1G1R : meilleure version", "reason.1g1r_winner", "Charlie (USA).gb", "", "");
         rows[2].Take(5).Should().Equal("3", "Foxtrot (USA).zip", "1024", "unknown", "kept_by_name");
         rows.Skip(3).Select(row => (row[3], row[5])).Should().BeEquivalentTo(
             [("missing", "Alpha (USA)"), ("missing", "Bravo (USA)"), ("missing", "Delta (USA)"), ("missing", "Echo (USA)")]);

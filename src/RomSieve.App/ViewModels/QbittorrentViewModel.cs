@@ -149,6 +149,13 @@ public sealed partial class QbittorrentViewModel : ViewModelBase
     [ObservableProperty]
     private string _unknownOthersText = string.Empty;
 
+    /// <summary>
+    /// The part of <see cref="OthersText"/> whose game the collection already has, which unchecking would stop sharing; empty
+    /// without any.
+    /// </summary>
+    [ObservableProperty]
+    private string _ownedOthersText = string.Empty;
+
     /// <summary>Whether the other files checked stay so.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ReplacesChecked))]
@@ -586,6 +593,7 @@ public sealed partial class QbittorrentViewModel : ViewModelBase
         NeedsChoice = preview is { NeedsChoice: true };
         OthersText = NeedsChoice ? Text("qbittorrent.preview_others", preview!.OthersChecked) : string.Empty;
         UnknownOthersText = preview is { UnknownChecked.Count: > 0 } ? Text("qbittorrent.preview_others_unknown", preview.UnknownChecked) : string.Empty;
+        OwnedOthersText = preview is { OwnedChecked.Count: > 0 } ? Text("qbittorrent.preview_others_owned", preview.OwnedChecked) : string.Empty;
         TotalText = preview is not null ? Text("qbittorrent.preview_total", preview.Total(KeepsChecked)) : string.Empty;
         SendTooltip = GetSendProblem() ?? _localization.Tr("qbittorrent_window.tooltip_send");
         CloseText = _localization.Tr(IsBusy ? "dialog.btn_cancel" : "qbittorrent_window.btn_close");

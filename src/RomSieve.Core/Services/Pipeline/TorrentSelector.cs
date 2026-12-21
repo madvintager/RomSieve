@@ -65,9 +65,11 @@ internal sealed partial class TorrentSelector
         SortConfig config,
         IOpticalCompanionService opticalService,
         IGameKeyService gameKeys,
-        PlatformReleaseSelector? platforms = null)
+        PlatformReleaseSelector? platforms = null,
+        OwnedCollection? collection = null)
     {
         _platforms = platforms;
+        _collection = collection;
         _judgedChoices = new Dictionary<string, string>(config.Filters.Manual1G1RWinners, StringComparer.Ordinal);
         _torrent = torrent;
         _matchesChdByName = config.MatchChdByName;
@@ -107,7 +109,17 @@ internal sealed partial class TorrentSelector
     /// What the selection decided of a game. <paramref name="IsKeptOfDat"/> stays true for one the selection of its DAT
     /// keeps, though another DAT of its platform gives it or the user does not want it.
     /// </summary>
-    private sealed record Verdict(bool IsKept, bool IsKeptOfDat, LocalizedMessage? Reason, string? BetterVersion);
+    private sealed record Verdict(bool IsKept, bool IsKeptOfDat, LocalizedMessage? Reason, string? BetterVersion)
+    {
+        /// <summary>Whether the collection has it, so that it is not downloaded.</summary>
+        public bool IsOwned { get; init; }
+
+        /// <inheritdoc cref="TorrentFileChoice.OwnedVersion"/>
+        public string? OwnedVersion { get; init; }
+
+        /// <inheritdoc cref="TorrentFileChoice.CompletesOwned"/>
+        public bool CompletesOwned { get; init; }
+    }
 
     /// <summary>Finds the files named after the games of a DAT (<paramref name="datIndex"/> its index in a lot, otherwise 0).</summary>
     public void Match(int datIndex, string datName, DatCatalog catalog, CancellationToken cancellationToken)
@@ -480,13 +492,25 @@ internal sealed partial class TorrentSelector
     public IReadOnlyDictionary<string, HashSet<string>?>? PresentGames(int datIndex) => _present.GetValueOrDefault(datIndex);
 
     /// <summary>
+    /// The files that hold a game whole under its name, by index in the torrent, each with the game and its DAT; a file
+    /// that nothing settles between several DATs is given for each of them.
+    /// </summary>
+    public IEnumerable<(int File, int Dat, string Game)> FilesNamedAfterGames() => _candidates.SelectMany((candidates, index) =>
+        (candidates ?? []).Where(c => c.Rule == TorrentMatchRule.GameName).Select(c => (index, c.Dat, c.Game)));
+
+    /// <summary>Whether a file of this extension is a disc whose content no DAT lists: a CHD or an RVZ.</summary>
+    public static bool IsDiscImage(string extension) =>
+        extension.Equals(Chd, StringComparison.OrdinalIgnoreCase) || extension.Equals(Rvz, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Takes what the selection decided of the games of a DAT: <paramref name="selected"/> among the games the torrent
     /// holds, which decides the files, and <paramref name="whole"/> among all those of the DAT, without the choices made by
-    /// hand, which tells the better versions and the games the torrent lacks.
+    /// hand, which tells the better versions and the games the torrent lacks. <paramref name="present"/> gives the games
+    /// it holds and, compared with a collection, those the latter has whole, which are not lacking.
     /// </summary>
-    public void Apply(int datIndex, IReadOnlyList<ProcessItem> selected, IReadOnlyList<ProcessItem> whole)
+    public void Apply(
+        int datIndex, IReadOnlyList<ProcessItem> selected, IReadOnlyList<ProcessItem> whole, IReadOnlyDictionary<string, HashSet<string>?> present)
     {
-        var present = _present[datIndex];
         var absentWinners = whole
             .Where(it => it.Status == FileStatus.Valid && it.DatGameName is { } game && !present.ContainsKey(game))
             .ToList();
@@ -524,14 +548,20 @@ internal sealed partial class TorrentSelector
         }
 
         var isKept = item.Status == FileStatus.Valid;
-        var isKeptOfDat = isKept || item.StatusReason?.Key == PlatformReleaseSelector.OtherDatReason;
+        var isOwned = item is { Status: FileStatus.Duplicate, Owned: not null };
+        var isKeptOfDat = isKept || isOwned || item.StatusReason?.Key == PlatformReleaseSelector.OtherDatReason;
         var isWanted = isKept && selection?.Contains(SelectionFilter.GetUnitKey(item, _gameKeys)) != false;
         var better = TorrentRelease.IsForced(item) ? null : _outdone.GetValueOrDefault((datIndex, game)).Winner;
         _verdicts[(datIndex, game)] = new Verdict(
             isWanted,
             isKeptOfDat,
             isKept && !isWanted ? LocalizedMessage.Create("reason.torrent_not_wanted") : item.StatusReason,
-            isWanted ? better : null);
+            isWanted ? better : null)
+        {
+            IsOwned = isOwned,
+            OwnedVersion = isOwned ? item.WrittenName : item.BetterThanOwned,
+            CompletesOwned = isWanted && item.CompletesOwned
+        };
         if (!isKeptOfDat)
         {
             return;
@@ -555,11 +585,13 @@ internal sealed partial class TorrentSelector
     /// <summary>
     /// The 1G1R across the DATs of a platform, once each DAT has selected its releases (<see cref="Apply"/>), as a sort
     /// applies it (<see cref="PlatformReleaseSelector"/>): a game several DATs kept is only downloaded with one of them, and
-    /// one that another DAT gives is not a game the torrent lacks.
+    /// one that another DAT gives is not a game the torrent lacks. <paramref name="compareWithOwned"/> then tells the games
+    /// of the collection.
     /// </summary>
-    public void ApplyPlatforms(IReadOnlyList<(int Dat, List<ProcessItem> Items)> selected)
+    public void ApplyPlatforms(IReadOnlyList<(int Dat, List<ProcessItem> Items)> selected, Action? compareWithOwned = null)
     {
         _platforms!.Apply(selected.SelectMany(dat => dat.Items));
+        compareWithOwned?.Invoke();
         foreach (var (dat, items) in selected)
         {
             foreach (var item in items)
@@ -588,7 +620,7 @@ internal sealed partial class TorrentSelector
         var missing = _absent
             .Where(m => !_replaced.Contains(m.GameKey) && !(m.PlatformKey is { } key && _keptOnPlatform.Contains(key)))
             .Select(m => m.Game);
-        return new TorrentSelectionResult(_torrent, files, [.. missing], DescribeUnknown(files));
+        return new TorrentSelectionResult(_torrent, files, [.. missing], DescribeUnknown(files)) { Collection = _collection };
     }
 
     private TorrentFileChoice Choose(int index, List<Candidate> candidates)
@@ -601,8 +633,10 @@ internal sealed partial class TorrentSelector
 
         // A file too many rather than a game lost: one DAT that keeps the game is enough
         var kept = candidates.Find(c => _verdicts.GetValueOrDefault((c.Dat, c.Game)) is { IsKept: true });
-        var candidate = kept ?? candidates[0];
-        return Choice(file, kept is null ? TorrentFileStatus.Excluded : TorrentFileStatus.Chosen, candidate, candidates, _verdicts.GetValueOrDefault((candidate.Dat, candidate.Game)));
+        var owned = kept is null ? candidates.Find(c => _verdicts.GetValueOrDefault((c.Dat, c.Game)) is { IsOwned: true }) : null;
+        var candidate = kept ?? owned ?? candidates[0];
+        var status = kept is not null ? TorrentFileStatus.Chosen : owned is not null ? TorrentFileStatus.Owned : TorrentFileStatus.Excluded;
+        return Choice(file, status, candidate, candidates, _verdicts.GetValueOrDefault((candidate.Dat, candidate.Game)));
     }
 
     private TorrentFileChoice Choice(TorrentFile file, TorrentFileStatus status, Candidate candidate, List<Candidate> candidates, Verdict? verdict) => new(
@@ -615,7 +649,9 @@ internal sealed partial class TorrentSelector
         verdict?.Reason,
         verdict?.BetterVersion,
         status == TorrentFileStatus.Chosen ? SortIssueOf(file, candidate.Rule) : TorrentSortIssue.None,
-        candidate.IsFormerName);
+        candidate.IsFormerName,
+        OwnedVersion: verdict?.OwnedVersion,
+        CompletesOwned: status == TorrentFileStatus.Chosen && verdict?.CompletesOwned == true);
 
     private TorrentSortIssue SortIssueOf(TorrentFile file, TorrentMatchRule rule)
     {

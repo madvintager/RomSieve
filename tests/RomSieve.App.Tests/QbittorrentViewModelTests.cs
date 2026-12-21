@@ -396,6 +396,29 @@ public sealed class QbittorrentViewModelTests : IDisposable
         vm.OutcomeText.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task FilesOfTheCollectionChecked_ShouldBeCounted_AndKeptUnlessToldOtherwise()
+    {
+        var chosen = WriteSelection(TorrentPath);
+        var selection = new TorrentSelectionResult(
+            chosen.Torrent,
+            [.. chosen.Files.Select(f => f.Status == TorrentFileStatus.Excluded ? f with { Status = TorrentFileStatus.Owned } : f)],
+            [],
+            []);
+        var fake = new FakeQbittorrent();
+        fake.Torrents.Add(InQbittorrent(selection, 0, 1, 0));
+        var vm = Create(fake, selection);
+
+        await vm.ConnectAsync();
+
+        vm.KeepsChecked.Should().BeTrue("files received from this torrent are still shared");
+        vm.OthersText.Should().Be("Cochés, mais hors de votre choix : 1 (2.00 Ko)");
+        vm.OwnedOthersText.Should().Be("Dont déjà dans votre collection (les décocher arrête leur partage) : 1 (2.00 Ko)");
+        vm.UnknownOthersText.Should().BeEmpty();
+        await vm.SendAsync();
+        fake.Torrents[0].Checked.Should().Equal("Set/Space Quest (France).zip", "Set/Space Quest (USA).zip");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

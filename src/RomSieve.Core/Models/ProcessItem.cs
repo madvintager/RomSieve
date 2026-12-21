@@ -337,6 +337,21 @@ public sealed class ProcessItem
     /// </summary>
     public TorrentRelease? Torrent { get; set; }
 
+    /// <summary>
+    /// What the collection a torrent is compared with has of the game of the item; <see langword="null"/> without one, or
+    /// for a game it has nothing of. An item without <see cref="Torrent"/> is then a version the torrent does not hold.
+    /// </summary>
+    public OwnedGame? Owned { get; set; }
+
+    /// <summary>
+    /// For a version of a torrent the options prefer to the one of the collection, the name of the latter, whether this one
+    /// is downloaded (<see cref="SortConfig.DownloadBetterVersions"/>) or not; <see langword="null"/> for any other item.
+    /// </summary>
+    public string? BetterThanOwned { get; set; }
+
+    /// <summary>Whether the item is a disk of a torrent that completes a set of the collection.</summary>
+    public bool CompletesOwned { get; set; }
+
     /// <summary>The same item, to select it again without changing this one, which the interface may show.</summary>
     internal ProcessItem CopyForSelection() => (ProcessItem)MemberwiseClone();
 

@@ -328,7 +328,7 @@ public sealed partial class GuiTests
         // The games of a torrent in the table: a version forced, a game unchecked, and a file the DAT does not know
         await RunOnUiThreadAsync(async () =>
         {
-            var (torrent, torrentDat) = CreateDocTorrentSet();
+            var (torrent, torrentDat, _) = CreateDocTorrentSet();
             var torrentViewModel = CreateViewModel(new ConfigurableDialogService { OnPickOpenFile = (_, _, _) => torrent });
             torrentViewModel.Directories.DatFilePath = torrentDat;
             await torrentViewModel.Directories.DatLoadTask;
@@ -360,6 +360,44 @@ public sealed partial class GuiTests
             {
                 MainWindow.ApplyTheme(UiTheme.Light);
                 torrentWindow.Close();
+            }
+        });
+
+        // The same torrent compared with a collection: games already there, two of them in a release that is not the best,
+        // and a release the torrent lacks
+        await RunOnUiThreadAsync(async () =>
+        {
+            var (torrent, torrentDat, collection) = CreateDocTorrentSet(withCollection: true);
+            var comparedViewModel = CreateViewModel(new ConfigurableDialogService { OnPickOpenFile = (_, _, _) => torrent });
+            comparedViewModel.Directories.SourceDir = collection;
+            comparedViewModel.Directories.DatFilePath = torrentDat;
+            await comparedViewModel.Directories.DatLoadTask;
+            comparedViewModel.Priorities.Apply1G1RPreset("france");
+            var comparedWindow = new MainWindow(comparedViewModel) { Width = 1280, Height = 800 };
+            comparedWindow.Show();
+            try
+            {
+                await comparedViewModel.Torrent.OpenAsync();
+                await comparedViewModel.TorrentCollection.CompareWithSourcesAsync();
+                comparedViewModel.TorrentCollection.SampleFoldersForTests = [@"D:\ROMs\Game Boy"];
+                Settle(comparedWindow);
+                comparedViewModel.SelectedPreviewItem = null;
+                foreach (var (locale, folder) in new[] { ("en", outputDir), ("fr", Path.Combine(outputDir, "fr")) })
+                {
+                    comparedViewModel.UiLocale = locale;
+                    comparedViewModel.TorrentCollection.RefreshTranslations();
+                    foreach (var theme in new[] { UiTheme.Light, UiTheme.Dark })
+                    {
+                        comparedViewModel.UiTheme = theme;
+                        Settle(comparedWindow);
+                        Save(RenderWindow(comparedWindow), null, Path.Combine(folder, $"torrent_collection{(theme == UiTheme.Dark ? "_dark" : string.Empty)}.png"));
+                    }
+                }
+            }
+            finally
+            {
+                MainWindow.ApplyTheme(UiTheme.Light);
+                comparedWindow.Close();
             }
         });
 
@@ -408,9 +446,20 @@ public sealed partial class GuiTests
         });
     }
 
-    /// <summary>A torrent with an archive per release, of invented games, and its DAT, which lacks one of them.</summary>
-    private (string Torrent, string Dat) CreateDocTorrentSet()
+    /// <summary>
+    /// A torrent with an archive per release, of invented games, and its DAT, which lacks one of them; with
+    /// <paramref name="withCollection"/>, a folder that holds some of these games, one in a release only the DAT has.
+    /// </summary>
+    private (string Torrent, string Dat, string Collection) CreateDocTorrentSet(bool withCollection = false)
     {
+        const string onlyOwned = "Night Harbor (France)";
+        static byte[] Rom(string name)
+        {
+            var data = new byte[262_144];
+            Encoding.ASCII.GetBytes(name, data);
+            return data;
+        }
+
         string[] releases =
         [
             "Astro Miner (Europe) (En,Fr,De)", "Astro Miner (Japan)", "Astro Miner (USA)",
@@ -423,12 +472,13 @@ public sealed partial class GuiTests
             "River Pilot (Europe) (En,Fr,De)", "River Pilot (USA)",
             "Sky Courier (France)", "Sky Courier (USA)"
         ];
+        string[] known = withCollection ? [.. releases, onlyOwned] : releases;
         var dat = Path.Combine(_tempDir, "Nintendo - Game Boy.dat");
         File.WriteAllText(dat, $"""
             <?xml version="1.0"?>
             <datafile>
               <header><name>Nintendo - Game Boy</name><homepage>No-Intro</homepage></header>
-            {string.Join('\n', releases.Select((name, i) => $"  <game name=\"{name}\"><description>{name}</description><rom name=\"{name}.gb\" size=\"262144\" crc=\"{i + 1:x8}\"/></game>"))}
+            {string.Join('\n', known.Select(name => $"  <game name=\"{name}\"><description>{name}</description><rom name=\"{name}.gb\" size=\"262144\" crc=\"{Crc32.HashToUInt32(Rom(name)):x8}\"/></game>"))}
             </datafile>
             """);
         var torrent = Path.Combine(_tempDir, "Game Boy.torrent");
@@ -436,7 +486,16 @@ public sealed partial class GuiTests
             "Game Boy",
             [.. releases.Append("Glacier Patrol (France)").Order(StringComparer.Ordinal)
                 .Select((name, i) => TorrentTestEncoder.File(name + ".zip", 90_000 + (i * 7_919 % 140_000)))])));
-        return (torrent, dat);
+        var collection = Directory.CreateDirectory(Path.Combine(_tempDir, "Game Boy (owned)")).FullName;
+        if (withCollection)
+        {
+            foreach (var name in new[] { "Astro Miner (Europe) (En,Fr,De)", "Castle Keeper (USA)", "Moon Rally (World)", "River Pilot (USA)", "Sky Courier (France)", onlyOwned })
+            {
+                File.WriteAllBytes(Path.Combine(collection, name + ".gb"), Rom(name));
+            }
+        }
+
+        return (torrent, dat, collection);
     }
 
     /// <summary>
@@ -471,7 +530,7 @@ public sealed partial class GuiTests
             TorrentFileStatus.Unknown => i < 120,
             _ => i % 80 == 10
         };
-        var fake = new FakeQbittorrent { DefaultSavePath = @"D:\Downloads" };
+        var fake = new FakeQbittorrent { DefaultSavePath = @"D:\Downloads", Folders = [@"D:\Downloads"] };
         fake.Torrents.Add(new FakeQbittorrent.TorrentState(
             torrent.InfoHashV1,
             "Set",

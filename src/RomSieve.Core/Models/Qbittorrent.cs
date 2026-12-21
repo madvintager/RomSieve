@@ -291,6 +291,12 @@ public sealed record QbittorrentPreview
     /// </summary>
     public QbittorrentFiles UnknownChecked { get; init; }
 
+    /// <summary>
+    /// Those of <see cref="OthersChecked"/> whose game the collection the torrent was compared with already has: most often
+    /// downloaded from this torrent another time, and shared since.
+    /// </summary>
+    public QbittorrentFiles OwnedChecked { get; init; }
+
     /// <summary>Paths of the files chosen that qBittorrent does not have under their name: it renamed them.</summary>
     public IReadOnlyList<string> NotFound { get; init; } = [];
 

@@ -231,4 +231,105 @@ public sealed class CliTorrentTests : IDisposable
         unwritable.ExitCode.Should().Be(ExitCodes.CompletedWithErrors);
         unwritable.Error.Should().Contain("could not be written");
     }
+
+    // The collection in "owned": files whose content is their name, as in the DAT and the torrent this writes for them
+    private string WriteCollection(string[] games, params string[] owned)
+    {
+        static string Crc(string game) => System.IO.Hashing.Crc32.HashToUInt32(System.Text.Encoding.ASCII.GetBytes(game)).ToString("x8");
+        _temp.WriteText(Path.Combine("dats", "gb.dat"), $"""
+            <?xml version="1.0"?>
+            <datafile>
+              <header><name>{GameBoy}</name><description>{GameBoy}</description><homepage>No-Intro</homepage></header>
+            {string.Concat(games.Select(g => $"  <game name=\"{g}\"><description>{g}</description><rom name=\"{g}.gb\" size=\"{g.Length}\" crc=\"{Crc(g)}\"/></game>\n"))}
+            </datafile>
+            """);
+        foreach (var game in owned)
+        {
+            // The name of the file says nothing
+            _temp.WriteText(Path.Combine("owned", "sub", $"{Crc(game)}.gb"), game);
+        }
+
+        return _temp.GetFilePath("owned");
+    }
+
+    [Fact]
+    public async Task Collection_ShouldLeaveOutTheGamesItHas_AndTheSummarySayItEvenWithQuiet()
+    {
+        var owned = WriteCollection(["Alpha (USA)", "Alpha (Europe)", "Bravo (Japan)", "Charlie (USA)"], "Bravo (Japan)");
+        var before = System.IO.Directory.GetFiles(owned, "*", SearchOption.AllDirectories);
+
+        var result = await RunAsync("torrent", "-t", _torrent, "--collection", owned, "-o", _list, "--report", _report, "--quiet");
+
+        result.ExitCode.Should().Be(ExitCodes.Success, result.Error);
+        (await System.IO.File.ReadAllLinesAsync(_list)).Should().Equal(_torrent, "  select-file=1");
+        result.Output.Should().Contain("Files to download: 1 out of 5")
+            .And.Contain("Already in your collection, not downloaded: 1 (1.00 MB)")
+            .And.Contain($"Compared with the collection: {owned}. Whole games of the DAT: 1, incomplete: 0")
+            .And.Contain("absent from the torrent and from your collection: 1")
+            .And.NotContain("--better-versions").And.NotContain("[INFO]");
+        (await System.IO.File.ReadAllLinesAsync(_report)).Should().Contain(l => l.Contains("Bravo (Japan).zip;1048576;owned;") && l.EndsWith(";Bravo (Japan).gb"));
+        System.IO.Directory.GetFiles(owned, "*", SearchOption.AllDirectories).Should().Equal(before);
+    }
+
+    [Fact]
+    public async Task BetterVersion_ShouldBeOffered_ThenChosenWithTheOption()
+    {
+        var owned = WriteCollection(["Alpha (USA)", "Alpha (Europe)", "Bravo (Japan)"], "Alpha (Europe)");
+
+        var without = await RunAsync("torrent", "-t", _torrent, "--collection", owned, "-o", _list, "--format", "paths");
+        var lists = await System.IO.File.ReadAllLinesAsync(_list);
+        var with = await RunAsync("torrent", "-t", _torrent, "--collection", owned, "--better-versions", "-o", _list, "--format", "paths");
+
+        without.ExitCode.Should().Be(ExitCodes.Success, without.Error);
+        lists.Should().Equal("Bravo (Japan).zip");
+        without.Output.Should().Contain("Versions ranked higher than yours, not downloaded: 1 (Alpha (USA))")
+            .And.Contain("--better-versions also chooses").And.Contain($"[INFO] Collection compared: {owned}");
+        with.ExitCode.Should().Be(ExitCodes.Success, with.Error);
+        (await System.IO.File.ReadAllLinesAsync(_list)).Should().Equal("Alpha (USA).zip", "Bravo (Japan).zip");
+        with.Output.Should().Contain("Versions that replace yours: 1 (Alpha (USA))")
+            .And.Contain("Sort these downloads together with your collection").And.NotContain("--better-versions");
+    }
+
+    [Fact]
+    public async Task CollectionInSeveralFolders_WithEverything_ShouldExitWithCode4_AndWriteNothing()
+    {
+        var owned = WriteCollection(["Alpha (USA)", "Alpha (Europe)", "Bravo (Japan)"], "Alpha (USA)");
+        var other = Path.GetDirectoryName(_temp.WriteText(Path.Combine("other", "b.gb"), "Bravo (Japan)"))!;
+
+        var result = await RunAsync("torrent", "-t", _torrent, "--collection", owned, "--collection", other, "-o", _list);
+
+        result.ExitCode.Should().Be(ExitCodes.CompletedWithErrors);
+        result.Error.Should().Contain("already has everything").And.Contain("nothing was written");
+        result.Output.Should().Contain($"{owned}, {other}. Whole games of the DAT: 2");
+        System.IO.File.Exists(_list).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CollectionOptions_ShouldBeRefused_WithoutAFolderThatExists()
+    {
+        var owned = WriteCollection(["Alpha (USA)", "Bravo (Japan)"], "Alpha (USA)");
+        var absent = Path.Combine(_temp.Path, "absent");
+
+        var alone = await RunAsync("torrent", "-t", _torrent, "--better-versions", "-o", _list);
+        var missing = await RunAsync("torrent", "-t", _torrent, "--collection", owned, "--collection", absent, "-o", _list);
+
+        alone.ExitCode.Should().Be(ExitCodes.InvalidArguments);
+        alone.Error.Should().Contain("--collection");
+        missing.ExitCode.Should().Be(ExitCodes.InvalidConfiguration);
+        missing.Error.Should().Contain(absent);
+        System.IO.File.Exists(_list).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task EmptyCollection_ShouldBeSaid_AndChangeNothing()
+    {
+        WriteCollection(["Alpha (USA)", "Bravo (Japan)"]);
+        var empty = _temp.CreateSubdirectory("empty");
+
+        var result = await RunAsync("torrent", "-t", _torrent, "--collection", empty, "-o", _list, "--quiet");
+
+        result.ExitCode.Should().Be(ExitCodes.Success, result.Error);
+        result.Output.Should().Contain("[WARN] No file in the folders of the collection");
+        (await System.IO.File.ReadAllLinesAsync(_list)).Should().Equal(_torrent, "  select-file=1,4");
+    }
 }

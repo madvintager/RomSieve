@@ -184,7 +184,7 @@ public sealed class TorrentSessionTests : IDisposable
         var report = await ExportReportAsync(vm);
         report.Should().Contain(l => l.Contains(Usa + ".zip;300;chosen"))
             .And.Contain(l => l.Contains(France + ".zip;100;excluded"))
-            .And.Contain(l => l.Contains(Puzzle + ".zip;50;excluded") && l.EndsWith("reason.torrent_not_wanted;;"));
+            .And.Contain(l => l.Contains(Puzzle + ".zip;50;excluded") && l.EndsWith("reason.torrent_not_wanted;;;"));
 
         // None at all is not every one
         vm.PartialSort.SetChecked(vm.AllPreviewItems, false);
@@ -611,7 +611,7 @@ public sealed class TorrentSessionTests : IDisposable
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.Name == nameof(ISortProcessorService.SimulateTorrentAsync)
-                ? WaitAsync((CancellationToken)args![^1]!)
+                ? WaitAsync(args!.OfType<CancellationToken>().Single())
                 : throw new NotSupportedException(targetMethod?.Name);
 
         private async Task<TorrentSimulation> WaitAsync(CancellationToken cancellationToken)

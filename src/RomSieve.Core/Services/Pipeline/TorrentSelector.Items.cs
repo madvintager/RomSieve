@@ -12,24 +12,28 @@ internal sealed partial class TorrentSelector
     /// </summary>
     public void DescribeGames(IReadOnlyList<(int Dat, List<ProcessItem> Items)> selected)
     {
-        var filesByGame = GatherFilesByGame();
         foreach (var (dat, items) in selected)
         {
-            DescribeGames(dat, items, filesByGame);
+            DescribeGames(dat, items);
         }
 
         foreach (var (dat, selection) in _unknownSelections)
         {
-            DescribeGames(dat, selection.Rivals.SelectMany(items => items), filesByGame);
+            DescribeGames(dat, selection.Rivals.SelectMany(items => items));
         }
     }
 
-    private void DescribeGames(int datIndex, IEnumerable<ProcessItem> selected, Dictionary<(int Dat, string Game), List<int>> filesByGame)
+    /// <summary>The same for the games of one DAT, which may not be judged yet: a comparison with a collection asks for them.</summary>
+    public void DescribeGames(int datIndex, IEnumerable<ProcessItem> selected)
     {
-        var present = _present[datIndex];
+        if (!_present.TryGetValue(datIndex, out var present))
+        {
+            return;
+        }
+
         foreach (var item in selected)
         {
-            if (item.DatGameName is not { } game || !filesByGame.TryGetValue((datIndex, game), out var files))
+            if (item.DatGameName is not { } game || !FilesByGame.TryGetValue((datIndex, game), out var files))
             {
                 continue;
             }
@@ -68,10 +72,12 @@ internal sealed partial class TorrentSelector
         _verdicts.Clear();
         _replaced.Clear();
         _keptOnPlatform.Clear();
+        _replaced.UnionWith(_ownedOnly);
+        _keptOnPlatform.UnionWith(_ownedOnlyOnPlatform);
         var datIndexes = _datNames.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.OrdinalIgnoreCase);
         foreach (var item in items)
         {
-            if (item.Torrent is not null && item.DatGameName is not null)
+            if ((item.Torrent is not null || item.Owned is not null) && item.DatGameName is not null)
             {
                 Judge(_datNames.Count == 1 ? 0 : datIndexes[item.DatName!], item, selection);
             }

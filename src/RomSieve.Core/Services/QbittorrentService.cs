@@ -184,6 +184,7 @@ public sealed class QbittorrentService : IQbittorrentService
                 AlreadyChecked = SizesOf(match.Chosen.Where(f => f.IsChecked)),
                 OthersChecked = SizesOf(match.OthersChecked),
                 UnknownChecked = SizesOf(match.UnknownChecked),
+                OwnedChecked = SizesOf(match.OwnedChecked),
                 NotFound = match.NotFound,
                 IsAllChecked = files.All(f => f.IsChecked),
                 CheckedByIndex = files.ToDictionary(f => f.Index, f => f.IsChecked)

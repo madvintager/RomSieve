@@ -203,7 +203,9 @@ public sealed partial class ExportViewModel
     // Why there is nothing to download, then the numbers
     private Task TellNothingToDownloadAsync(TorrentSelectionResult chosen, OneGameOneRomState oneGameOneRom) => _dialogService.ShowWarningAsync(
         _localization.Tr("dialog.torrent_empty_title"),
-        _localization.Tr(chosen.RecognizesNothing ? "log.torrent_nothing_recognized" : "log.torrent_nothing_chosen")
+        _localization.Tr(chosen.RecognizesNothing ? "log.torrent_nothing_recognized"
+            : chosen.OwnedCount > 0 ? "log.torrent_nothing_lacking"
+            : "log.torrent_nothing_chosen")
             + "\n\n" + DescribeTorrentChoice(chosen, oneGameOneRom));
 
     // The numbers of the choice, then the files written and what to do with the list

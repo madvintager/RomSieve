@@ -15,7 +15,7 @@ internal static class TorrentSelectionWriter
     internal static readonly string[] ReportHeaders =
     [
         "number", "path", "size_bytes", "status", "match", "game", "dat", "other_dats", "reason", "reason_key",
-        "better_version", "sort_issue"
+        "better_version", "sort_issue", "owned_version"
     ];
 
     // Status of the games the torrent lacks, which are not files of it
@@ -158,7 +158,8 @@ internal static class TorrentSelectionWriter
                 choice.Reason is null ? string.Empty : i18n.Format(choice.Reason),
                 choice.Reason?.Key ?? string.Empty,
                 choice.BetterVersion ?? string.Empty,
-                ValueOf(choice.Status == TorrentFileStatus.Chosen ? choice.SortIssue : TorrentSortIssue.None)).ConfigureAwait(false);
+                ValueOf(choice.Status == TorrentFileStatus.Chosen ? choice.SortIssue : TorrentSortIssue.None),
+                choice.OwnedVersion ?? string.Empty).ConfigureAwait(false);
         }
 
         foreach (var game in result.MissingGames)
@@ -175,6 +176,7 @@ internal static class TorrentSelectionWriter
                 string.Empty,
                 string.Empty,
                 string.Empty,
+                string.Empty,
                 string.Empty).ConfigureAwait(false);
         }
     }
@@ -187,6 +189,7 @@ internal static class TorrentSelectionWriter
         TorrentFileStatus.Chosen => "chosen",
         TorrentFileStatus.Excluded => "excluded",
         TorrentFileStatus.SizeDiffers => "size_differs",
+        TorrentFileStatus.Owned => "owned",
         _ => "unknown"
     };
 

@@ -6,7 +6,7 @@ using RomSieve.Core.Services;
 
 namespace RomSieve.Cli;
 
-// The torrent command: the files of a torrent to download, chosen on the DAT alone
+// The torrent command: the files of a torrent to download, chosen on the DAT alone or with the games of a collection
 public sealed partial class CliApplication
 {
     private const string Aria2FormatName = "aria2";
@@ -17,6 +17,8 @@ public sealed partial class CliApplication
     private readonly Option<string?> _torrentFormatOption = new("--format");
     private readonly Option<string?> _torrentReportOption = new("--report");
     private readonly Option<bool> _includeUnknownOption = new("--include-unknown");
+    private readonly Option<string[]> _collectionOption = new("--collection") { AllowMultipleArgumentsPerToken = false };
+    private readonly Option<bool> _betterVersionsOption = new("--better-versions");
 
     private Command BuildTorrentCommand()
     {
@@ -29,11 +31,14 @@ public sealed partial class CliApplication
         _torrentReportOption.Description = Tr("cli.option_torrent_report");
         _torrentReportOption.HelpName = Tr("cli.help_file");
         _includeUnknownOption.Description = Tr("cli.option_include_unknown");
+        _collectionOption.Description = Tr("cli.option_collection");
+        _collectionOption.HelpName = Tr("cli.help_directory");
+        _betterVersionsOption.Description = Tr("cli.option_better_versions");
 
         var torrent = new Command("torrent", Tr("cli.command_torrent"))
         {
             _profileOption, _datOption, _datRecursiveOption, _datOnlyOption, _torrentOption, _torrentOutputOption, _torrentFormatOption,
-            _torrentReportOption, _includeUnknownOption
+            _torrentReportOption, _includeUnknownOption, _collectionOption, _betterVersionsOption
         };
         AddQbittorrentOptions(torrent);
         torrent.SetAction((parseResult, cancellationToken) => SelectTorrentFilesAsync(parseResult, cancellationToken));
@@ -45,7 +50,8 @@ public sealed partial class CliApplication
     /// the DAT alone. With <c>--output</c>, writes their list for aria2 or their paths, and a CSV report with
     /// <c>--report</c>; without it, only the summary, which is written even with <c>--quiet</c>. The files that no game is
     /// named as are only chosen with <c>--include-unknown</c>, which the summary says when there are some to choose.
-    /// With <c>--qbittorrent</c>, they are then checked in qBittorrent. Nothing is downloaded.
+    /// With <c>--collection</c>, only those of the games the folders lack are chosen, the better versions of the others with
+    /// <c>--better-versions</c>. With <c>--qbittorrent</c>, they are then checked in qBittorrent. Nothing is downloaded.
     /// </summary>
     private async Task<int> SelectTorrentFilesAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
@@ -67,6 +73,13 @@ public sealed partial class CliApplication
         if (reportPath is not null && !HasExtension(reportPath, ".csv"))
         {
             return Fail(ExitCodes.InvalidArguments, Tr("cli.torrent_report_extension", ("path", reportPath)));
+        }
+
+        var collectionFolders = parseResult.GetValue(_collectionOption) ?? [];
+        var takesBetterVersions = parseResult.GetValue(_betterVersionsOption);
+        if (takesBetterVersions && collectionFolders.Length == 0)
+        {
+            return Fail(ExitCodes.InvalidArguments, Tr("cli.better_versions_needs_collection"));
         }
 
         if (CheckQbittorrentOptions(parseResult) is { } optionError)
@@ -100,6 +113,28 @@ public sealed partial class CliApplication
             }
         });
 
+        prepared.Config.DownloadBetterVersions = takesBetterVersions;
+        var processor = services.GetRequiredService<ISortProcessorService>();
+        TorrentFileList torrent;
+        OwnedCollection? collection = null;
+        try
+        {
+            torrent = services.GetRequiredService<ITorrentReader>().Read(torrentPath, cancellationToken);
+            if (collectionFolders.Length > 0)
+            {
+                collection = await processor.ReadCollectionAsync(prepared.Config, collectionFolders, logProgress: log, cancellationToken: cancellationToken);
+            }
+        }
+        catch (TorrentReadException ex)
+        {
+            return Fail(ExitCodes.InvalidConfiguration, Tr("cli.torrent_unreadable", ("path", torrentPath), ("error", _localization.Format(ex.Reason))));
+        }
+        catch (Exception ex) when (ex is TorrentCatalogException or DatLoadException or IOException or UnauthorizedAccessException)
+        {
+            // The DAT, or a folder of the collection that does not exist
+            return Fail(ExitCodes.InvalidConfiguration, ex.Message);
+        }
+
         TorrentSelectionResult result;
         var includesUnknown = parseResult.GetValue(_includeUnknownOption);
         var output = outputPath is null
@@ -107,13 +142,14 @@ public sealed partial class CliApplication
             : new TorrentSelectionOutput(torrentPath, outputPath, format == PathsFormatName ? TorrentListFormat.Paths : TorrentListFormat.Aria2, reportPath);
         try
         {
-            var torrent = services.GetRequiredService<ITorrentReader>().Read(torrentPath, cancellationToken);
-            result = await services.GetRequiredService<ISortProcessorService>().SelectTorrentFilesAsync(
-                prepared.Config, torrent, output, found => Task.FromResult(includesUnknown ? found.ProposedReleases : []), logProgress: log, cancellationToken: cancellationToken);
-        }
-        catch (TorrentReadException ex)
-        {
-            return Fail(ExitCodes.InvalidConfiguration, Tr("cli.torrent_unreadable", ("path", torrentPath), ("error", _localization.Format(ex.Reason))));
+            result = await processor.SelectTorrentFilesAsync(
+                prepared.Config,
+                torrent,
+                output,
+                found => Task.FromResult(includesUnknown ? found.ProposedReleases : []),
+                logProgress: log,
+                cancellationToken: cancellationToken,
+                collection: collection);
         }
         catch (Exception ex) when (outputPath is not null && ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -132,7 +168,9 @@ public sealed partial class CliApplication
         WriteTorrentSummary(result, prepared.Config);
         if (result.ChosenCount == 0)
         {
-            return Fail(ExitCodes.CompletedWithErrors, Tr("cli.torrent_nothing_chosen"));
+            return Fail(
+                ExitCodes.CompletedWithErrors,
+                Tr(result.OwnedCount > 0 ? "cli.torrent_nothing_lacking" : "cli.torrent_nothing_chosen"));
         }
 
         if (output is not null)
@@ -161,6 +199,20 @@ public sealed partial class CliApplication
         for (var index = 0; index < lines.Count; index++)
         {
             WriteLine((index == 0 ? string.Empty : "  ") + _localization.Format(lines[index]));
+        }
+
+        if (result.Collection is { } collection)
+        {
+            WriteLine("  " + Tr(
+                "cli.torrent_collection",
+                ("folders", string.Join(", ", collection.Folders)),
+                ("whole", collection.WholeCount),
+                ("incomplete", collection.IncompleteCount)));
+        }
+
+        if (result.BetterThanOwned.Count > 0)
+        {
+            WriteLine("  " + Tr("cli.torrent_better_versions_hint"));
         }
 
         if (result.KeptByName.Count > 0 && result.UnknownChosenCount == 0)

@@ -220,6 +220,11 @@ public sealed partial class CliApplication
             {
                 WriteFiles("qbittorrent.preview_others_unknown", preview.UnknownChecked, "    ");
             }
+
+            if (preview.OwnedChecked.Count > 0)
+            {
+                WriteFiles("qbittorrent.preview_others_owned", preview.OwnedChecked, "    ");
+            }
         }
 
         if (keepChecked is { } keep)

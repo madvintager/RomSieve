@@ -231,6 +231,49 @@ jeu comprises.
   profil qui en change revient à votre source et vide le tableau. Le torrent ouvert n'est gardé ni dans les réglages ni dans
   un profil.
 
+### Comparaison avec votre collection
+
+**Comparer à ma collection**, au-dessus du tableau, ne laisse à télécharger que ce qui manque à votre collection. RomSieve
+en lit les fichiers, les reconnaît avec le DAT, puis applique vos filtres et le 1G1R à vos versions et à celles du torrent
+réunies.
+
+![Un torrent comparé à une collection : les jeux déjà là ne sont plus à télécharger](../images/fr/torrent_collection.png)
+
+1. Ouvrez le torrent, puis cliquez sur **Comparer à ma collection** et dites où elle est : **Les sources de l'étape
+   Collection**, **La destination de l'étape Sortie**, les deux, ou **D'autres dossiers…**. Changer de source ferme le
+   torrent : passez par **D'autres dossiers…** pour un dossier qui n'est pas une source.
+2. Attendez la fin de la lecture. La première peut être longue, car le contenu de chaque fichier est vérifié ; les
+   suivantes sont bien plus courtes. L'arrêter laisse le tableau tel quel.
+3. Le bandeau nomme les dossiers comparés et compte leurs jeux entiers et incomplets. Vérifiez le tableau, puis cliquez sur
+   **Télécharger…**.
+
+| Votre collection | Le torrent | Ce qui est téléchargé |
+|---|---|---|
+| ne l'a pas, ou seulement dans une version que vos réglages écartent | en a une que vos réglages gardent | cette version |
+| a la meilleure version | a la même, ou une moins bonne | rien |
+| a une version que vos réglages gardent | en a une meilleure | rien, sauf si vous le demandez (voir ci-dessous) |
+| a un jeu incomplet | l'a entier | le jeu entier, avec ses pistes que vous aviez déjà |
+| a un disque d'un jeu qui en a deux | a les deux | le disque qui manque |
+
+* **Dans le tableau**, un jeu que vous avez est un **Doublon** : sa case est inactive et il ne compte pas dans le volume à télécharger.
+  Le panneau **Détail de la ligne sélectionnée** donne son fichier, sous **Votre collection**. Une version que vous avez et
+  que le torrent n'a pas a sa propre ligne, à côté des autres versions du jeu. Vos autres jeux ne sont pas affichés.
+* **Une meilleure version que la vôtre** n'est pas téléchargée d'elle-même : une collection complète dans une autre région
+  serait reprise en entier. Sa ligne est **Exclu**, et sa raison nomme la version que vous avez. **Télécharger aussi les
+  meilleures versions**, dans le bandeau, les prend toutes. Pour un seul jeu, forcez plutôt sa version d'un clic droit.
+* **Vos jeux sont reconnus par leur contenu**, quel que soit le nom des fichiers, archives comprises. Un CHD ou un RVZ l'est par son nom
+  seulement : le détail de sa ligne le dit.
+* **Rien n'est modifié dans ces dossiers**, qui sont lus avec leurs sous-dossiers.
+* **La comparaison dure le temps de la session** : elle n'entre ni dans les réglages, ni dans un profil. Changer un filtre
+  ou ouvrir un autre torrent ne relit pas vos fichiers, sauf si le DAT ou une option d'identification a changé. Pour prendre
+  en compte des fichiers reçus ou retirés depuis : **Relire la collection**, dans le même menu. **Ne plus comparer**
+  revient au choix du torrent seul.
+
+Le message de fin compte ce que vous avez déjà, les disques qui complètent un jeu et les versions qui remplacent une des
+vôtres. Dans ces deux derniers cas, il demande de trier les fichiers reçus **avec** votre collection : voir
+[Trier les fichiers reçus](#trier-les-fichiers-recus). En ligne de commande :
+[`--collection`](command-line.md#comparaison-avec-votre-collection).
+
 ### Retrouver ces versions au tri
 
 Le tri des fichiers reçus applique vos filtres comme d'habitude : il écarterait une version forcée qu'ils excluent, une bêta
@@ -283,13 +326,16 @@ récent, par son interface web. Rien n'y change avant que vous cliquiez sur **En
    votre disque.
 4. Lisez **Ce qui va changer dans qBittorrent**. Si des fichiers que RomSieve n'a pas choisis y sont déjà cochés, choisissez
    de les garder aussi ou de les décocher. Ceux que le DAT ne connaît pas sont comptés à part : vous les avez peut-être
-   cochés à la main.
+   cochés à la main. Il en va de même de ceux que votre collection a déjà, quand vous y avez
+   [comparé le torrent](#comparaison-avec-votre-collection) : le plus souvent, vous les avez reçus de ce torrent, et les
+   décocher cesserait de les partager.
 5. **Envoyer à qBittorrent**. Le torrent reste **à l'arrêt** : vérifiez sa sélection dans qBittorrent, puis démarrez-le.
 
 * **RomSieve ne démarre ni ne supprime aucun torrent, et ne supprime aucun fichier.** Un torrent en cours dont la sélection
   change est arrêté ; un torrent dont la sélection est déjà la bonne n'est pas touché.
 * **Pour télécharger d'autres jeux plus tard**, refaites le choix avec le même torrent : RomSieve le retrouve dans
-  qBittorrent et n'y coche que ce qui manque.
+  qBittorrent et n'y coche que ce qui manque. Comparez-le d'abord à votre collection si vous avez déjà trié les premiers,
+  puis laissez **Garder aussi ces fichiers** coché.
 * **Un fichier que qBittorrent a renommé**, parce que son système refuse son nom, n'est pas retrouvé : la fenêtre donne
   son chemin, à copier, et vous le cochez vous-même.
 * **Fermer sans avoir envoyé** perd les cases que vous avez changées dans la fenêtre des fichiers inconnus : RomSieve demande
@@ -341,6 +387,8 @@ leur seul nom :
 * une fois les fichiers reçus, c'est le tri qui les identifie, **par leur contenu** : un jeu du DAT reçoit son nom actuel ;
 * certains seront peut-être de trop : deux versions dont les titres diffèrent ne sont pas départagées, et un jeu absent
   du DAT restera non conforme ;
+* si le torrent est [comparé à votre collection](#comparaison-avec-votre-collection), une autre version d'un jeu que vous
+  avez déjà n'est pas proposée non plus, et reste parmi les **Autres fichiers inconnus** ;
 * ne sont jamais proposés : un fichier sans mention entre parenthèses, un CHD ou un RVZ, que le tri n'identifierait pas, et
   les fichiers d'un dossier que le DAT connaît peu, sans doute d'une autre plateforme.
 
@@ -369,8 +417,8 @@ avez cochés ont `chosen_by_hand`.
   fichier ne porte le nom d'un jeu, le message le dit.
 * **Les DAT MAME et les listes de logiciels** ne sont pas pris en charge, et grisent **Ouvrir un torrent…** : un set peut contenir les
   jeux d'autres sets, ce qu'un torrent ne dit pas.
-* **Votre collection** n'est pas comparée au torrent : un jeu que vous avez déjà est choisi quand même. Décochez ceux que vous ne
-  voulez pas télécharger de nouveau.
+* **Votre collection** n'est comparée au torrent que si vous [le demandez](#comparaison-avec-votre-collection) : sans cela,
+  un jeu que vous avez déjà est choisi quand même.
 * Le contenu n'est pas vérifié : c'est le tri qui le fait, sur les fichiers reçus. Le message compte les fichiers choisis
   qu'il n'identifiera pas : un RVZ, que RomSieve ne lit pas, un CHD quand **Identifier les CHD par leur nom** (*Options
   avancées*) est décoché, et un fichier d'accompagnement, absent du DAT.
@@ -382,6 +430,11 @@ la collection triée ne prend pas de place en plus et le torrent peut continuer 
 sur le même disque ; cochez **Compléter une destination non vide** pour compléter une collection déjà triée. Pour un
 torrent d'archives, cochez aussi **Conserver les archives contenant un seul jeu** : sans cette option, leur contenu est
 extrait, ce qui prend la place d'une seconde copie.
+
+**Pour compléter des jeux que vous aviez en partie**, ou remplacer vos versions par de meilleures, triez plutôt le dossier des
+téléchargements **et** votre collection ensemble, comme [deux sources](quick-start.md#plusieurs-sources), vers une nouvelle
+destination. Triés seuls, un disque ne fait pas un jeu complet, et une meilleure version s'ajoute à l'ancienne dans la
+destination sans la remplacer.
 
 * **Un téléchargement en cours** est laissé hors de l'analyse : un fichier accompagné d'un fichier `<nom>.aria2`, ou qui
   a l'extension `.!qB`, `.part` ou `.crdownload`. Il n'est ni trié, ni isolé dans `_unmatched/`, et le journal le nomme.
