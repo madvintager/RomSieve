@@ -81,6 +81,10 @@ for. Your settings, profiles and journals stay as they are, and a sort made with
 ## Changes
 
 - The text of the messages can be selected, to copy a path or a command.
+- The user guide is easier to read: shorter sentences, lists, the special cases set apart at the end of each section,
+  and a contents page in four groups. Two pages are new: **Sources**, for the folders to sort, and **Torrents**, for the
+  files to download from a torrent. The settings an earlier version leaves behind are told in one place, in **Settings
+  and profiles**.
 
 ## Fixed
 

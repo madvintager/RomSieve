@@ -43,19 +43,33 @@ the results stay available from the **Results** step.
 
 ## Contents
 
-1. [Installation](installation.md): download, first launch, where RomSieve stores its files.
-2. [Quick start](quick-start.md): your first simulation and your first sort, step by step.
-3. [Naming conventions and DAT files](naming-conventions-and-dats.md): how files are identified.
-4. [Destination and transfers](destination-and-transfers.md): folder patterns, frontends, transfer modes, conflicts, playlists.
-5. [Filters](filters.md): dumps, modifications, demos, re-releases, RetroAchievements (TOSEC, No-Intro and Redump settings).
-6. [Languages, regions and 1G1R](languages-regions-1g1r.md): keep one release per game, in your languages.
-7. [The simulation table](simulation-table.md): statuses, search, manual 1G1R choices, successive simulations.
-8. [Exports](exports.md): reports, DAT of your collection, missing ROMs and fixdat, filtered DAT of the catalog, files of a torrent to download, or those your collection lacks.
-9. [Patches](patches.md): translations, fixes and hacks applied to your ROMs, without ever modifying them.
-10. [Safety, purge and undo](safety-and-undo.md): what RomSieve never does, and how to go back.
-11. [Command line](command-line.md): `romsieve-cli` for scripts, NAS and scheduled tasks.
-12. [Settings and profiles](settings-and-profiles.md): preferences window (language, theme, updates, RetroAchievements data), advanced options, saved options, named profiles.
-13. [Troubleshooting](troubleshooting.md): common questions and problems.
+### Getting started
+
+* [Installation](installation.md): download, first launch, where RomSieve stores its files.
+* [Quick start](quick-start.md): your first sort, step by step.
+
+### Setting up a sort
+
+* [Sources](sources.md): the folder of your unsorted files, or several folders together.
+* [Naming conventions and DAT files](naming-conventions-and-dats.md): how files are identified.
+* [Filters](filters.md): dumps, modified releases, demos, re-releases, RetroAchievements.
+* [Languages, regions and 1G1R](languages-regions-1g1r.md): keep one release per game, in your languages.
+* [Destination and transfers](destination-and-transfers.md): folder patterns, frontends, transfer modes, conflicts,
+  playlists.
+
+### After the simulation
+
+* [The simulation table](simulation-table.md): statuses, search, manual 1G1R choices, partial sort.
+* [Exports](exports.md): reports, DAT of your collection, missing ROMs, filtered DAT and audit of the catalog.
+* [Torrents](torrents.md): only download the games you will keep, or those you lack.
+* [Patches](patches.md): translations, fixes and hacks, without ever modifying your ROMs.
+
+### Reference
+
+* [Safety, purge and undo](safety-and-undo.md): what RomSieve never does, and how to go back.
+* [Command line](command-line.md): `romsieve-cli` for scripts, NAS and scheduled tasks.
+* [Settings and profiles](settings-and-profiles.md): preferences, advanced options, named profiles.
+* [Troubleshooting](troubleshooting.md): common questions and problems.
 
 ## In a hurry?
 

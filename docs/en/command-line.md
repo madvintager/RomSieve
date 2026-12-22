@@ -1,8 +1,8 @@
 # Command line
 
-`romsieve-cli` runs the same analysis and the same sort as the interface, without a window: on a NAS, on a server
-over SSH, or in a scheduled task. It uses the settings of the interface (or a [profile](settings-and-profiles.md)),
-and only **simulates** unless you add `--execute`.
+`romsieve-cli` runs the same analysis and the same sort as the interface, without a window: on a NAS, on a server over
+SSH, or in a scheduled task. It uses the settings of the interface (or a [profile](settings-and-profiles.md)), and only
+**simulates** unless you add `--execute`.
 
 ## Commands
 
@@ -115,17 +115,17 @@ romsieve-cli torrent --torrent set.torrent --dat "Nintendo - Game Boy.dat" --qbi
 | `--categories <file>` | Category file of the MAME machines |
 | `--ratings <file>` | Rating file of the MAME machines |
 
-`dat` reads neither the source nor the destination: see [Exports](exports.md) for what the filtered DAT holds. When
-the settings keep no game, no file is written and the exit code is 4.
+`dat` reads neither the source nor the destination: see [Exports](exports.md) for what the filtered DAT holds. When the
+settings keep no game, no file is written and the exit code is 4.
 
 ## Options of `audit`
 
-`audit` makes the same choice as the [filtered DAT of the catalog](exports.md): it applies your settings (filters,
+`audit` makes the same choice as the [filtered DAT of the catalog](exports.md). It applies your settings (filters,
 languages and countries, 1G1R, MAME machine filters) to the games of the DAT, as to a complete collection named after
 it, and keeps exactly the same games. Instead of a DAT, it writes a **report** that tells, for each game of each DAT,
-whether it is kept or left out and why, which release 1G1R prefers and which criterion decided. For a
-[lot of DATs](naming-conventions-and-dats.md#several-dats), it also tells which games share ROMs with other DATs of the
-lot, and with which DAT a sort would write their files. It serves to review your settings on a whole catalog, without a
+whether it is kept or left out and why, which release 1G1R prefers and which criterion decided. For a [lot of
+DATs](naming-conventions-and-dats.md#several-dats), it also tells which games share ROMs with other DATs of the lot, and
+with which DAT a sort would write their files. It serves to review your settings on a whole catalog, without a
 collection: check the 1G1R choices, spot the games a filter leaves out, find the duplicates of a pack of DATs. In the
 interface, **Export** → **Audit of the catalog (no source)...** shows the same audit in a window (see
 [Exports](exports.md#audit-of-the-catalog-no-source)).
@@ -170,16 +170,18 @@ ROMs shared between DATs (`shared_roms`), the anomalies (`anomalies`) and the to
 
 ### Duplicates between DATs
 
-In a sort with a lot, each file is written with the **first DAT of the lot** (in the order of their paths) that knows
-it by its size and CRC32 (and its SHA-1, when it is verified); the tracks of a `.cue`, a `.gdi` or a `.ccd` follow
-their descriptor. A game whose ROMs another DAT of the lot also knows therefore does not always reach the folder of its
-DAT. The report tells it for each game:
+In a sort with a lot, each file is written with the **first DAT of the lot** (in the order of their paths) that knows it
+by its size and CRC32 (and its SHA-1, when it is verified). The tracks of a `.cue`, a `.gdi` or a `.ccd` follow their
+descriptor. A game whose ROMs another DAT of the lot also knows therefore does not always reach the folder of its DAT.
+The report tells it for each game:
 
 * `also_in`: the other DATs of the lot that know one of its ROMs;
 * `sorted_with`: the DATs a sort would write its files with, when it is not its own;
-* `duplicate`: `elsewhere` when all its files would go to another DAT (the game never reaches its own), `split` when
-  only part of them would (the game is split between two DATs), `shared` when other DATs know its ROMs without its
-  files changing DAT (a DAT that comes after it, or a track that follows its descriptor).
+* `duplicate`:
+  * `elsewhere` when all its files would go to another DAT (the game never reaches its own);
+  * `split` when only part of them would (the game is split between two DATs);
+  * `shared` when other DATs know its ROMs without its files changing DAT (a DAT that comes after it, or a track that
+    follows its descriptor).
 
 The JSON details each shared ROM (`shared_roms`): the games of each DAT that hold it, and the DAT a sort would write
 each of their files with. The audit does not read the content of the descriptors: it counts on a descriptor naming all
@@ -187,23 +189,28 @@ the ROMs of its game, which is the case in the Redump and TOSEC DATs.
 
 ### 1G1R anomalies
 
-When 1G1R decides between the releases (the box is checked and a
-[priority language or country](languages-regions-1g1r.md#priority-languages-and-countries) is chosen), the audit checks
-its choices: the winners of a game come from a single edition, and each disk (or side of a disk) has a single winner. A
-game that breaks one of these rules is reported by a warning, counted in the summary and marked in the report
-(`anomaly`: `several_editions` or `two_winners_for_one_medium`); the exit code stays 0. When the box is unchecked,
-or without a priority language or country, 1G1R does not act, and the summary says which of the two it is.
+When 1G1R decides between the releases (the box is checked and a [priority language or
+country](languages-regions-1g1r.md#priority-languages-and-countries) is chosen), the audit checks its choices. The
+winners of a game come from a single edition, and each disk (or side of a disk) has a single winner. A game that breaks
+one of these rules is reported by a warning, counted in the summary and marked in the report (`anomaly`:
+`several_editions` or `two_winners_for_one_medium`); the exit code stays 0. When the box is unchecked, or without a
+priority language or country, 1G1R does not act, and the summary says which of the two it is.
 
-The summary, written even with `--quiet`, gives the numbers of DATs and of games kept and left out, the five most
-frequent reasons (by their key), for a lot the shared ROMs and the games a sort would put in another DAT, the 1G1R
-line, then the path of the report.
+The summary, written even with `--quiet`, gives:
+
+* the numbers of DATs and of games kept and left out;
+* the five most frequent reasons (by their key);
+* for a lot, the shared ROMs and the games a sort would put in another DAT;
+* the 1G1R line, then the path of the report.
+
+
 
 ## Options of `torrent`
 
 `torrent` chooses the files of a torrent to download: those of the releases your settings keep among the ones it holds,
 from their names and the DAT alone. Nothing is downloaded. The rules are those of the interface (see
-[Exports](exports.md#files-to-download-from-a-torrent-no-source)). `--qbittorrent` gives this choice to
-qBittorrent (see [Sending to qBittorrent](#sending-to-qbittorrent)).
+[Torrents](torrents.md)). `--qbittorrent` gives this choice to qBittorrent (see [Sending to
+qBittorrent](#sending-to-qbittorrent)).
 
 | Option | Role |
 |---|---|
@@ -211,7 +218,7 @@ qBittorrent (see [Sending to qBittorrent](#sending-to-qbittorrent)).
 | `-o`, `--output <file>` | List of the files chosen to write (`.txt`, another extension is refused, code 2). Without it, only the summary is shown |
 | `--format <format>` | Form of the list: `aria2` (by default), to give to `aria2c --input-file`, or `paths`, a path of the torrent per line. Needs `--output` |
 | `--report <file>` | Report to write besides the list (`.csv`): what is decided of each file of the torrent. Needs `--output` |
-| `--include-unknown` | Also chooses the [files unknown to the DAT](exports.md#files-unknown-to-the-dat) that the filters and 1G1R would keep from their name. Without it, the summary gives their number |
+| `--include-unknown` | Also chooses the [files unknown to the DAT](torrents.md#files-unknown-to-the-dat) that the filters and 1G1R would keep from their name. Without it, the summary gives their number |
 | `--collection <directory>` | Compares the torrent with your collection: the games this folder already holds are not chosen (see [Completing a collection](#completing-a-collection)). Repeatable |
 | `--better-versions` | With `--collection`, also chooses the releases your settings prefer to those you have. Without it, the summary gives their number |
 | `-p`, `--profile <name>` | Uses a saved profile instead of the settings of the interface |
@@ -221,25 +228,25 @@ qBittorrent (see [Sending to qBittorrent](#sending-to-qbittorrent)).
 
 The summary, written even with `--quiet`, gives the number of files to download and their size, then, when there are
 some, the files left out, unknown to the DAT or of another size, and the games the torrent lacks. When no file is
-chosen, nothing is written and the exit code is 4. The releases forced and the games unchecked in the interface do not count:
-the command only follows your settings.
+chosen, nothing is written and the exit code is 4. The releases forced and the games unchecked in the interface do not
+count: the command only follows your settings.
 
 ### Completing a collection
 
 With `--collection`, RomSieve reads the files of your collection and only chooses in the torrent what it lacks:
 
-* **The folders** are read with their subfolders, archives included, and never modified. Your games are recognized by their
-  content, as in a sort, whatever the names of the files; a CHD or an RVZ is by its name. A folder that does not exist is
-  refused (code 3). The source folder of your settings is not read: give it if it is part of your collection.
-* **A game you have in a release your settings keep** is not chosen. If the torrent has a better one, the summary says so, and
-  `--better-versions` chooses it.
-* **An incomplete game** is downloaded again when the torrent has more of its files than you do. Of a game on several disks, only
-  the disks you lack are chosen.
-* **When your collection already has everything**, nothing is written nor sent to qBittorrent, and the exit code is 4, as whenever
-  no file is chosen.
-* **After the download**, sort the files received together with your collection, as two sources, to a new destination, when the
-  summary asks for it: a disk received alone does not make a complete game, and a better release only replaces yours if
-  the sort sees both.
+* **The folders** are read with their subfolders, archives included, and never modified. Your games are recognized by
+  their content, as in a sort, whatever the names of the files; a CHD or an RVZ is by its name. A folder that does not
+  exist is refused (code 3). The source folder of your settings is not read: give it if it is part of your collection.
+* **A game you have in a release your settings keep** is not chosen. If the torrent has a better one, the summary says
+  so, and `--better-versions` chooses it.
+* **An incomplete game** is downloaded again when the torrent has more of its files than you do. Of a game on several
+  disks, only the disks you lack are chosen.
+* **When your collection already has everything**, nothing is written nor sent to qBittorrent, and the exit code is 4,
+  as whenever no file is chosen.
+* **After the download**, sort the files received together with your collection, as two sources, to a new destination,
+  when the summary asks for it. A disk received alone does not make a complete game, and a better release only replaces
+  yours if the sort sees both.
 
 ```bash
 romsieve-cli torrent -t set.torrent --dat gb.dat --collection ~/roms/gb --collection /mnt/nas/gb -o list.txt
@@ -261,11 +268,12 @@ Windows and on Linux. Without `--yes`, it connects to it, shows what would chang
 | `--replace-checked` | For a torrent already there, unchecks the files RomSieve has not chosen, even those you checked by hand |
 | `-y`, `--yes` | Sends the choice |
 
-* **Once only**, in the options of qBittorrent, **WebUI** page: turn the web interface on, give it a user name
-  and a password, without which it does not start, and check **Bypass authentication for clients on localhost**. For a qBittorrent on another computer, create an API key instead (from
-  version 5.2) and give it in the environment variable `ROMSIEVE_QBITTORRENT_API_KEY`; without it, the key the interface keeps
-  is used, for the address it is kept with alone. Before 5.2, add the address of
-  your computer to **Bypass authentication for clients in whitelisted IP subnets**. RomSieve never asks for a password.
+* **Once only**, in the options of qBittorrent, **WebUI** page: turn the web interface on, give it a user name and a
+  password, without which it does not start, and check **Bypass authentication for clients on localhost**. For a
+  qBittorrent on another computer, create an API key instead (from version 5.2) and give it in the environment variable
+  `ROMSIEVE_QBITTORRENT_API_KEY`; without it, the key the interface keeps is used, for the address it is kept with
+  alone. Before 5.2, add the address of your computer to **Bypass authentication for clients in whitelisted IP
+  subnets**. RomSieve never asks for a password.
 * **The torrent stays stopped**, and a running one whose selection changes is stopped: you start it yourself. RomSieve
   deletes neither a torrent nor a file.
 * **Files already checked that RomSieve has not chosen**: you have to say what becomes of them, with `--keep-checked` or
@@ -299,9 +307,8 @@ A line per file of the torrent, in its order, then a line per game your settings
 
 `patches` takes the options of `run` that choose what is simulated (`--profile`, `--source`, `--destination`, `--dat`,
 `--dat-recursive`, `--dat-only`, `--dir-dat-mirror`, `--chd`, `--patches`, `--categories`, `--ratings`, `--frontend`),
-without writing
-anything into the destination. It requires a folder of the patches and a DAT (code 3 otherwise), and refuses a MAME
-sort. It applies the patches even when **Apply the patches** is unchecked in the settings.
+without writing anything into the destination. It requires a folder of the patches and a DAT (code 3 otherwise), and
+refuses a MAME sort. It applies the patches even when **Apply the patches** is unchecked in the settings.
 
 | Option | Role |
 |---|---|
@@ -312,27 +319,41 @@ sort. It applies the patches even when **Apply the patches** is unchecked in the
 | `--name-from-notes` | Shows the name each IPS applied thanks to its readme would take, with the CRC32 of its ROM (`Hack.ips` becomes `Hack [47e70e08].ips`), for other tools. An IPS stored in an archive is not renamed. Does not go with the choices (code 2) |
 | `-y`, `--yes` | Saves the choices, or renames the IPS of `--name-from-notes`. Without it, the command shows what it would do, and the exit code is 6 |
 
-The list gives, for each patch not applied, its reason and the ROMs proposed for an IPS, an xdelta or a PPF, each with
-what proposes it; for each patch applied, its ROM and what designates it (the patch itself, the extract it holds, its
-name, its readme or your choice); then the patches set aside. A ROM proposed is never taken on its own: choose it with
-`--link --rom`, or in the **Patches** window of the interface. A patch is named by its path in the folder of the patches
-or by its name, case ignored; an unknown patch, a name several patches have, a patch that cannot be read or named twice
-are refused (code 2), and nothing is saved. Your choices go to `patch_links.json`, next to the settings file in use
-(`--config`): no file of a patch is changed. A choice that cannot be saved, or a renaming refused (a name already taken,
-for example), gives the code 4.
+The list gives:
+
+* for each patch not applied, its reason and the ROMs proposed for an IPS, an xdelta or a PPF, each with what proposes
+  it;
+* for each patch applied, its ROM and what designates it (the patch itself, the extract it holds, its name, its readme
+  or your choice);
+* then the patches set aside.
+
+A ROM proposed is never taken on its own: choose it with `--link --rom`, or in the **Patches** window of the interface.
+A patch is named by its path in the folder of the patches or by its name, case ignored. An unknown patch, a name several
+patches have, a patch that cannot be read or named twice are refused (code 2), and nothing is saved. Your choices go to
+`patch_links.json`, next to the settings file in use (`--config`): no file of a patch is changed. A choice that cannot
+be saved, or a renaming refused (a name already taken, for example), gives the code 4.
 
 ## Options of `retroachievements`
 
-`retroachievements status` shows where the API key comes from (the environment variable, the file of the interface,
-or none, never the key itself), then each downloaded system with its RetroAchievements number, its number of games and
-the date of its data, and, if RetroAchievements asked to wait, the date from which an update is possible again. It
-does not reach the network.
+`retroachievements status` shows:
 
-`retroachievements update` downloads the data the options of the [RetroAchievements](filters.md#retroachievements)
-frame compare, as the **Update the data** button of the [preferences](settings-and-profiles.md#retroachievements)
-does, with the same rules: one system at a time, no system downloaded less than 24 hours ago asked again (not an
-error: the line of the system says *already up to date*), nothing before the date RetroAchievements gave, stop at the
-first refusal. With that button, it is the only way RomSieve reaches the network for this data.
+* where the API key comes from: the environment variable, the file of the interface, or none, never the key itself;
+* each downloaded system with its RetroAchievements number, its number of games and the date of its data;
+* if RetroAchievements asked to wait, the date from which an update is possible again.
+
+It does not reach the network.
+
+`retroachievements update` downloads the data the options of the [RetroAchievements](filters.md#retroachievements) frame
+compare, as the **Update the data** button of the [preferences](settings-and-profiles.md#retroachievements) does, with
+the same rules:
+
+* one system at a time;
+* no system downloaded less than 24 hours ago asked again (not an error: the line of the system says *already up to
+  date*);
+* nothing before the date RetroAchievements gave;
+* stop at the first refusal.
+
+With that button, it is the only way RomSieve reaches the network for this data.
 
 | Option | Role |
 |---|---|
@@ -349,9 +370,9 @@ without a key, the command exits with code 3. There is no option to give it, whi
 shell, and the command line never writes it. The data goes into `retroachievements_cache.json`, next to the checksum
 cache.
 
-A refused key, a wait asked by RetroAchievements, a server or network error give code 4; the lines of the failed
-systems show even with `--quiet`, and the systems already downloaded keep their data. **Ctrl+C** stops the update
-(code 5) while keeping the systems already downloaded.
+A refused key, a wait asked by RetroAchievements, a server or network error give code 4; the lines of the failed systems
+show even with `--quiet`, and the systems already downloaded keep their data. **Ctrl+C** stops the update (code 5) while
+keeping the systems already downloaded.
 
 ```bash
 # In a script, the key only goes through the environment, read here from a file only you can read
@@ -367,7 +388,7 @@ checked in the settings or the profile.
 |---|---|
 | `--execute` | Actually sorts. Without it, nothing is written. |
 | `-p`, `--profile <name>` | Uses a saved profile instead of the settings of the interface |
-| `-s`, `--source <folder>` | Source folder. Repeatable: several sources sorted together, in this order, which replace all those of the settings; the summary names them, even with `--quiet` ([Several sources](quick-start.md#several-sources)) |
+| `-s`, `--source <folder>` | Source folder. Repeatable: several sources sorted together, in this order, which replace all those of the settings; the summary names them, even with `--quiet` ([Several sources](sources.md#several-sources)) |
 | `-d`, `--destination <folder>` | Destination folder |
 | `--dat <file>` | DAT file, or folder or archive (ZIP, 7z, RAR) of DATs: a lot of No-Intro, Redump or TOSEC DATs, or MAME software lists; an archive of a single DAT is that DAT ([DATs in an archive](naming-conventions-and-dats.md#dats-in-an-archive)). Once only. |
 | `--dat-recursive` | Also reads the DATs of the subfolders of the folder of DATs (a lot); an archive of DATs is always read whole |
@@ -402,12 +423,12 @@ Every other setting (filters, 1G1R, pattern, folder of the patched versions, con
 or the profile: prepare it in the interface, then save it as a profile.
 
 With a [lot of DATs](naming-conventions-and-dats.md#several-dats), the summary gives, after the totals, a line per DAT
-with a game found (*Nintendo - Game Boy: 12 games found, 14/1600 ROMs (0.9 %)*), then the number of the other DATs; with
+with a game found (*Nintendo - Game Boy: 12 games found, 14/1600 ROMs (0.9 %)*), then the number of the other DATs. With
 `--miss-list` or `--fixdat`, a line counts the complete DATs and those without any game found, which have nothing to
 export.
 
-When the patches are applied, a line of the summary counts the patched versions and the patches not applied (*Patches:
-2 patched versions, 1 patch not applied.*); each patch not applied has its line in the log.
+When the patches are applied, a line of the summary counts the patched versions and the patches not applied (*Patches: 2
+patched versions, 1 patch not applied.*); each patch not applied has its line in the log.
 
 With a [frontend](destination-and-transfers.md#for-a-frontend), the summary ends with *Frontend: MiSTer*, followed by
 the notes of the run, even with `--quiet`: the DATs that keep their name for want of a platform, the archives the
@@ -415,29 +436,30 @@ frontend does not read, and the folders that gather several DATs.
 
 With the [RetroAchievements data](filters.md#retroachievements), the summary says so (*RetroAchievements: data used by
 the 1G1R criterion*, with *only the recognized versions kept* when the filter is checked), followed by the
-RetroAchievements lines of the run, even with `--quiet`: the date of the data, and for each DAT the files recognized
-and not recognized, or why nothing was compared.
+RetroAchievements lines of the run, even with `--quiet`. They give the date of the data, and for each DAT the files
+recognized and not recognized, or why nothing was compared.
 
 ## Safeguards
 
 * Without `--execute`, nothing is written.
-* Each source must exist, the DAT must be found, two sources may not overlap (the same one twice, or one inside the
-  other with a recursive scan), and the destination may overlap neither a source, nor the folder of the patches. When the patches are applied, a folder of the patched versions that would leave the destination (absolute
-  path, `..`, `_purged` as first folder...) is refused with code 3, for `run` as for `patches`. A folder of DATs the
-  sort would refuse (two DATs of the same name, a DAT of MAME machines, software lists mixed with other DATs, every DAT
-  unchecked) is refused before anything else, with code 3.
+* Each source must exist and the DAT must be found. Two sources may not overlap (the same one twice, or one inside the
+  other with a recursive scan), and the destination may overlap neither a source, nor the folder of the patches. When
+  the patches are applied, a folder of the patched versions that would leave the destination (absolute path, `..`,
+  `_purged` as first folder...) is refused with code 3, for `run` as for `patches`. A folder of DATs the sort would
+  refuse (two DATs of the same name, a DAT of MAME machines, software lists mixed with other DATs, every DAT unchecked)
+  is refused before anything else, with code 3.
 * A real sort into a non-empty destination requires `--append`, or `--purge --yes`; a folder without the `.romsieve`
   marker also requires `--force-foreign-purge` to be purged. **Add to a non-empty destination**, checked in the
   configuration or the profile, does not replace `--append`, just as the interface still asks for a confirmation; and
   `--purge --yes` purges the destination even when this option is checked.
 * `undo` only shows the sort to undo until `--yes` is added. After an incomplete undo (a locked file, an occupied
   original place), `undo --yes` resumes the operations left only.
-* `patches` saves no choice and renames nothing without `--yes`; `--name-from-notes` only touches the name of the IPS
-  of the folder of the patches.
+* `patches` saves no choice and renames nothing without `--yes`; `--name-from-notes` only touches the name of the IPS of
+  the folder of the patches.
 * `quarantine --empty` requires `--yes`, and only touches the quarantine of a destination marked by RomSieve: the
   deleted content can no longer be put back by undoing the sorts that purged it.
-* `dat`, `audit` and `torrent` read neither the source nor the destination; `torrent --collection` reads the folders given,
-  without modifying anything in them.
+* `dat`, `audit` and `torrent` read neither the source nor the destination; `torrent --collection` reads the folders
+  given, without modifying anything in them.
 * Only `retroachievements update` and `torrent --qbittorrent` reach the network, the latter at the address of your
   qBittorrent alone; no command shows or writes an API key.
 * `torrent --qbittorrent` changes nothing in qBittorrent without `--yes`.

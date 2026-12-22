@@ -7,6 +7,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using FluentAssertions;
+using RomSieve.App.Services;
 using RomSieve.App.ViewModels;
 using RomSieve.App.Views;
 using RomSieve.Core.Models;
@@ -284,6 +286,76 @@ public sealed partial class GuiTests
             {
                 MainWindow.ApplyTheme(UiTheme.Light);
                 menuWindow.Close();
+            }
+        });
+
+        // The confirmations of the purge of a non-empty destination and of the undo of the last sort, as the real dialog
+        // service shows them. Their messages are built with the keys and arguments of ExecutionViewModel
+        // (ConfirmRealSortAsync, UndoLastSortAsync), with the sample paths of the other screenshots: a real run would
+        // name the temporary folders of the test
+        await RunOnUiThreadAsync(async () =>
+        {
+            var dialogViewModel = CreateViewModel();
+            var dialogOwner = new MainWindow(dialogViewModel) { Width = 1280, Height = 960 };
+            dialogOwner.Show();
+            try
+            {
+                var dialogs = new AvaloniaDialogService(() => dialogOwner);
+                foreach (var (locale, folder) in new[] { ("en", outputDir), ("fr", Path.Combine(outputDir, "fr")) })
+                {
+                    dialogViewModel.UiLocale = locale;
+                    string Tr(string key, params (string, object?)[] args) => dialogViewModel.Localization.Tr(key, args);
+                    const string sampleSource = @"D:\Retro\Amiga\Unsorted";
+                    const string sampleDestination = @"D:\Retro\Amiga\Sorted";
+                    var sortDate = new DateTime(2026, 12, 20, 21, 14, 0)
+                        .ToString("g", System.Globalization.CultureInfo.GetCultureInfo(locale == "fr" ? "fr-FR" : "en-US"));
+                    foreach (var theme in new[] { UiTheme.Light, UiTheme.Dark })
+                    {
+                        dialogViewModel.UiTheme = theme;
+                        var suffix = theme == UiTheme.Dark ? "_dark" : string.Empty;
+                        Settle(dialogOwner);
+                        await CaptureDialogAsync(
+                            () => dialogs.ShowConfirmationAsync(
+                                Tr("dialog.dest_not_empty_title"),
+                                Tr("dialog.dest_not_empty_html",
+                                    ("dest_dir", sampleDestination),
+                                    ("source_dir", sampleSource),
+                                    ("mode_name", Tr("mode.copy")))),
+                            Path.Combine(folder, $"purge_confirmation{suffix}.png"));
+                        await CaptureDialogAsync(
+                            () => dialogs.ShowConfirmationAsync(
+                                Tr("undo.title"),
+                                Tr("undo.confirm_html",
+                                    ("date", sortDate),
+                                    ("count", 1248),
+                                    ("mode_name", Tr("mode.copy")),
+                                    ("source_dir", sampleSource),
+                                    ("dest_dir", sampleDestination))),
+                            Path.Combine(folder, $"undo_confirmation{suffix}.png"));
+                    }
+                }
+            }
+            finally
+            {
+                MainWindow.ApplyTheme(UiTheme.Light);
+                dialogOwner.Close();
+            }
+
+            async Task CaptureDialogAsync(Func<Task> show, string path)
+            {
+                var shown = show();
+                var dialog = dialogOwner.OwnedWindows.Should().ContainSingle().Subject;
+                try
+                {
+                    Settle(dialog);
+                    Save(RenderWindow(dialog), null, path);
+                }
+                finally
+                {
+                    dialog.Close();
+                }
+
+                await shown;
             }
         });
 

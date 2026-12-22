@@ -10,13 +10,8 @@ The column on the left of the window follows the steps of this page: **Collectio
 ## 1. Choose the folders
 
 * In the **Collection** step, **Source** frame: the folder holding your unsorted files (ROMs, disk images, ZIP / 7z / RAR
-  archives...). Keep *Scan subdirectories recursively* checked to include its subfolders. The folders and files of the
-  system (recycle bins, `System Volume Information`, `Thumbs.db`...) are skipped; so are the folders that cannot be read
-  and the links to a folder, which the log reports, and the [files still being
-  downloaded](exports.md#sorting-what-was-downloaded). To sort several folders together, see
-  [Several sources](#several-sources). Files you have not downloaded yet? With a DAT, **Open a torrent…** first shows the
-  games of a torrent, to only download those you will keep: see
-  [Files to download from a torrent](exports.md#files-to-download-from-a-torrent-no-source).
+  archives...). Keep *Scan subdirectories recursively* checked to include its subfolders. What RomSieve reads, and what
+  it leaves aside, is described in [Sources](sources.md).
 * In the **Output** step, **Destination** frame: the folder where the sorted tree will be built. Prefer an **empty** folder
   for a first try.
 
@@ -25,34 +20,8 @@ The column on the left of the window follows the steps of this page: **Collectio
 
 ### Several sources
 
-A collection spread over several folders (several disks, a NAS, a folder of recent downloads, an older collection to
-merge) is sorted in one go: click **Add a source...**, in the **Source** frame, and choose one or more folders, or drop
-them on the frame from your file manager. **Browse...** takes several folders too: chosen together, they take the place
-of the source, at its rank and in their order.
-
-From two sources on, the field becomes a numbered list, which shows five whole lines and scrolls beyond, a line at a
-time: the page does not grow. **Browse...** stays in place and changes the folder of the selected line. The buttons
-under it also act on the selected line: ▲ and ▼ change its rank, ✕ removes it (also **Ctrl+↑**, **Ctrl+↓** and
-**Delete**). A double click, **F2**, **Enter** or **Edit the path** in the context menu turns the line into a field, to
-type or paste a path: **Enter** keeps it, as a click elsewhere does, and **Escape** gives it up. **Ctrl+V** in the list
-adds the folders copied in your file manager, or the paths of a copied text, one per line. A ⚠ marks a source the sort
-would refuse (not found, or inside another one), with the reason in its tooltip.
-
-![The Source frame with three sources](../images/collection_sources.png)
-
-All the sources are sorted together, as if they were the subfolders of one folder, in their order:
-
-* 1G1R chooses the best release of each game among all the sources, and a file found in two sources is written once;
-* a multi-disc set is completed from one source to another, and a MAME set found in two sources is taken from the most
-  complete one;
-* the Miss List, the fixdat, the DAT of your collection and the statistics cover them all.
-
-The order of the sources never comes before a 1G1R criterion: it only decides between copies of the same file, the
-first one found being kept. The options of the sort (recursive scan, DAT, convention, filters) apply to every source.
-
-RomSieve does not sort while a source cannot be found (an unplugged disk, a share out of reach): 1G1R would otherwise
-choose among an incomplete collection, without saying so. It also refuses the same source twice, and a source inside
-another one with a recursive scan, since its files would be analyzed twice.
+A collection spread over several folders is sorted in one go: click **Add a source…**, in the **Source** frame. See
+[Several sources](sources.md#several-sources).
 
 ## 2. Optionally choose a DAT file
 
@@ -110,20 +79,19 @@ Check a few rows, go back to the settings (**Change the settings**, or a step of
 setting if needed, and simulate again: a second simulation of the same source highlights
 what changed. See [The simulation table](simulation-table.md).
 
-Once the simulation is over, **Start Sorting** is put forward and a sentence sums up what the sort will do, for example
-"Copy 11 files + 1 non-conforming (14.61 MB) to D:\Retro\Amiga\Sorted". Changing a setting hides this summary until the next simulation.
+Once the simulation is over, **Start Sorting** is put forward, with a sentence that sums up what the sort will do.
 
 ## 6. Sort
 
-Click **Start Sorting**. RomSieve asks for a confirmation summarizing the source, the destination and the mode.
-If the destination is not empty, RomSieve adds the files to it when *Add to a non-empty destination* is checked; otherwise it offers to purge it first. The purged content is set aside, not deleted: see
-[Safety, purge and undo](safety-and-undo.md).
-To sort only a few games, check them or filter the table and use **Sort the Checked Games Shown**, in the menu of the arrow next to
-**Start Sorting**: see [Sorting part of the simulation](simulation-table.md#sorting-part-of-the-simulation).
+Click **Start Sorting**. RomSieve asks for a confirmation summarizing the source, the destination and the mode. A
+destination that is not empty is added to or purged (see
+[A non-empty destination](destination-and-transfers.md#a-non-empty-destination)); the purged content is set aside, not
+deleted: see [Safety, purge and undo](safety-and-undo.md). To sort only a few games, see
+[Sorting part of the simulation](simulation-table.md#sorting-part-of-the-simulation).
 
-While the sort runs, a progress bar, the number of files processed and the remaining time are shown above the buttons,
-and every operation is written to the **Operation Log** tab of the **Results** step, shown when the sort starts. The **Simulate (Dry-Run)** button becomes **Stop**: it
-interrupts the sort cleanly, the file being written is removed and the source is never touched.
+While the sort runs, the progress is shown above the buttons, and every operation is written to the **Operation Log**
+tab of the **Results** step. The **Simulate (Dry-Run)** button becomes **Stop**: it interrupts the sort cleanly, the file
+being written is removed and the source is never touched.
 
 ## 7. Undo if needed
 
@@ -133,6 +101,7 @@ playlists are deleted, and purged content is put back. A file you modified after
 ## What next?
 
 * [Export](exports.md) a report, the list of missing ROMs or a DAT of your collection.
+* Choose the files of a [torrent](torrents.md) before downloading them, or only those your collection lacks.
 * Apply [patches](patches.md) (translations, fixes, hacks) to your ROMs, without modifying them.
 * Save your settings as a [profile](settings-and-profiles.md) to reuse them, also from the
   [command line](command-line.md).
