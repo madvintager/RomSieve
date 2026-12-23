@@ -338,4 +338,109 @@ public sealed class PatternPreviewViewModelTests : IDisposable
             Path.Combine("out", "Platform", "Platform - Shooter Scrolling", "mslug.zip"));
         preview.WarningText.Should().NotContain(_services.I18n.Tr("tab1.preview_unknown_variables", ("variables", "{genre}")));
     }
+
+    private string ArchivesExtractedWarning =>
+        _services.I18n.Tr("tab1.preview_archives_extracted", ("option", _services.I18n.Tr("tab1.chk_preserve_archives")));
+
+    /// <summary>
+    /// The preview names the archives of the source while the sort writes the files they hold (issue #10): it says so, and
+    /// so does the hint of a copy, until the archives are preserved, written by the ZIP mode or not inspected.
+    /// </summary>
+    [Fact]
+    public async Task ArchivesOfTheSource_ShouldBeSaidToBeExtracted_UnlessTheSortWritesThemAsTheyAre()
+    {
+        var directories = CreateDirectories();
+        directories.SelectedNamingConvention = NamingConvention.NoIntro;
+        directories.FlatDestination = true;
+        directories.SourceDir = CreateSource("src", "12-Sai. Honto no Kimochi (Japan).zip", "12-Sai. Koisuru Diary (Japan).zip");
+        await directories.Preview.WhenIdleAsync();
+        var preview = directories.Preview;
+
+        directories.ExtractsEveryArchive.Should().BeTrue("archives are inspected and none is preserved by default");
+        preview.Examples.Should().HaveCount(2).And.OnlyContain(e => e.TargetPath.EndsWith(".zip", StringComparison.Ordinal));
+        preview.WarningText.Should().Be(ArchivesExtractedWarning);
+        directories.TransferModeHint.Should().Be(_services.I18n.Tr("tab1.mode_hint_copy_extracts"));
+
+        // A move extracts them too: the preview says so, the hint of a move says what it does to the source
+        directories.SelectedTransferMode = TransferMode.Move;
+        preview.WarningText.Should().Be(ArchivesExtractedWarning);
+        directories.TransferModeHint.Should().Be(_services.I18n.Tr("tab1.mode_hint_move"));
+
+        // Archives of a single game preserved: the preview shows what the sort writes
+        directories.SelectedTransferMode = TransferMode.Copy;
+        directories.PreserveArchives = true;
+        preview.HasWarning.Should().BeFalse();
+        directories.TransferModeHint.Should().Be(_services.I18n.Tr("tab1.mode_hint_copy"));
+        directories.PreserveArchives = false;
+        preview.WarningText.Should().Be(ArchivesExtractedWarning);
+        directories.TransferModeHint.Should().Be(_services.I18n.Tr("tab1.mode_hint_copy_extracts"));
+
+        // The ZIP mode writes archives of its own
+        directories.SelectedTransferMode = TransferMode.Zip;
+        preview.HasWarning.Should().BeFalse();
+        directories.SelectedTransferMode = TransferMode.Copy;
+
+        // Archives not inspected are copied as they are
+        directories.ScanArchives = false;
+        preview.HasWarning.Should().BeFalse();
+        directories.TransferModeHint.Should().Be(_services.I18n.Tr("tab1.mode_hint_copy"));
+        directories.ScanArchives = true;
+
+        // The hint follows the language
+        _services.I18n.SetLocale("en");
+        try
+        {
+            directories.RefreshTranslations();
+            directories.TransferModeHint.Should().Be("The source is not modified. The files are extracted from its archives.");
+        }
+        finally
+        {
+            _services.I18n.SetLocale("fr");
+            directories.RefreshTranslations();
+        }
+
+        // A MAME set is written as it is: its examples are not files of the source
+        directories.SelectedNamingConvention = NamingConvention.Mame;
+        preview.HasWarning.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// The warning tells the truth: a simulation of a real archive writes the file it holds, and the archive itself once
+    /// it is preserved, where the preview shows it.
+    /// </summary>
+    [Fact]
+    public async Task ArchivesExtractedWarning_ShouldMatchWhatTheSortWrites()
+    {
+        var source = _tmp.CreateSubdirectory("src");
+        var archive = Path.Combine(source, "F-Zero (Japan).zip");
+        using (var zip = System.IO.Compression.ZipFile.Open(archive, System.IO.Compression.ZipArchiveMode.Create))
+        using (var entry = zip.CreateEntry("F-Zero (Japan).sfc").Open())
+        {
+            entry.Write([1, 2, 3, 4]);
+        }
+
+        var directories = CreateDirectories();
+        directories.SelectedNamingConvention = NamingConvention.NoIntro;
+        directories.DestinationDir = _tmp.GetFilePath("dest");
+        directories.FlatDestination = true;
+        directories.SourceDir = source;
+        await directories.Preview.WhenIdleAsync();
+
+        async Task<string?> SimulatedTarget()
+        {
+            var settings = new SortSettings();
+            directories.WriteTo(settings);
+            var result = await _services.Processor.ExecuteAsync(SortSettingsSerializer.ToSortConfig(settings), isDryRun: true);
+            return result.Items.Single().TargetPath;
+        }
+
+        var preview = directories.Preview;
+        preview.WarningText.Should().Be(ArchivesExtractedWarning);
+        preview.Examples.Single().TargetPath.Should().EndWith(".zip");
+        (await SimulatedTarget()).Should().Be(Path.Combine(_tmp.GetFilePath("dest"), "F-Zero (Japan).sfc"), "the sort extracts the archive");
+
+        directories.PreserveArchives = true;
+        preview.HasWarning.Should().BeFalse();
+        (await SimulatedTarget()).Should().Be(preview.Examples.Single().TargetPath, "a preserved archive goes where the preview shows it");
+    }
 }

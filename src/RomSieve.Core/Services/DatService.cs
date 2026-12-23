@@ -171,7 +171,9 @@ public sealed class ChecksumService : IChecksumService
 
     public ChdInfo ReadChdInfo(string path) => ChdReader.Read(path);
 
-    public bool IsZipArchive(string path) =>
+    public bool IsZipArchive(string path) => IsZipName(path);
+
+    private static bool IsZipName(string path) =>
         string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase);
 
     public IReadOnlyList<ArchiveMember> GetZipArchiveMembers(string zipPath)
@@ -212,8 +214,14 @@ public sealed class ChecksumService : IChecksumService
     // ZIP archives are read by System.IO.Compression, 7z and RAR archives by SharpCompress
     private static readonly string[] SharpCompressExtensions = [".7z", ".rar"];
 
-    public bool IsSupportedArchive(string path) =>
-        IsZipArchive(path) || SharpCompressExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+    public bool IsSupportedArchive(string path) => IsArchiveName(path);
+
+    /// <summary>
+    /// Whether a file is a ZIP, 7z or RAR archive, by its extension only: the rule of <see cref="IsSupportedArchive"/>,
+    /// for the callers that open nothing (the preview of the pattern).
+    /// </summary>
+    public static bool IsArchiveName(string path) =>
+        IsZipName(path) || SharpCompressExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<ArchiveMember> GetArchiveMembers(string archivePath)
     {

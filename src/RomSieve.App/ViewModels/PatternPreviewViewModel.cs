@@ -81,6 +81,8 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
         nameof(DirectoriesViewModel.FolderPerDiscGame),
         nameof(DirectoriesViewModel.Frontend),
         nameof(DirectoriesViewModel.SelectedTransferMode),
+        nameof(DirectoriesViewModel.ScanArchives),
+        nameof(DirectoriesViewModel.PreserveArchives),
         nameof(DirectoriesViewModel.DatHeaderName),
         nameof(DirectoriesViewModel.DatLot),
         nameof(DirectoriesViewModel.FolderPerDat),
@@ -139,7 +141,10 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
     [ObservableProperty]
     private string _captionText = string.Empty;
 
-    /// <summary>Problems of the pattern (unknown variable, unbalanced brace, files written in <c>_unmatched</c>), or empty.</summary>
+    /// <summary>
+    /// Problems of the pattern (unknown variable, unbalanced brace, files written in <c>_unmatched</c>), and the archives
+    /// of the examples that the sort extracts (<see cref="DirectoriesViewModel.ExtractsEveryArchive"/>), or empty.
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWarning))]
     private string _warningText = string.Empty;
@@ -199,6 +204,9 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
         }
 
         IsBuiltIn = examples.Count == 0;
+
+        // The preview names an archive of the source, whose files the sort writes instead (issue #10)
+        var showsExtractedArchive = _directories.ExtractsEveryArchive && examples.Any(example => ChecksumService.IsArchiveName(example.Name));
         if (isMame)
         {
             examples.AddRange(MameExamples.Select(example => (example.Name, _mameParser.ParseDescription(
@@ -279,6 +287,11 @@ public sealed partial class PatternPreviewViewModel : ViewModelBase
         if (writesInUnmatched)
         {
             warnings.Add(_localization.Tr("tab1.preview_unmatched_folder", ("folder", PathOrganizerService.UnmatchedFolderName)));
+        }
+
+        if (showsExtractedArchive)
+        {
+            warnings.Add(_localization.Tr("tab1.preview_archives_extracted", ("option", _localization.Tr("tab1.chk_preserve_archives"))));
         }
 
         warnings.AddRange(patchedWarnings);

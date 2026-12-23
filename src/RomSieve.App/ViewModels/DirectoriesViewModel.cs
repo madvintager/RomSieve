@@ -1981,8 +1981,23 @@ public sealed partial class DirectoriesViewModel : ConfigSectionViewModel
         }
     }
 
+    // Under the list, the hint of a copy says that the archives are extracted when they are: a copy of the source is
+    // otherwise understood as a copy of its archives (issue #10); the list itself keeps the short description
     private string TransferModeHintFor(TransferMode mode) =>
-        TransferModeOptions.FirstOrDefault(o => o.Value == mode)?.Description ?? TransferModeOptions[0].Description;
+        mode == TransferMode.Copy && ExtractsEveryArchive
+            ? _localization.Tr("tab1.mode_hint_copy_extracts")
+            : TransferModeOptions.FirstOrDefault(o => o.Value == mode)?.Description ?? TransferModeOptions[0].Description;
+
+    /// <summary>
+    /// Whether the sort writes the files held by an inspected archive rather than the archive: archives inspected, none
+    /// preserved, out of the ZIP mode (which writes archives of its own). The preview of the pattern, which shows the
+    /// name of a source archive, then warns of it.
+    /// </summary>
+    public bool ExtractsEveryArchive => ScanArchives && !PreserveArchives && SelectedTransferMode != TransferMode.Zip;
+
+    partial void OnScanArchivesChanged(bool value) => TransferModeHint = TransferModeHintFor(SelectedTransferMode);
+
+    partial void OnPreserveArchivesChanged(bool value) => TransferModeHint = TransferModeHintFor(SelectedTransferMode);
 
     // =========================================================================
     // Configuration

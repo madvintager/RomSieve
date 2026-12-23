@@ -52,6 +52,8 @@ changent la source, la convention, le DAT, la destination, le mode ou les option
 
 * Les fichiers sont les premiers de la source dont le nom suit la convention. Seuls leurs noms sont lus : aucun CRC
   n'est calculé et aucune archive n'est ouverte. Une archive est donc montrée sous son propre nom.
+* Quand le tri extrait ces archives, l'aperçu prévient qu'il écrit les fichiers qu'elles contiennent, pas les archives.
+  C'est le cas des archives inspectées, sauf avec **Conserver les archives contenant un seul jeu** ou en mode ZIP.
 * Sans source, ou si aucun de ses premiers fichiers ne suit la convention, l'aperçu montre des exemples intégrés de la
   convention, sous le titre **Exemples**.
 * Avec un DAT, le tri nomme un fichier identifié par le DAT d'après l'entrée du DAT. L'aperçu, qui ne lit aucun CRC,
@@ -284,7 +286,7 @@ détail), et la phrase du mode choisi reste affichée sous la liste.
 
 | Mode | Effet | Source | Remarques |
 |---|---|---|---|
-| **Copier** | Les fichiers sont copiés | Inchangée | Le choix le plus sûr. |
+| **Copier** | Les fichiers sont copiés | Inchangée | Le choix le plus sûr. Les fichiers d'une archive inspectée sont extraits (sauf avec *Conserver les archives contenant un seul jeu*), ce que dit alors la phrase sous la liste. |
 | **Déplacer** | Les fichiers sont déplacés | Vidée des fichiers retenus | Instantané sur un même disque ; d'un disque à l'autre, copie, écriture sur le disque, puis suppression. Une archive inspectée n'est jamais déplacée : ses fichiers sont extraits (sauf avec *Conserver les archives contenant un seul jeu*). |
 | **Hard link** | Un second nom pour les mêmes données | Inchangée | Aucun espace supplémentaire. Sur un même disque uniquement ; pas en FAT32 / exFAT. Un émulateur qui écrit dans le fichier (une disquette ADF sous WinUAE, par exemple) modifie aussi celui de la source : ce sont les mêmes données. |
 | **Symlink** | Un raccourci vers la source | Doit rester en place | Aucun espace supplémentaire. Sous Windows, créer des liens symboliques peut exiger le mode développeur ou les droits d'administrateur. Un émulateur qui écrit dans le fichier modifie celui de la source. |

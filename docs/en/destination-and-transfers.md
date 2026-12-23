@@ -51,6 +51,8 @@ source, the convention, the DAT, the destination, the mode or the options below 
 
 * The files are the first ones of the source whose name follows the convention. Only their names are read: no CRC is
   computed and no archive is opened. An archive is therefore shown under its own name.
+* When the sort extracts these archives, the preview warns that it writes the files they hold, not the archives. That
+  is the case of inspected archives, except with **Preserve single-game archives** or in ZIP mode.
 * Without a source, or when none of its first files follows the convention, the preview shows built-in examples of the
   convention, captioned **Examples**.
 * With a DAT, the sort names a file identified by the DAT after the DAT entry. The preview, which reads no CRC, keeps
@@ -275,7 +277,7 @@ details), and the sentence of the selected mode stays under the list.
 
 | Mode | What happens | Source | Notes |
 |---|---|---|---|
-| **Copy** | Files are copied | Unchanged | The safest choice. |
+| **Copy** | Files are copied | Unchanged | The safest choice. The files of an inspected archive are extracted (except when *Preserve single-game archives* is active), which the sentence under the list then says. |
 | **Move** | Files are moved | Emptied of the kept files | Instant on the same disk; across disks, copied, written to the disk, then deleted. An inspected archive is never moved: its members are extracted (except when *Preserve single-game archives* is active). |
 | **Hard link** | A second name for the same data | Unchanged | No extra space. Same disk only; not on FAT32 / exFAT. An emulator that writes to the file (an ADF floppy in WinUAE, for instance) also changes the one in the source: they are the same data. |
 | **Symlink** | A shortcut pointing to the source | Must stay in place | No extra space. On Windows, creating symbolic links may require the Developer Mode or administrator rights. An emulator that writes to the file changes the one in the source. |

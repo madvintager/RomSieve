@@ -350,7 +350,8 @@ public sealed partial class GuiTests
                     .Should().BeEmpty("the modes are a list, not radio buttons");
                 var combo = window.FindControl<ComboBox>("ComboTransferMode")!;
                 var hint = window.FindControl<TextBlock>("LblTransferModeHint")!;
-                hint.Text.Should().Be(vm.Localization.Tr("tab1.mode_hint_copy"));
+                // Archives are inspected and none is preserved by default: the hint of a copy says they are extracted
+                hint.Text.Should().Be(vm.Localization.Tr("tab1.mode_hint_copy_extracts"));
 
                 // Each entry: its name, the sentence of what it does, and the details in its tooltip
                 vm.Directories.TransferModeOptions.Select(o => o.Value).Should().Equal(Enum.GetValues<Core.Models.TransferMode>());

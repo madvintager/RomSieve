@@ -93,6 +93,9 @@ for. Your settings, profiles and journals stay as they are, and a sort made with
   result is the very file of the DAT, and writes it corrected, in ZIP archives too.
 - Hacks that come with the same file for each disc can now be applied to each of them: choosing the ROM of one no longer
   chooses it for the others.
+- The preview of the directory tree showed the archives of the source under their own names, while the sort writes the
+  files they hold. It now says so, and so does the sentence under **Copy**: check **Preserve single-game archives** to
+  write the archives of a single game as they are.
 
 ## Good to know
 
